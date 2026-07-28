@@ -146,7 +146,7 @@
 				variant={filters.missingAppNum ? 'secondary' : 'outline'}
 				onclick={() => state.updateParams({ missingAppNum: filters.missingAppNum ? null : '1' })}
 			>
-				<IconFileAlert data-icon="inline-start" /> No App #
+				<IconFileAlert data-icon="inline-start" /> No IPOPHIL ID
 			</Button>
 			<Button
 				variant="outline"

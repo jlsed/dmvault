@@ -82,3 +82,65 @@ export const IpApplicationSchema = z.object({
 });
 
 export type IpApplication = z.infer<typeof IpApplicationSchema>;
+
+// ─── Detail page: edit / update ──────────────────────────────────────────────
+
+/** old → new diff per changed field, recorded in the audit log. */
+export type ApplicationChanges = Record<string, { old: unknown; new: unknown }>;
+
+/**
+ * Form-facing edit snapshot for the detail page. Array columns are held as
+ * comma-joined strings while editing; they are normalized back to arrays in
+ * the submit payload (see `payloadToEditData` — both sides diff through the
+ * same shape so the client preview matches the server-side audit diff).
+ */
+export interface ApplicationEditData {
+	application_number: string;
+	title_of_invention: string;
+	type_of_invention_id: number | null;
+	pre_protection_status_id: number | null;
+	type_of_office_action_id: number | null;
+	team_assigned: string | null;
+	inventor_names: string;
+	contact_details: string;
+	filling_date: string | null;
+	deadline: string | null;
+	mailing_date: string | null;
+	publication_date: string | null;
+	ipophil_link: string;
+	fees: number | null;
+	remarks: string;
+}
+
+/** `date` columns travel as YYYY-MM-DD strings; null clears the value. */
+const DateColumnSchema = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected a YYYY-MM-DD date')
+	.nullable();
+
+/**
+ * Whitelisted payload for the saveApplication action. `.strict()` rejects any
+ * key outside this list (mass-assignment guard) — the old project passed raw
+ * client JSON straight into the UPDATE, which allowed arbitrary column writes.
+ */
+export const UpdateApplicationSchema = z
+	.object({
+		application_number: z.string().trim().max(100).nullable(),
+		title_of_invention: z.string().trim().min(1, 'Title is required').max(500),
+		type_of_invention_id: z.number().int().positive(),
+		pre_protection_status_id: z.number().int().positive().nullable(),
+		type_of_office_action_id: z.number().int().positive().nullable(),
+		team_assigned: z.string().trim().min(1).max(100).nullable(),
+		inventor_names: z.array(z.string().trim().min(1)).max(50),
+		contact_details: z.array(z.string().trim().min(1)).max(50),
+		filling_date: DateColumnSchema,
+		deadline: DateColumnSchema,
+		mailing_date: DateColumnSchema,
+		publication_date: DateColumnSchema,
+		ipophil_link: z.string().trim().max(2000).nullable(),
+		fees: z.number().nonnegative().max(9999999999.99).nullable(),
+		remarks: z.string().max(5000).nullable()
+	})
+	.strict();
+
+export type UpdateApplicationPayload = z.infer<typeof UpdateApplicationSchema>;

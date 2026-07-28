@@ -14,6 +14,7 @@
 | 2026-07-27 | Previous codebase analysis | Extracted tech stack, crypto patterns, architecture from C:\filechain              |
 | 2026-07-28 | Test coverage audit        | Audited existing tests and documented gaps in testingStatus.md                     |
 | 2026-07-28 | Application list page      | Application-module migration (tables/RLS/views/seeds) + `/application` list UI     |
+| 2026-07-28 | Application detail page    | `/application/[id]` view/edit + review dialog; `get_team_roles()` RPC migration    |
 
 ### What's Left to Build
 

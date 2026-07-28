@@ -2,8 +2,9 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, and the `/application` list page are
-done. Next: remaining admin modules (clients, files, invoices, users, audit logs).
+**Feature Rebuild** — Login module, admin layout, the `/application` list page, and the
+`/application/[id]` detail page are done. Next: `/application/timeline`, then remaining
+admin modules (clients, files, invoices, users, audit logs).
 
 ## What Has Been Done
 
@@ -47,6 +48,23 @@ done. Next: remaining admin modules (clients, files, invoices, users, audit logs
       sheet, archive dialog via `<form use:enhance>` + sonner toast),
       `$lib/shared/components/PaginationBar.svelte`, skeleton loading, Vercel-style card
       layout. check/lint/test/build: **0 errors**.
+- [x] **Application detail page** (2026-07-28): `/application/[id]` ported from filechain —
+      UUID-only routing (no number fallback/307; invalid id or RLS-invisible row → 404, no
+      existence leak). `20260730000001_add_get_team_roles.sql` — `api.get_team_roles()`
+      SECURITY DEFINER RPC (roles holding `applications.edit`; DB-driven team registry).
+      `saveApplication` action: `applications.edit` permission gate, strict zod
+      `UpdateApplicationSchema` (mass-assignment guard — old project trusted raw client
+      JSON), team validated against `get_team_roles()`, **server-computed audit diff**
+      (client never supplies `changes`), RLS-enforced update via `locals.supabase` only,
+      `Edited Application` audit entry (notice + changes + IP). Feature layer: shared
+      `buildEditData`/`payloadToEditData`/`computeApplicationChanges` (+12 unit tests).
+      UI: `ApplicationDetailSections` (shadcn Selects — no raw `<select>`, Calendar
+      popovers w/ clear, Textarea, StatusBadge, team Select admin-gated to match RLS
+      `WITH CHECK`), `ApplicationActionPanel` (sticky), `ReviewChangesDialog`
+      (old → new preview — new UX, not in old project), `<form use:enhance>` with
+      one-shot `confirmingSave` gate (Enter-key submits swallowed). Outer layout wrapped
+      in `max-w-7xl` centered container (`mx-auto w-full max-w-7xl space-y-6`). shadcn `calendar` +
+      `textarea` added. Verification (check/lint/test/build/advisors): **user-run, pending**.
 
 ## Immediate Next Steps
 

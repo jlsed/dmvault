@@ -182,23 +182,93 @@ export async function fetchApplications(
 	};
 }
 
-/** Fetches the invention-type lookup list for the filter popover. */
-export async function fetchInventionTypes(supabase: SupabaseClient): Promise<LookupEntry[]> {
+// ─── Detail page queries ──────────────────────────────────────────────────────
+
+/**
+ * Fetches a single application with embedded relations via the RLS-gated
+ * session client. Returns null when the row does not exist OR is invisible to
+ * the caller (team-scoped RLS) — the page maps both to a 404 so existence of
+ * other teams' applications is never leaked.
+ */
+export async function fetchApplicationById(
+	supabase: SupabaseClient,
+	applicationId: string
+): Promise<IpApplication | null> {
 	const { data, error } = await supabase
 		.schema('api')
-		.from('type_of_invention')
+		.from('ip_applications')
+		.select(
+			`*,
+			client_profiles!left (first_name, last_name, email),
+			type_of_invention!left (id, name),
+			pre_protection_status!left (id, name),
+			type_of_office_action!left (id, name)`
+		)
+		.eq('application_id', applicationId)
+		.maybeSingle();
+
+	if (error) {
+		console.error('Failed to fetch application:', error);
+		throw new Error('application.fetch_failed', { cause: error });
+	}
+	if (!data) return null;
+
+	const parsed = IpApplicationSchema.safeParse(data);
+	if (!parsed.success) {
+		console.error('Malformed ip_applications row:', JSON.stringify(parsed.error.issues[0] ?? {}));
+		throw new Error('application.malformed', { cause: parsed.error });
+	}
+	return parsed.data;
+}
+
+type LookupTable = 'type_of_invention' | 'pre_protection_status' | 'type_of_office_action';
+
+/** Shared lookup-list fetcher with resilient row-by-row parsing. */
+async function fetchLookupEntries(
+	supabase: SupabaseClient,
+	table: LookupTable
+): Promise<LookupEntry[]> {
+	const { data, error } = await supabase
+		.schema('api')
+		.from(table)
 		.select('id, name')
 		.order('id', { ascending: true });
 
 	if (error) {
-		console.error('Failed to fetch invention types:', error);
+		console.error(`Failed to fetch ${table}:`, error);
 		return [];
 	}
 
 	return (data ?? []).flatMap((row) => {
 		const parsed = LookupEntrySchema.safeParse(row);
 		if (parsed.success) return [parsed.data];
-		console.warn('Skipping malformed type_of_invention row:', row);
+		console.warn(`Skipping malformed ${table} row:`, row);
 		return [];
 	});
+}
+
+/** Fetches the invention-type lookup list for the filter popover. */
+export async function fetchInventionTypes(supabase: SupabaseClient): Promise<LookupEntry[]> {
+	return fetchLookupEntries(supabase, 'type_of_invention');
+}
+
+/** Fetches the pre-protection-status lookup list for the detail edit form. */
+export async function fetchProtectionStatuses(supabase: SupabaseClient): Promise<LookupEntry[]> {
+	return fetchLookupEntries(supabase, 'pre_protection_status');
+}
+
+/** Fetches the office-action lookup list for the detail edit form. */
+export async function fetchOfficeActions(supabase: SupabaseClient): Promise<LookupEntry[]> {
+	return fetchLookupEntries(supabase, 'type_of_office_action');
+}
+
+/** Role names that are valid team_assigned values (api.get_team_roles RPC). */
+export async function fetchTeamRoles(supabase: SupabaseClient): Promise<string[]> {
+	const { data, error } = await supabase.schema('api').rpc('get_team_roles');
+
+	if (error) {
+		console.error('Failed to fetch team roles:', error);
+		return [];
+	}
+	return Array.isArray(data) ? data.filter((role): role is string => typeof role === 'string') : [];
 }
