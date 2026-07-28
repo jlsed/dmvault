@@ -1,5 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { createServiceClient } from '$lib/server/supabase/admin';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
+
+vi.mock('$lib/server/supabase/admin', () => ({
+	createServiceClient: vi.fn()
+}));
+
+const mockedCreateServiceClient = vi.mocked(createServiceClient);
+
+beforeEach(() => {
+	vi.clearAllMocks();
+});
 
 const makeRequest = (email: string, password: string) =>
 	new Request('http://localhost/login', {
@@ -42,16 +53,18 @@ describe('login action', () => {
 			password: 'correct horse battery staple'
 		});
 		expect(schema).not.toHaveBeenCalled();
+		expect(mockedCreateServiceClient).not.toHaveBeenCalled();
 	});
 
-	it('logs the fifth consecutive failed attempt through the API RPC', async () => {
+	it('logs the fifth consecutive failed attempt through the service-role RPC', async () => {
 		const email = 'repeated-failure@example.com';
 		const signInWithPassword = vi
 			.fn()
 			.mockResolvedValue({ error: { message: 'Invalid credentials' } });
 		const rpc = vi.fn().mockResolvedValue({ error: null });
 		const schema = vi.fn().mockReturnValue({ rpc });
-		const supabase = { auth: { signInWithPassword }, schema };
+		mockedCreateServiceClient.mockReturnValue({ schema } as never);
+		const supabase = { auth: { signInWithPassword } };
 
 		for (let attempt = 0; attempt < 5; attempt += 1) {
 			await actions.login(
@@ -59,6 +72,7 @@ describe('login action', () => {
 			);
 		}
 
+		expect(mockedCreateServiceClient).toHaveBeenCalledTimes(1);
 		expect(schema).toHaveBeenCalledWith('api');
 		expect(rpc).toHaveBeenCalledWith('log_failed_login', {
 			p_email: email,

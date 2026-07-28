@@ -33,20 +33,22 @@
 	}
 </script>
 
-<div class="flex min-h-[calc(100svh-4rem)] w-full flex-col items-center justify-center gap-6 bg-muted/40 p-6 md:p-10">
-	<div class="w-full max-w-3xl flex flex-col gap-8">
-		<div class="flex flex-col items-center gap-2 text-center w-full">
+<div
+	class="flex min-h-[calc(100svh-4rem)] w-full flex-col items-center justify-center gap-6 bg-muted/40 p-6 md:p-10"
+>
+	<div class="flex w-full max-w-3xl flex-col gap-8">
+		<div class="flex w-full flex-col items-center gap-2 text-center">
 			<IconShieldCheck class="size-8 text-primary" />
 			<h1 class="text-2xl font-bold tracking-tight">Set Up Two-Factor Authentication</h1>
-			<p class="text-sm text-muted-foreground max-w-md">
-				Scan the QR code below with your authenticator app (e.g., Google Authenticator, Authy),
-				then enter the 6-digit code to activate 2FA.
+			<p class="max-w-md text-sm text-muted-foreground">
+				Scan the QR code below with your authenticator app (e.g., Google Authenticator, Authy), then
+				enter the 6-digit code to activate 2FA.
 			</p>
 		</div>
 
-		<div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start w-full">
+		<div class="grid w-full grid-cols-1 items-start gap-8 md:grid-cols-2">
 			<!-- Left Column: Verification Form -->
-			<div class="order-last md:order-first flex flex-col gap-6 w-full md:pt-6">
+			<div class="order-last flex w-full flex-col gap-6 md:order-first md:pt-6">
 				{#if errorMessage}
 					<Alert.Root variant="destructive">
 						<IconAlertCircle />
@@ -80,7 +82,7 @@
 								name="code"
 								bind:value={code}
 								disabled={isSubmitting}
-								class="gap-4 justify-center"
+								class="justify-center gap-4"
 							>
 								{#snippet children({ cells })}
 									<InputOTP.Group
@@ -123,7 +125,7 @@
 
 			<!-- Right Column: QR Code Display -->
 			<div
-				class="order-first md:order-last flex flex-col items-center gap-4 rounded-lg border border-border bg-muted/40 p-6 w-full"
+				class="order-first flex w-full flex-col items-center gap-4 rounded-lg border border-border bg-muted/40 p-6 md:order-last"
 			>
 				{#if qrDataUrl}
 					<img src={qrDataUrl} alt="2FA QR Code" class="rounded-md" />
@@ -135,9 +137,7 @@
 
 				<!-- Manual secret -->
 				<div class="w-full">
-					<p class="mb-1 text-center text-xs text-muted-foreground">
-						Or enter this key manually:
-					</p>
+					<p class="mb-1 text-center text-xs text-muted-foreground">Or enter this key manually:</p>
 					<div class="flex items-center gap-2">
 						<code
 							class="flex-1 truncate rounded border border-border bg-card px-2 py-1 text-center font-mono text-xs tracking-wider"
@@ -162,5 +162,3 @@
 		</div>
 	</div>
 </div>
-
-

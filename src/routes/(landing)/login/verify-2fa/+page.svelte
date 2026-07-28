@@ -15,8 +15,10 @@
 	let errorMessage = $state('');
 </script>
 
-<div class="flex min-h-[calc(100svh-4rem)] w-full flex-col items-center justify-center gap-6 bg-muted/40 p-6 md:p-10">
-	<div class="w-full max-w-sm flex flex-col gap-6">
+<div
+	class="flex min-h-[calc(100svh-4rem)] w-full flex-col items-center justify-center gap-6 bg-muted/40 p-6 md:p-10"
+>
+	<div class="flex w-full max-w-sm flex-col gap-6">
 		<div class="flex flex-col items-center gap-2 text-center">
 			<IconShieldCheck class="size-8 text-primary" />
 			<h1 class="text-2xl font-bold tracking-tight">Two-Factor Verification</h1>
@@ -58,7 +60,7 @@
 						name="code"
 						bind:value={code}
 						disabled={isSubmitting}
-						class="gap-4 justify-center"
+						class="justify-center gap-4"
 					>
 						{#snippet children({ cells })}
 							<InputOTP.Group
@@ -99,5 +101,3 @@
 		</form>
 	</div>
 </div>
-
-

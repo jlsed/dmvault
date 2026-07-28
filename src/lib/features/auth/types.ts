@@ -6,3 +6,17 @@ export const loginSchema = z.object({
 });
 
 export type LoginFormData = z.infer<typeof loginSchema>;
+
+/** Shape of `private.user_profiles`, as returned by the `api.get_my_profile` RPC. */
+export interface UserProfile {
+	user_id: string;
+	role: string;
+	first_name: string | null;
+	middle_name: string | null;
+	last_name: string | null;
+	is_active: boolean;
+	contact_number: string | null;
+	address: string | null;
+	created_at: string;
+	updated_at: string;
+}

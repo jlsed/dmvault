@@ -1,4 +1,5 @@
 import { loginSchema } from '$lib/features/auth/types';
+import { createServiceClient } from '$lib/server/supabase/admin';
 import { fail, redirect } from '@sveltejs/kit';
 import { message, superValidate } from 'sveltekit-superforms';
 import { zod4 as zod } from 'sveltekit-superforms/adapters';
@@ -31,10 +32,14 @@ export const actions = {
 			failedAttempts.set(email, count);
 
 			if (count >= 5) {
-				const { error: rpcError } = await supabase.schema('api').rpc('log_failed_login', {
-					p_email: email,
-					p_ip_address: ipAddress
-				});
+				// Privileged RPC: service_role-only, and no user session exists here
+				// anyway (login failed), so the user-context client cannot call it.
+				const { error: rpcError } = await createServiceClient()
+					.schema('api')
+					.rpc('log_failed_login', {
+						p_email: email,
+						p_ip_address: ipAddress
+					});
 				failedAttempts.delete(email);
 				if (rpcError) console.error('log_failed_login failed:', rpcError);
 			}

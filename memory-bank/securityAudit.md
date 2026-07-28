@@ -183,3 +183,32 @@ privilege-escalation layer instead of a protection layer.
 
 DMVault's `private` + `api` design makes this class of error structurally impossible:
 `private` is unreachable via PostgREST, and SECURITY INVOKER views can never bypass RLS.
+
+## Post-Launch Incidents & Rule Refinements
+
+### 2026-07-28 — Privileged Functions Granted to `authenticated` (WARN, fixed)
+
+Advisor lint 0029 flagged `api.admin_create_user_profile` and `api.log_failed_login` as
+SECURITY DEFINER functions executable by any signed-in user. Impact was worse than the
+lint level suggested:
+
+- `admin_create_user_profile` had **no authorization check** — any authenticated user
+  could overwrite ANY user's profile, including `role = 'System Admin'` (full privilege
+  escalation). It was not called from app code at all.
+- `log_failed_login` was grant-mismatched: granted to `authenticated` but called
+  pre-authentication (anon), so it silently failed in production — while signed-in
+  users could use it to forge audit entries.
+
+**Fix (migration `20260728000001_lock_down_privileged_functions`):**
+`admin_create_user_profile` → SECURITY INVOKER (RLS becomes the failure-mode safety net);
+`log_failed_login` → kept SECURITY DEFINER (must read `auth.users`, which service_role
+cannot) but hardened with `search_path = ''` + fully qualified names + input length caps.
+Both revoked from PUBLIC/anon/authenticated, granted to `service_role` only. Login action
+now calls the RPC via a server-only service client (`$lib/server/supabase/admin.ts`).
+
+**Refined rule #4:** `GRANT EXECUTE TO authenticated` is the default ONLY for functions
+a signed-in user legitimately calls. Functions that act on OTHER users' rows, touch
+`auth.*`, or run outside a user session are granted to `service_role` EXCLUSIVELY and
+called server-side via the secret-key client. SECURITY DEFINER requires written
+justification in the migration + `search_path = ''` with fully qualified identifiers;
+prefer SECURITY INVOKER whenever the caller's own privileges suffice.

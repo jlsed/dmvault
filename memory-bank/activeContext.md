@@ -26,6 +26,12 @@ database backend are in place. Next: wire up the frontend auth flow.
       `/login`, `/login/setup-2fa` (QR + manual secret), `/login/verify-2fa`; dashboard stub with
       logout. Failed-login Map → `log_failed_login` RPC; audit logs on 2FA events.
       `svelte-check` + lint: **0 errors**.
+- [x] **Admin layout** (2026-07-28): layout restructure (LandingNavBar moved to `(landing)/+layout.svelte`,
+      landing page moved into group, root layout + `ModeWatcher`); shadcn `sidebar`/`dropdown-menu`/`avatar`
+      added; `$lib/constants/navigation.ts` grouped nav config (10 modules); `$lib/components/admin/`
+      (`AppSidebar` — icon-collapsible, active-state, zero-knowledge footer badge; `AdminNavBar` — sidebar
+      trigger, page title, dark-mode toggle, user dropdown w/ role + logout); `(admin)/+layout.server.ts`
+      (session + `api.get_my_profile`); shared `POST /logout` endpoint. check/lint/build: **0 errors**.
 
 ## Immediate Next Steps
 

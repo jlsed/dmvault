@@ -14,7 +14,7 @@
 	const { form, errors, enhance, submitting, message } = superForm(untrack(() => validated));
 </script>
 
-<div class="mx-auto w-full max-w-sm flex flex-col gap-6">
+<div class="mx-auto flex w-full max-w-sm flex-col gap-6">
 	{#if $message}
 		<Alert.Root variant="destructive">
 			<IconAlertCircle />
@@ -46,10 +46,7 @@
 			<Field.Field data-invalid={$errors.password ? true : undefined}>
 				<div class="flex items-center justify-between">
 					<Field.Label for="password">Password</Field.Label>
-					<a
-						href="/forgot-password"
-						class="text-sm font-medium text-primary hover:underline"
-					>
+					<a href="/forgot-password" class="text-sm font-medium text-primary hover:underline">
 						Forgot password?
 					</a>
 				</div>
@@ -79,4 +76,3 @@
 		</Field.Group>
 	</form>
 </div>
-

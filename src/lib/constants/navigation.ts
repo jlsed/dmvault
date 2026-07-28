@@ -1,0 +1,67 @@
+import {
+	IconChartBar,
+	IconClipboardList,
+	IconFileDescription,
+	IconFolder,
+	IconHeartbeat,
+	IconLayoutDashboard,
+	IconReceipt,
+	IconSettings,
+	IconUserCog,
+	IconUsers,
+	type Icon as TablerIcon
+} from '@tabler/icons-svelte';
+
+export interface NavItem {
+	title: string;
+	href: string;
+	icon: TablerIcon;
+}
+
+export interface NavGroup {
+	label: string;
+	items: NavItem[];
+}
+
+/** Admin sidebar navigation. Routes are built out over later milestones. */
+export const adminNav: NavGroup[] = [
+	{
+		label: 'Overview',
+		items: [{ title: 'Dashboard', href: '/dashboard', icon: IconLayoutDashboard }]
+	},
+	{
+		label: 'Management',
+		items: [
+			{ title: 'Clients', href: '/client', icon: IconUsers },
+			{ title: 'Applications', href: '/application', icon: IconFileDescription },
+			{ title: 'Files', href: '/files', icon: IconFolder },
+			{ title: 'Invoices', href: '/invoices', icon: IconReceipt },
+			{ title: 'Reports', href: '/reports', icon: IconChartBar }
+		]
+	},
+	{
+		label: 'System',
+		items: [
+			{ title: 'Users', href: '/users', icon: IconUserCog },
+			{ title: 'Audit Logs', href: '/audit-logs', icon: IconClipboardList },
+			{ title: 'System Health', href: '/system-health', icon: IconHeartbeat },
+			{ title: 'Settings', href: '/settings', icon: IconSettings }
+		]
+	}
+];
+
+/** Flat list of all admin nav items (page-title lookup, active-state checks). */
+export const adminNavItems: NavItem[] = adminNav.flatMap((group) => group.items);
+
+/** True when `pathname` is exactly `href` or a nested route under it. */
+export function isNavItemActive(pathname: string, href: string): boolean {
+	return pathname === href || pathname.startsWith(href + '/');
+}
+
+/** Resolves the navbar page title from the pathname (longest prefix match). */
+export function getNavTitle(pathname: string): string {
+	const match = adminNavItems
+		.filter((item) => isNavItemActive(pathname, item.href))
+		.sort((a, b) => b.href.length - a.href.length)[0];
+	return match?.title ?? 'Dashboard';
+}
