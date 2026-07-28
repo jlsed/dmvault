@@ -32,6 +32,7 @@ database backend are in place. Next: wire up the frontend auth flow.
       (`AppSidebar` — icon-collapsible, active-state, zero-knowledge footer badge; `AdminNavBar` — sidebar
       trigger, page title, dark-mode toggle, user dropdown w/ role + logout); `(admin)/+layout.server.ts`
       (session + `api.get_my_profile`); shared `POST /logout` endpoint. check/lint/build: **0 errors**.
+- [x] **Test coverage audit** (2026-07-28): Audited existing tests (4 files, 14 passing tests across client/server environments) and identified gaps in Rust WASM crypto, route guard hooks, MFA flow, admin layout, and E2E coverage. Documented details in `testingStatus.md`.
 
 ## Immediate Next Steps
 

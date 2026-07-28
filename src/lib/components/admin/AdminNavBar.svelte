@@ -11,6 +11,7 @@
 	import type { User } from '@supabase/supabase-js';
 	import {
 		IconChevronDown,
+		IconLoader2,
 		IconLogout,
 		IconMoon,
 		IconSettings,
@@ -24,6 +25,8 @@
 	}
 
 	let { user, profile }: Props = $props();
+
+	let loggingOut = $state(false);
 
 	const title = $derived(getNavTitle(page.url.pathname));
 	const displayName = $derived(
@@ -86,8 +89,28 @@
 						{/snippet}
 					</DropdownMenu.Item>
 					<DropdownMenu.Item variant="destructive" class="p-0">
-						<form method="POST" action="/logout" use:enhance class="w-full">
-							<button type="submit" class="flex w-full items-center gap-2 px-2 py-1.5 text-start">
+						<form
+							method="POST"
+							action="/logout"
+							class="w-full"
+							use:enhance={() => {
+								loggingOut = true;
+								return async ({ result, update }) => {
+									if (result.type === 'failure') {
+										// Sign-out is best-effort — reload so the route guards
+										// re-evaluate and reflect the real auth state
+										window.location.reload();
+										return;
+									}
+									await update(); // follows the redirect to /login
+								};
+							}}
+						>
+							<button
+								type="submit"
+								disabled={loggingOut}
+								class="flex w-full items-center gap-2 px-2 py-1.5 text-start"
+							>
 								<IconLogout />
 								Log out
 							</button>
@@ -98,3 +121,14 @@
 		</DropdownMenu.Root>
 	</div>
 </header>
+
+{#if loggingOut}
+	<div
+		class="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-sm"
+		role="status"
+		aria-live="polite"
+	>
+		<IconLoader2 class="size-8 animate-spin text-primary" />
+		<p class="text-sm text-muted-foreground">Signing you out…</p>
+	</div>
+{/if}

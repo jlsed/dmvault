@@ -67,8 +67,8 @@
 		<h1
 			class="text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl"
 		>
-			<span class="block text-zinc-900 drop-shadow-xs">Securing your digital</span>
-			<span class="block text-zinc-900 drop-shadow-xs">assets,</span>
+			<span class="block text-foreground drop-shadow-xs">Securing your digital</span>
+			<span class="block text-foreground drop-shadow-xs">assets,</span>
 			<span
 				class="mt-4 block leading-none font-black text-[var(--primary)] drop-shadow-[0_2px_10px_rgba(65,105,225,0.08)]"
 			>
