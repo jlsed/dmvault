@@ -1,0 +1,472 @@
+# DMVault — System Patterns
+
+## Architecture Overview
+
+DMVault follows a **client-side encrypted, server-mediated** architecture:
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                     Browser (Client)                      │
+│  ┌─────────────┐  ┌──────────────┐  ┌─────────────────┐ │
+│  │  SvelteKit   │  │  Rust WASM   │  │  Supabase JS    │ │
+│  │  Frontend    │  │  Crypto      │  │  Client         │ │
+│  │  (UI/Forms)  │  │  Module      │  │  (Auth/Data)    │ │
+│  └──────┬───────┘  └──────┬───────┘  └────────┬────────┘ │
+│         │                  │                    │          │
+│         │    All crypto    │    HTTPS only      │          │
+│         │    happens here  │    (ciphertext)    │          │
+└─────────┼──────────────────┼────────────────────┼──────────┘
+          │                  │                    │
+          ▼                  ▼                    ▼
+┌─────────────────────────────────────────────────────────┐
+│                   Supabase (Server)                       │
+│  ┌──────────────┐  ┌──────────────┐  ┌────────────────┐ │
+│  │  Auth        │  │  Postgres    │  │  Storage       │ │
+│  │  (JWT+MFA)   │  │  (RLS+api)   │  │  (Encrypted    │ │
+│  │              │  │              │  │   Blobs)       │ │
+│  └──────────────┘  └──────────────┘  └────────────────┘ │
+│                                                         │
+│  Server NEVER sees: plaintext files, private keys,      │
+│  DEKs in plaintext, or user passwords                    │
+└─────────────────────────────────────────────────────────┘
+```
+
+## Encryption Architecture
+
+### Key Hierarchy
+
+```
+User Password ──► Argon2id(+salt) ──► KEK (Key Encryption Key)
+                                         │
+                                         ▼
+                                    Encrypts ──► X25519 Private Key (Master Key)
+                                         │
+                                         ▼
+                                    Stored in DB (encrypted_private_key + nonce + salt)
+
+Recovery Key ──► Argon2id(+recovery_salt) ──► Recovery KEK
+                                                  │
+                                                  ▼
+                                             Encrypts ──► Same X25519 Private Key
+                                                  │
+                                                  ▼
+                                             Stored in DB (recovery_encrypted_private_key)
+```
+
+### File Encryption Flow (Hybrid: X25519 ECDH + AES-256-GCM)
+
+```
+1. Generate random DEK (Data Encryption Key) — 32 bytes
+2. Encrypt file with DEK using AES-256-GCM → encrypted_file + file_nonce
+3. For each recipient:
+   a. Generate ephemeral X25519 key pair
+   b. ECDH(ephemeral_secret, recipient_public_key) → shared_secret
+   c. Encrypt DEK with shared_secret using AES-256-GCM → encrypted_dek + dek_nonce
+   d. Store: { user_id, encrypted_dek, dek_nonce, ephemeral_public_key }
+4. Compute SHA-256 hash of original file for integrity verification
+```
+
+### File Decryption Flow
+
+```
+1. Recipient provides password → derive KEK → decrypt X25519 private key
+2. ECDH(recipient_private_key, ephemeral_public_key) → shared_secret
+3. Decrypt DEK with shared_secret → DEK
+4. Decrypt file with DEK → plaintext file
+5. Verify SHA-256 hash matches original_hash
+```
+
+### File Re-Sharing (DEK Re-encryption)
+
+When sharing an existing file with a new recipient, the file itself is NOT re-encrypted.
+Only the DEK is re-encrypted for the new recipient:
+
+```
+1. Sharer decrypts their own private key (password → KEK → private key)
+2. ECDH(sharer_private_key, original_ephemeral_public_key) → shared_secret
+3. Decrypt DEK with shared_secret → DEK (in memory only)
+4. Generate new ephemeral key pair
+5. ECDH(new_ephemeral_secret, target_public_key) → new_shared_secret
+6. Encrypt DEK with new_shared_secret → new_encrypted_dek
+7. Store new DEK entry for target recipient
+```
+
+### WASM Module Exports
+
+| Function                                                    | Purpose                                                               |
+| ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| `encrypt_master_key(input)`                                 | Create X25519 key pair, encrypt private key with password-derived KEK |
+| `encrypt_master_key_with_recovery(input)`                   | Same + recovery key wrapping                                          |
+| `decrypt_private_key(password, salt, encrypted_key, nonce)` | Decrypt X25519 private key                                            |
+| `encrypt_file(file_data, recipient_public_key)`             | Single-recipient file encryption                                      |
+| `encrypt_file_multi(file_data, recipients[])`               | Multi-recipient file encryption                                       |
+| `re_encrypt_dek_for_recipient(input)`                       | Re-share DEK for new recipient                                        |
+| `hash_file(data)`                                           | SHA-256 integrity hash                                                |
+
+## Authentication & Session Management
+
+### Two-Tier Auth Strategy (`hooks.server.ts`)
+
+```
+Every Request
+     │
+     ▼
+┌─────────────────────┐
+│ 1. Create Supabase  │  Reads auth cookies, builds server client
+│    Server Client    │
+└────────┬────────────┘
+         │
+         ▼
+┌─────────────────────┐
+│ 2. Fast JWT Check   │  getSession() — LOCAL only, no network call
+│    (Route Guard)    │  Used for: redirect decisions
+└────────┬────────────┘
+         │
+         ▼
+┌─────────────────────┐
+│ 3. Route Matching   │  protectedRoutes → require session
+│                     │  authRoutes → redirect if logged in
+│                     │  mfaRoutes → exempt from auth redirect
+└────────┬────────────┘
+         │
+         ▼
+┌─────────────────────┐
+│ 4. MFA Enforcement  │  Check AAL level for protected routes
+│    (if protected)   │  aal2 required → redirect to /login/verify-2fa
+│                     │  no factors → redirect to /login/setup-2fa
+└────────┬────────────┘
+         │
+         ▼
+┌─────────────────────┐
+│ 5. Resolve Request  │  safeGetSession() available but NOT called
+│                     │  Loaders/actions call it explicitly when needed
+│                     │  (calls getUser() — verified, network round-trip)
+└─────────────────────┘
+```
+
+### Route Protection
+
+| Route Group | Auth Required | MFA Required | Notes                                          |
+| ----------- | ------------- | ------------ | ---------------------------------------------- |
+| `(landing)` | No            | No           | Public pages: login, register, forgot-password |
+| `(admin)`   | Yes           | Yes (AAL2)   | Staff back-office (employee-only)              |
+| `api/`      | Varies        | Varies       | Individual endpoint checks                     |
+
+## Database Patterns
+
+### Schema Design: `private` + `api` (Chosen Architecture)
+
+DMVault uses a **two-schema architecture** for maximum security:
+
+```
+┌─────────────────────────────────────────┐
+│  private (NOT exposed to Data API)      │
+│  ─────────────────────────────────────  │
+│  All tables live here. PostgREST        │
+│  cannot reach this schema at all —      │
+│  even if RLS is misconfigured.          │
+└─────────────────────────────────────────┘
+                   │
+                   │  SECURITY INVOKER views only
+                   ▼
+┌─────────────────────────────────────────┐
+│  api (exposed to Data API)              │
+│  ─────────────────────────────────────  │
+│  Views + functions only. The ONLY       │
+│  attack surface. SECURITY INVOKER       │
+│  ensures RLS on private tables applies. │
+└─────────────────────────────────────────┘
+```
+
+**Why this over `public` + `api` (filechain's approach):**
+
+- `private` schema is unreachable via Data API — eliminates entire class of exposure bugs
+- Filechain's 22 `SECURITY DEFINER` views bypassed RLS — `SECURITY INVOKER` prevents this
+- Filechain exposed `auth.users` via a view — impossible with this design
+- Defense in depth: schema isolation + RLS + grants
+
+**Rules:**
+
+1. ALL tables in `private` schema with RLS enabled
+2. ALL views in `api` schema with `WITH (security_invoker = on)` — NO exceptions
+3. NO `anon` grants on sensitive views — only `authenticated` and `service_role`
+4. `SECURITY DEFINER` functions only when absolutely necessary: pin `search_path`,
+   `REVOKE ALL FROM PUBLIC`, `GRANT EXECUTE` only to `authenticated`
+5. NO views exposing `auth.users` — use functions returning only current user's data
+6. Revoke default privileges on `public` schema (left empty or for truly public data)
+7. Grants bundled in the same migration as the objects they apply to
+
+**Real-time trade-off:** Supabase Real-time doesn't work on views. DMVault uses polling
+instead — acceptable for an employee-only admin panel.
+
+**Setup SQL:**
+
+```sql
+-- Revoke default privileges on public schema
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;
+
+-- Create schemas
+CREATE SCHEMA private;
+CREATE SCHEMA api;
+
+-- Expose only 'api' in Dashboard → API Settings → Exposed schemas
+GRANT USAGE ON SCHEMA api TO authenticated, service_role;
+```
+
+- Singular table names, foreign keys with explicit `ON DELETE` behavior, check constraints
+- `inventor_names` / `contact_details` as `JSONB` (not `text[]`) for queryability
+- Status fields as proper PostgreSQL ENUMs for type safety
+- Indexes on `notifications(user_id, is_read)`, `audit_logs(timestamp, event_type)`
+
+### RLS Patterns
+
+```sql
+-- ✅ Correct: Scalar subquery + TO clause + permission check
+CREATE POLICY "clients_select" ON private.client_profiles
+FOR SELECT TO authenticated
+USING (has_permission((SELECT auth.uid()), 'clients.read'));
+
+-- ❌ Wrong: Direct call (re-evaluated per row) + no TO clause + no ownership check
+CREATE POLICY "clients_select" ON private.client_profiles
+FOR SELECT USING (auth.uid() = user_id);
+
+-- ❌ Wrong: USING(true) — filechain had 20+ of these, bypassing RLS entirely
+CREATE POLICY "clients_update" ON private.client_profiles
+FOR UPDATE TO authenticated
+USING (true) WITH CHECK (true);
+
+-- ✅ UPDATE needs both USING and WITH CHECK (prevents reassigning ownership)
+CREATE POLICY "files_update" ON private.file_metadata
+FOR UPDATE TO authenticated
+USING (uploader_id = (SELECT auth.uid()))
+WITH CHECK (uploader_id = (SELECT auth.uid()));
+```
+
+### View Security
+
+```sql
+-- ✅ Always use security_invoker, querying private tables
+CREATE VIEW api.file_metadata
+WITH (security_invoker = on) AS
+SELECT ... FROM private.file_metadata WHERE is_archived = false;
+
+GRANT SELECT ON api.file_metadata TO authenticated;
+GRANT SELECT ON api.file_metadata TO service_role;
+-- NO grant to anon for sensitive data
+
+-- ❌ Wrong: SECURITY DEFINER view (filechain had 22 of these — bypasses RLS)
+CREATE VIEW api.file_metadata AS
+SELECT ... FROM private.file_metadata;
+```
+
+### Function Security
+
+```sql
+-- ✅ SECURITY DEFINER with pinned search_path (when absolutely necessary)
+CREATE FUNCTION api.upload_encrypted_file(...)
+RETURNS JSON AS $$ ... $$
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = private, public;
+
+REVOKE ALL ON FUNCTION api.upload_encrypted_file FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION api.upload_encrypted_file TO authenticated;
+
+-- ✅ Prefer SECURITY INVOKER when possible (RLS applies)
+CREATE FUNCTION api.get_my_profile()
+RETURNS SETOF private.user_profiles
+LANGUAGE sql SECURITY INVOKER
+AS $$ SELECT * FROM private.user_profiles WHERE user_id = (SELECT auth.uid()); $$;
+
+GRANT EXECUTE ON FUNCTION api.get_my_profile() TO authenticated;
+```
+
+## SvelteKit Patterns
+
+### Route Organization
+
+```
+routes/
+├── (landing)/          # Public — login, register, password reset
+│   ├── login/
+│   ├── forgot-password/
+│   ├── reset-password/
+│   └── setup/
+├── (admin)/            # Staff back-office (employee-only, no client portal)
+│   ├── dashboard/
+│   ├── client/
+│   ├── application/
+│   ├── files/
+│   ├── invoices/
+│   ├── reports/
+│   ├── users/
+│   ├── audit-logs/
+│   ├── settings/
+│   └── system-health/
+└── api/                # API endpoints
+    ├── audit-log/
+    ├── cron/
+    └── ...
+```
+
+### Frontend Architecture: Feature-Colocation
+
+DMVault organizes `$lib` by **domain feature**, not by file type. Filechain scattered each
+feature across `components/admin/x`, `types/DatabaseTypes.ts`, and 7 overlapping
+`utils/file-*.ts` files — DMVault keeps everything about a domain in one folder.
+
+```
+src/lib/
+├── server/                  # SvelteKit-ENFORCED server-only (build fails if
+│   ├── supabase/            #   browser code imports from here)
+│   │   ├── server.ts        # cookie-based server client
+│   │   └── admin.ts         # service-role client — can never leak to browser
+│   ├── queries/             # typed DB query functions (one file per domain)
+│   └── services/            # external integrations (email, pdf, audit)
+├── features/                # domain-colocated code
+│   ├── files/
+│   │   ├── components/      # FileTable.svelte, ShareFileDialog.svelte...
+│   │   ├── crypto/          # upload.ts, decrypt.ts, integrity.ts, share.ts
+│   │   ├── state.svelte.ts  # FilesState class
+│   │   └── types.ts         # FileMetadata, FileDek, zod schemas
+│   ├── clients/             # (same 4-part shape)
+│   ├── applications/
+│   ├── invoices/
+│   ├── users/
+│   ├── audit-logs/
+│   └── reports/
+├── shared/                  # genuinely cross-domain only
+│   ├── components/          # DataTable, Pagination, PhoneInput, ConfirmDialog
+│   ├── table.svelte.ts      # TableState<T>
+│   └── types.ts
+├── shadcn/                  # vendor components (never edit logic)
+├── constants/               # routes.ts, navigation.ts, status.ts (split by purpose)
+├── utils/                   # generic helpers ONLY (formatter, cn) — no domain code
+└── pkg/                     # compiled WASM
+```
+
+**Size budgets (enforced in review, not aspirational):**
+
+- `+page.svelte` ≤ ~150 lines — composition only
+- Components ≤ ~300 lines — extract snippet/component beyond that
+- Page logic lives in companion `page.svelte.ts` from the start, not "when it gets big"
+
+**Naming:** one concept = one name everywhere. Route `files/` → feature `features/files/` →
+permissions `files.read` → types `FileMetadata`. No `patenting-client/` vs `client/` splits.
+Dead code (empty folders, unused modules) is deleted on sight.
+
+### State Management (Svelte 5 Runes)
+
+```svelte
+<script lang="ts">
+	// ✅ Correct: Svelte 5 runes
+	let { data }: { data: PageData } = $props();
+	let searchQuery = $state('');
+	let filtered = $derived(items.filter((i) => i.name.includes(searchQuery)));
+
+	// ❌ Wrong: Svelte 4 legacy
+	// export let data;
+	// $: filtered = items.filter(...);
+</script>
+```
+
+**State placement ladder (which mechanism for which scope):**
+
+| Scope                       | Mechanism                           | Why                                                          |
+| --------------------------- | ----------------------------------- | ------------------------------------------------------------ |
+| Server data                 | `load()` → `data` prop → `$derived` | Single source of truth; `invalidate()` just works            |
+| Large API payloads          | `$state.raw`                        | Avoid deep-proxy overhead on reassign-only data              |
+| Page-local UI state         | Companion class in `page.svelte.ts` | Testable, keeps markup clean                                 |
+| Cross-component (same tree) | `createContext`                     | NEVER module-level `$state` — leaks between users during SSR |
+| Cross-page shared state     | Context set in `+layout.svelte`     | Scoped to subtree, SSR-safe                                  |
+
+Other rune rules (from svelte-core-bestpractices):
+
+- `$derived` over `$effect`; effects only for external systems (DOM APIs, libraries)
+- `{#snippet}` / `{@render}` — never legacy `<slot>`
+- `{@attach}` — never `use:action`
+- Keyed `{#each}` blocks (unique key, never the index)
+- Classes with `$state` fields for shared reactivity — never writable stores
+
+### Form Handling
+
+```svelte
+<!-- ✅ Correct: Form actions + use:enhance -->
+<form method="POST" action="?/save" use:enhance>
+	<input name="title" required />
+	<button type="submit">Save</button>
+</form>
+
+<!-- ❌ Wrong: Manual fetch -->
+<!-- <script>fetch('/api/save', { method: 'POST', ... })</script> -->
+```
+
+### Client-Side Filtering
+
+- Read `page.url.searchParams` reactively in the component
+- Filter/sort with `$derived`
+- Update URL with `replaceState`/`pushState` from `$app/navigation`
+- Do NOT parse `searchParams` in `+page.server.ts` load functions
+
+## Service Layer Pattern
+
+Server-only code lives in `$lib/server/` — SvelteKit fails the build if browser code
+imports it. This replaces filechain's flat `$lib/services/` which mixed browser and
+service-role code with no guardrail.
+
+```
+$lib/server/
+├── supabase/
+│   ├── server.ts       # Cookie-based server client (for +page.server.ts, hooks)
+│   └── admin.ts        # Service-role client — elevated, server-only by construction
+├── queries/            # Typed DB query functions, one file per domain
+│   ├── clients.ts      #   (called from +page.server.ts load/actions)
+│   ├── applications.ts
+│   ├── files.ts
+│   ├── invoices.ts
+│   └── users.ts
+└── services/           # External integrations
+    ├── email.ts
+    ├── pdf.ts          # jsPDF generation
+    └── audit.ts        # Audit log writes
+
+$lib/services/          # Browser-safe only (small surface)
+└── supabase/
+    └── client.ts       # Browser Supabase client (anon key)
+```
+
+Browser-side domain logic (crypto orchestration, upload/download flows) lives in the
+feature folder (`features/files/crypto/`), not in a global services folder.
+
+## Coding Conventions (Carried Forward)
+
+### TypeScript
+
+- Strict mode, no `any` (use `unknown`)
+- `interface` for object shapes, `type` for unions, `enum` for fixed sets
+- Always annotate function parameters and return types
+- Try/catch for all async operations with meaningful error messages
+- JSDoc comments for complex functions
+
+### Security
+
+- Never expose secret keys in client-side code
+- All user input validated at trust boundaries
+- Parameterized queries only (Supabase client handles this)
+- No `SECURITY DEFINER` without pinned `search_path`
+- No hardcoded secrets or peppers in source code
+
+### Testing
+
+- Unit tests: `*.test.ts` with Vitest
+- E2E tests: `e2e/*.test.ts` with Playwright
+- Non-trivial logic must have at least one runnable check/test
+
+### Ponytail (Lazy Senior Dev)
+
+- YAGNI: Write minimum code that works
+- No abstractions unless explicitly requested
+- Deletion over addition, boring over clever
+- Mark intentional shortcuts with `ponytail:` comments

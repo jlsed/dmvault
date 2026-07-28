@@ -1,0 +1,94 @@
+# DMVault — Progress
+
+## Status: Pre-Development (Foundation Phase)
+
+### What Works
+
+- Nothing yet — project is being set up from scratch
+
+### What's Been Completed
+
+| Date       | Item                       | Notes                                                                              |
+| ---------- | -------------------------- | ---------------------------------------------------------------------------------- |
+| 2026-07-27 | Memory Bank initialized    | projectbrief, techContext, systemPatterns, productContext, activeContext, progress |
+| 2026-07-27 | Previous codebase analysis | Extracted tech stack, crypto patterns, architecture from C:\filechain              |
+
+### What's Left to Build
+
+#### Phase 1: Foundation
+
+- [x] Initialize SvelteKit project with TypeScript strict mode
+- [x] Configure Tailwind CSS 4 + shadcn-svelte
+- [x] Set up Rust/WASM crypto module (improved from filechain)
+- [x] Create new Supabase project for DMVault
+- [ ] Set up ESLint + Prettier + svelte-check
+- [ ] Configure Vite with WASM plugin
+- [x] Port `.agents/` rules and skills from filechain
+- [x] Port `.github/instructions/` coding guidelines
+- [ ] Set up GitHub Actions CI/CD
+
+#### Phase 2: Core Infrastructure
+
+- [ ] Database schema design (users, clients, files, applications, invoices, audit_logs)
+- [ ] RLS policies for all tables
+- [ ] Auth flows (login, register, password reset, MFA setup/verify)
+- [ ] Two-tier session management in hooks.server.ts
+- [ ] Supabase client services (browser, server, admin)
+
+#### Phase 3: Encryption Pipeline
+
+- [ ] Master key generation + recovery key
+- [ ] File encryption (single recipient)
+- [ ] File encryption (multi-recipient)
+- [ ] File decryption
+- [ ] DEK re-encryption for file re-sharing
+- [ ] SHA-256 integrity verification
+
+#### Phase 4: Admin Panel
+
+- [ ] Dashboard with metrics
+- [ ] Client management (CRUD)
+- [ ] IP application tracking
+- [ ] File management (upload, download, share, delete)
+- [ ] Invoice generation + PDF export
+- [ ] Audit log viewer
+- [ ] User/permission management
+- [ ] System health monitoring
+- [ ] Reports
+
+#### Phase 5: Polish & Deploy
+
+- [ ] E2E test coverage
+- [ ] WCAG 2.2 AA accessibility audit
+- [ ] Performance optimization
+- [ ] Vercel deployment with cron jobs
+- [ ] Production monitoring
+
+### Known Issues / Risks
+
+| Risk                                            | Mitigation                                                      |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| Hardcoded pepper in Argon2 KDF (from filechain) | Replace with per-user random salt only, or use env-based pepper |
+| Iterative RLS fixes needed in filechain         | Design RLS policies upfront with the schema, not as patches     |
+| Service-role permission bugs in filechain       | Follow least-privilege from day one; audit grants in migrations |
+| WASM build complexity                           | Document build steps; add `prebuild` npm script                 |
+
+### Evolution of Decisions
+
+- **2026-07-27**: Confirmed same tech stack as filechain (SvelteKit, Supabase, Rust/WASM).
+  Focus is on clean architecture and security-first foundation, not technology changes.
+- **2026-07-27**: Scope narrowed — client portal deprecated. DMVault is employee-only;
+  staff perform all operations on behalf of clients.
+- **2026-07-27**: Argon2 pepper kept as env-based server-side secret (not hardcoded in source).
+- **2026-07-27**: New Supabase project named `dmvault` — not reusing novault.
+- **2026-07-27**: Timeline set — 1 month for 90% MVP replacement. DMVault is a 100% replacement
+  of the old system (filechain/novault), which remains live until cutover.
+- **2026-07-27**: Schema architecture decided — `private` + `api` two-schema design. Tables in
+  `private` (unreachable via Data API), SECURITY INVOKER views/functions in `api`. Directly
+  addresses 40+ security advisor findings from live novault project audit.
+- **2026-07-27**: Frontend architecture decided — feature-colocation (`$lib/features/`),
+  `$lib/server/` for build-enforced server-only code, size budgets (pages ≤150 lines,
+  components ≤300 lines), companion `page.svelte.ts` mandatory for stateful pages, state
+  placement ladder (`$state.raw`, `createContext` over module state). Based on structural
+  audit of filechain: god pages up to 33.8KB, 1 `.svelte.ts` in entire codebase, component
+  taxonomy chaos, 7 overlapping file utils.

@@ -1,0 +1,185 @@
+# DMVault — Security Audit of Previous System (filechain/novault)
+
+Audit performed 2026-07-27 against the live `novault` Supabase project (jmssaxzzkiinggkburfc)
+via Supabase MCP advisors + codebase inspection of `C:\filechain`. This document catalogues
+every bad practice found so DMVault never repeats them.
+
+## Critical Security Issues (from Supabase Advisors)
+
+### 1. 22 SECURITY DEFINER Views (ERROR)
+
+Every view in the `api` schema was created with SECURITY DEFINER, bypassing RLS entirely:
+`api.client_profiles`, `api.ip_applications`, `api.user_profiles`, `api.user_secrets`,
+`api.file_metadata`, `api.file_ledger`, `api.invoices`, `api.invoice_line_items`,
+`api.notifications`, `api.audit_logs`, `api.application_tasks`, `api.company_settings`,
+`api.permissions`, `api.roles`, `api.role_permissions`, `api.user_permissions`,
+`api.pre_protection_status`, `api.type_of_office_action`, `api.archived_client_profiles`,
+`api.archived_ip_applications`, `api.archived_file_metadata`
+
+**DMVault rule:** ALL views use `WITH (security_invoker = on)`. Zero exceptions.
+
+### 2. auth.users Exposed to Anon (ERROR)
+
+`api.user_profiles` view exposed `auth.users` data to the `anon` (unauthenticated) role.
+
+**DMVault rule:** Never create views over auth.users. Use a SECURITY INVOKER function
+returning only `(SELECT auth.uid())`'s row.
+
+### 3. Hardcoded Argon2 Pepper in WASM Binary
+
+`rust/src/lib.rs` `get_paminta()` — pepper compiled into the WASM binary, extractable by
+anyone who downloads it.
+
+**DMVault rule:** Pepper is an env-based server secret passed to the WASM module as a
+parameter, never compiled into source.
+
+### 4. 10 SECURITY DEFINER Functions Callable by Anon (WARN)
+
+`admin_create_user_profile`, `file_dek_insert`, `file_metadata_insert`, `user_secrets_insert`,
+`user_secrets_update`, `get_system_metrics`, `get_storage_metrics`, `get_users_admin`,
+`get_recipient_public_keys`, `log_failed_login` — all executable WITHOUT authentication.
+
+**DMVault rule:** `REVOKE ALL FROM PUBLIC` + `GRANT EXECUTE TO authenticated` on every
+function, in the same migration that creates it.
+
+### 5. 9 Functions with Mutable search_path (WARN)
+
+`upload_encrypted_file`, `get_system_metrics`, `get_storage_metrics`, `user_secrets_update`,
+`log_failed_login`, `generate_invoice_number`, `generate_receipt_number`,
+`update_invoice_on_payment`, `update_user_profiles_view` — privilege escalation risk.
+
+**DMVault rule:** Every SECURITY DEFINER function has `SET search_path = private, public`.
+
+### 6. 20+ Permissive RLS Policies USING(true) (WARN)
+
+Tables with effectively no row-level security: `application_tasks`, `audit_logs`,
+`client_profiles`, `company_settings`, `file_ledger`, `invoice_line_items`,
+`invoice_payments`, `invoices`, `ip_applications`, `notifications`, `user_profiles`.
+
+**DMVault rule:** Zero `USING (true)` / `WITH CHECK (true)` policies. Every policy has an
+ownership or permission predicate + `TO authenticated` clause.
+
+### 7. file_ledger Open to All Users (WARN)
+
+`Enable read access for all users` policy with `USING (true)` for ALL commands — the
+"immutable" file integrity ledger was readable AND writable by anyone.
+
+**DMVault rule:** file_ledger is append-only: INSERT policy for authenticated uploaders,
+SELECT for permission holders, NO UPDATE/DELETE policies.
+
+### 8. user_profiles Readable by All Authenticated (WARN)
+
+`Enable read access for all users` — any staff member could read all other users' profiles.
+
+**DMVault rule:** Profile reads restricted by permission checks.
+
+### 9. Leaked Password Protection Disabled (WARN)
+
+Supabase Auth not checking against HaveIBeenPwned.
+
+**DMVault rule:** Enable leaked password protection in Auth settings during project setup.
+
+### 10. audit_logs Insertable by Anon (WARN)
+
+`Anon can insert audit logs` — unauthenticated users could write arbitrary audit entries.
+
+**DMVault rule:** audit_logs INSERT requires `actor_id = (SELECT auth.uid())`.
+
+## Architecture & Data Integrity Issues
+
+### 11. Iterative Permission Patching
+
+15 migrations, many named `fix_service_role_permissions`, `grant_service_role_select_*` —
+permissions bolted on after the fact.
+
+**DMVault rule:** Grants bundled in the same migration as the objects they apply to.
+
+### 12. Missing ON DELETE Behavior on FKs
+
+`ip_applications.client_id`, `invoices.client_id`, `file_metadata.uploader_id` — orphaned
+records possible.
+
+**DMVault rule:** Every FK declares explicit `ON DELETE` behavior (RESTRICT/CASCADE/SET NULL).
+
+### 13. Text Status Fields Without Enums
+
+`file_metadata.status` is `text` with default `'active'` — no validation.
+
+**DMVault rule:** Status fields are PostgreSQL ENUMs.
+
+### 14. Unstructured Array Columns
+
+`contact_details` and `inventor_names` as `text[]` — can't validate or index properly.
+
+**DMVault rule:** Use `JSONB` with GIN indexes for structured multi-value data.
+
+### 15. Missing Indexes
+
+`notifications(user_id, is_read)` — 204 rows unindexed; `audit_logs(timestamp, event_type)`
+— 437 rows unindexed.
+
+**DMVault rule:** Indexes on all RLS policy columns + frequent filter columns, created with
+the table.
+
+### 16. role as Plain Text
+
+`user_profiles.role` is `text`, not an FK to `roles.name`.
+
+**DMVault rule:** FK to roles table for referential integrity.
+
+## Frontend Structural Issues
+
+### 17. God Pages & Components (own rules, never enforced)
+
+Filechain's instructions say "keep +page.svelte clean" and "extract logic into companion
+.svelte.ts files" — the codebase has pages up to **33.8 KB** and exactly **ONE** app-level
+`.svelte.ts` file in the entire project. Largest offenders: `+page.svelte` (33.8 KB, 25 KB,
+22.2 KB), `ClientProfileStep.svelte` (20.7 KB), `ApplicationDetails.svelte` (19.5 KB),
+`ShareAllFilesDialog.svelte` (19.2 KB).
+
+**DMVault rule:** Size budgets enforced in review — pages ≤150 lines, components ≤300 lines.
+Companion `page.svelte.ts` is created from the start for stateful pages, not retrofitted.
+
+### 18. Component Taxonomy Chaos
+
+`components/admin/` mixes three organizational schemes: by-route (`client/`, `files/`),
+by-feature (`charts/`), and name-duplication (`patenting-client/` duplicating route
+`client/`). A dead empty `home/` directory was never deleted.
+
+**DMVault rule:** Feature-colocation. `$lib/features/<domain>/components/` — one concept,
+one name, one location. Dead code deleted on sight.
+
+### 19. Utils Folder With No Boundaries
+
+Seven overlapping files: `file.ts`, `file-upload.ts`, `file-decrypt.ts`, `file-integrity.ts`,
+`file-revision.ts`, `chain-integrity.ts`, `crypto.ts` — unclear where any file function lives.
+
+**DMVault rule:** `utils/` holds generic helpers only (formatters, `cn`). Domain logic lives
+in its feature folder (`features/files/crypto/`). If a util imports a domain type, it's in
+the wrong place.
+
+### 20. God Type File
+
+`types/DatabaseTypes.ts` (345 lines) contains every entity schema in the system — a
+merge-conflict factory and hidden dependency magnet.
+
+**DMVault rule:** Types colocated per feature (`features/clients/types.ts`). Base DB types
+generated via `supabase gen types typescript` into `types/database.generated.ts`.
+
+### 21. Server-Only Code Unguarded
+
+`$lib/services/supabase/admin.ts` (service-role client) sat next to browser code — nothing
+prevented importing it into a browser bundle.
+
+**DMVault rule:** All server-only code in `$lib/server/` — SvelteKit fails the build if
+browser code imports it. Structural enforcement, not convention.
+
+## Root Cause Summary
+
+Filechain's fundamental mistake: it treated the `api` schema as a security boundary but
+implemented it with SECURITY DEFINER everything — which **negates** the boundary. RLS on
+`public` tables became decoration because views bypassed it. The `api` schema became a
+privilege-escalation layer instead of a protection layer.
+
+DMVault's `private` + `api` design makes this class of error structurally impossible:
+`private` is unreachable via PostgREST, and SECURITY INVOKER views can never bypass RLS.

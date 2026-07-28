@@ -1,0 +1,71 @@
+# DMVault — Active Context
+
+## Current Phase
+
+**Foundation & Architecture** — SvelteKit scaffold, Rust WASM module, and login-module
+database backend are in place. Next: wire up the frontend auth flow.
+
+## What Has Been Done
+
+- [x] Analyzed previous codebase (`C:\filechain`) — tech stack, crypto patterns, architecture
+- [x] Initialized Memory Bank with project brief, tech context, system patterns, product context
+- [x] Identified security improvements needed (hardcoded pepper, iterative RLS fixes)
+- [x] Initialized SvelteKit project with locked tech stack
+- [x] Set up Rust/WASM crypto module (env-based `DMVAULT_PEPPER`)
+- [x] Created `dmvault` Supabase project (`fudnknuvhfdspnlyqlgs`, ap-northeast-2)
+- [x] **Login-module DB backend** (2026-07-27): `private` + `api` schemas, 7 tables
+      (roles, permissions, role_permissions, user_permissions, user_profiles, user_secret,
+      audit_logs), `has_permission()` helper, 21 RLS policies (zero `USING (true)`),
+      7 `security_invoker` api views, 3 api functions (`log_failed_login`, `get_my_profile`,
+      `admin_create_user_profile`), `handle_new_user` trigger, seed data (9 roles,
+      28 permissions, 49 role-permission mappings from novault). Security advisors: **zero warnings**.
+- [x] **Login frontend** (2026-07-27): `hooks.server.ts` two-tier auth (fast `getSession`
+      guard + lazy verified `safeGetSession`) with AAL2 enforcement; `$lib/server/supabase/server.ts`
+      cookie client; `$lib/constants/routes.ts` route classifications; `$lib/server/services/audit.ts`;
+      `$lib/features/auth/` (loginSchema + LoginForm w/ superforms+zod4, shadcn Field/Alert/Button);
+      `/login`, `/login/setup-2fa` (QR + manual secret), `/login/verify-2fa`; dashboard stub with
+      logout. Failed-login Map → `log_failed_login` RPC; audit logs on 2FA events.
+      `svelte-check` + lint: **0 errors**.
+
+## Immediate Next Steps
+
+1. **MANUAL (user)**: Add `api` to Supabase Dashboard → Settings → Data API → Exposed schemas
+2. **MANUAL (user)**: Create first user in Dashboard → Auth, then set `role = 'System Admin'`
+   in `private.user_profiles` (profile row auto-created by `handle_new_user` trigger)
+3. **Forgot/reset password pages** (login form links to `/forgot-password` — route-less for now)
+4. **File module tables** (file_metadata, file_dek, file_ledger + storage bucket)
+5. **Set up CI/CD** (GitHub Actions → Vercel)
+6. **Port agent rules/skills** from `.agents/` and `.github/instructions/`
+
+## Active Decisions
+
+- **Tech stack**: Locked — SvelteKit 2 + Svelte 5 + Supabase + Rust/WASM (no changes)
+- **Encryption**: Same algorithms (AES-256-GCM, X25519, Argon2id) but improved key management
+- **Database**: New Supabase project (not reusing novault instance)
+- **UI**: shadcn-svelte with Tailwind CSS 4
+- **Scope**: Employee-only platform — no client-facing portal. All file operations performed
+  by staff on behalf of clients.
+
+## Resolved Decisions
+
+- **Argon2 pepper**: Kept as an additional server-side secret (env-based, not hardcoded in source).
+  Combined with per-user random salts for key derivation.
+- **Supabase project**: New project named `dmvault` — not reusing novault.
+- **Schema architecture**: `private` + `api` two-schema design. ALL tables in `private` (NOT
+  exposed to Data API), views/functions only in `api` with `SECURITY INVOKER`. This fixes
+  filechain's critical flaws: 22 SECURITY DEFINER views bypassing RLS, `auth.users` exposed
+  to `anon`, 10 SECURITY DEFINER functions callable anonymously, and 20+ `USING (true)` RLS
+  policies. `public` schema left empty with default privileges revoked.
+- **Frontend architecture**: Feature-colocation over type-scatter. `$lib/server/` for
+  server-only code (build-enforced, fixes filechain's unguarded service-role client),
+  `$lib/features/<domain>/` holding components + state.svelte.ts + types.ts (+ crypto/ for
+  files), `$lib/shared/` for cross-domain UI only. Size budgets: pages ≤150 lines,
+  components ≤300 lines, companion `page.svelte.ts` mandatory for stateful pages. Fixes
+  filechain's 33KB god pages, `patenting-client/` naming chaos, 7 overlapping
+  `utils/file-*.ts`, and 345-line DatabaseTypes.ts god file.
+- **Scope**: Employee-only platform — no client-facing portal. All file operations performed
+  by staff on behalf of clients.
+- **Timeline**: 1 month total. MVP = 90% feature replacement of the old system (filechain/novault).
+  The previous system remains live until DMVault is ready for full cutover.
+- **Goal**: 100% replacement of the old system. DMVault is not an incremental upgrade — it's a
+  clean rebuild designed to fully supplant filechain/novault in production.
