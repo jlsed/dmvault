@@ -21,8 +21,8 @@
 - [x] Configure Tailwind CSS 4 + shadcn-svelte
 - [x] Set up Rust/WASM crypto module (improved from filechain)
 - [x] Create new Supabase project for DMVault
-- [ ] Set up ESLint + Prettier + svelte-check
-- [ ] Configure Vite with WASM plugin
+- [x] Set up ESLint + Prettier + svelte-check
+- [x] Configure Vite with WASM plugin
 - [x] Port `.agents/` rules and skills from filechain
 - [x] Port `.github/instructions/` coding guidelines
 - [ ] Set up GitHub Actions CI/CD
