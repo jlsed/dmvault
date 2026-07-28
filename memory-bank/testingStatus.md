@@ -7,6 +7,7 @@ This document details the test coverage status of DMVault, identifies gaps where
 ## Testing Stack & Configuration
 
 DMVault is configured to support two levels of testing:
+
 1. **Unit and Component Testing (Vitest)**: Located in `src/` and colocated with the code being tested.
    - Configured in [vite.config.ts](file:///e:/DMVault/vite.config.ts) with two project environments:
      - **`server` project**: Node.js environment. Includes all `src/**/*.{test,spec}.{js,ts}` files except `.svelte` test files. Excludes client-side browser testing.
@@ -20,11 +21,13 @@ DMVault is configured to support two levels of testing:
 As of the Foundation Phase, there are **4 test files** containing a total of **14 passing tests**:
 
 ### 1. Server Unit Tests (Vitest - `server` project)
+
 - [formatter.test.ts](file:///e:/DMVault/src/lib/utils/formatter.test.ts) (4 tests): Verifies formatters like `formatName` handling variations in given and middle names.
 - [audit.test.ts](file:///e:/DMVault/src/lib/server/services/audit.test.ts) (3 tests): Mocks the Supabase JS client and verifies correct payload mapping, default severity assignments, custom parameter overrides, and error-handling logging inside `insertAuditLog`.
-- [page.server.test.ts](file:///e:/DMVault/src/routes/\(landing\)/login/page.server.test.ts) (5 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations, redirect logic (to MFA setup or MFA verify based on authenticator assurance level), and calls to the database service-role RPC `log_failed_login` to lock out accounts after 5 consecutive failed attempts.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (5 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations, redirect logic (to MFA setup or MFA verify based on authenticator assurance level), and calls to the database service-role RPC `log_failed_login` to lock out accounts after 5 consecutive failed attempts.
 
 ### 2. Client Browser Component Tests (Vitest - `client` project)
+
 - [LoginForm.svelte.test.ts](file:///e:/DMVault/src/lib/features/auth/components/LoginForm.svelte.test.ts) (2 tests): Runs inside headless Chromium. Uses `vitest-browser-svelte` to render the login form using Svelte 5 and `sveltekit-superforms`, validating form controls rendering and inline error message displays.
 
 ---
@@ -34,7 +37,9 @@ As of the Foundation Phase, there are **4 test files** containing a total of **1
 The following components and layers have **no unit, integration, or end-to-end test coverage**:
 
 ### 1. Rust WebAssembly Cryptography Module (`rust/`)
+
 This is the security core of the application responsible for zero-knowledge client-side encryption.
+
 - **Files**:
   - [lib.rs](file:///e:/DMVault/rust/src/lib.rs) (KEK derivation via Argon2id, pepper integration, SHA-256 hash)
   - [masterkey_generator.rs](file:///e:/DMVault/rust/src/masterkey_generator.rs) (Generates master X25519 key pair, wraps private key with KEK, creates recovery keys)
@@ -46,21 +51,27 @@ This is the security core of the application responsible for zero-knowledge clie
 - **Impact**: High Risk. Cryptographic bugs could lead to silent corruption of user files, failed recovery key creation, or key-leakage vulnerabilities.
 
 ### 2. Authentication Hooks & Route Guarding (`src/hooks.server.ts`)
+
 Controls access control, enforces route classification rules, checks auth cookies, and resolves user MFA levels.
+
 - **File**: [hooks.server.ts](file:///e:/DMVault/src/hooks.server.ts)
 - **Gap**: Untested.
 - **Impact**: High Risk. A bug in route guarding or session resolution could expose the admin dashboard (`(admin)/*` routes) to unauthenticated or non-MFA (AAL1) users.
 
 ### 3. MFA Setup & Verification Pages (`src/routes/(landing)/login/...`)
+
 These page loaders and action handlers manage MFA factor enrollment and verification.
+
 - **Files**:
-  - `/login/setup-2fa`: [page.server.ts](file:///e:/DMVault/src/routes/\(landing\)/login/setup-2fa/+page.server.ts) (load QR, enroll TOTP factor) and [page.svelte](file:///e:/DMVault/src/routes/\(landing\)/login/setup-2fa/+page.svelte) (render UI, display QR, verify setup code)
-  - `/login/verify-2fa`: [page.server.ts](file:///e:/DMVault/src/routes/\(landing\)/login/verify-2fa/+page.server.ts) (challenge TOTP verify) and [page.svelte](file:///e:/DMVault/src/routes/\(landing\)/login/verify-2fa/+page.svelte) (render challenge verification form)
+  - `/login/setup-2fa`: [page.server.ts](<file:///e:/DMVault/src/routes/(landing)/login/setup-2fa/+page.server.ts>) (load QR, enroll TOTP factor) and [page.svelte](<file:///e:/DMVault/src/routes/(landing)/login/setup-2fa/+page.svelte>) (render UI, display QR, verify setup code)
+  - `/login/verify-2fa`: [page.server.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/+page.server.ts>) (challenge TOTP verify) and [page.svelte](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/+page.svelte>) (render challenge verification form)
 - **Gap**: Untested.
 - **Impact**: Medium-High Risk. Broken MFA setups could lock administrators out of their accounts, or allow bypassing the TOTP check.
 
 ### 4. Supabase Clients & Service Layer (`src/lib/server/supabase/`)
+
 Initializes standard server clients and administrative service-role clients.
+
 - **Files**:
   - [server.ts](file:///e:/DMVault/src/lib/server/supabase/server.ts) (Instantiates client using SvelteKit cookies)
   - [admin.ts](file:///e:/DMVault/src/lib/server/supabase/admin.ts) (Instantiates admin client bypassing RLS, restricted to server contexts)
@@ -68,7 +79,9 @@ Initializes standard server clients and administrative service-role clients.
 - **Impact**: Medium Risk. Regression in client creation could break database queries, session updates, or leaks.
 
 ### 5. Admin Panel Layout, Sidebar & Shell UI (`src/routes/(admin)/`)
+
 Renders the primary application dashboard, navigation sidebars, and navbar headers.
+
 - **Files/Components**:
   - [AdminNavBar.svelte](file:///e:/DMVault/src/lib/components/admin/AdminNavBar.svelte) (Navbar toggles, logout, user profile dropdown)
   - [AppSidebar.svelte](file:///e:/DMVault/src/lib/components/admin/AppSidebar.svelte) (Collapsible sidebar menus with active routing states)
@@ -79,6 +92,7 @@ Renders the primary application dashboard, navigation sidebars, and navbar heade
 - **Impact**: Low-Medium Risk. UI bugs in the sidebar/navbar could break navigation and usability.
 
 ### 6. End-to-End Tests (`e2e/`)
+
 - **Gap**: The [e2e/](file:///e:/DMVault/e2e) directory is completely empty. There are no Playwright tests validating actual browser-based user sessions, MFA entry, or file encryption pipelines end-to-end.
 - **Impact**: Medium Risk. Without E2E tests, it is difficult to guarantee that the multi-layered SvelteKit-Supabase-WASM auth flow behaves correctly as a unified system.
 
@@ -89,6 +103,7 @@ Renders the primary application dashboard, navigation sidebars, and navbar heade
 To close the identified gaps, the following testing tasks should be implemented sequentially:
 
 ### Phase 1: Rust Crypto Module Verification (Critical)
+
 1. **Rust-Native Unit Testing**: Add standard unit tests in the Rust modules using `#[cfg(test)]`. This enables checking core mathematical functions (Argon2 derivation, AES encryption vectors, X25519 ECDH exchanges) locally via `cargo test` in the `rust/` directory.
 2. **Vitest Crypto Integration Tests**: Write a dedicated integration test file in Vitest (e.g., `src/lib/pkg/crypto.test.ts`) that imports the compiled WebAssembly module (`$lib/pkg/rust`) and tests the complete round-trip flow:
    - Deriving KEK from password + salt.
@@ -97,6 +112,7 @@ To close the identified gaps, the following testing tasks should be implemented 
    - Decrypting file bytes and confirming that SHA-256 hashes match.
 
 ### Phase 2: Security & Routing (High Priority)
+
 1. **Vitest Mocking for `src/hooks.server.ts`**: Create a unit test for hooks (`src/hooks.test.ts`) by mocking SvelteKit's `RequestEvent` and Supabase auth client. Test scenarios:
    - Unauthenticated access to `(admin)` paths must redirect to `/login`.
    - Authenticated access but AAL1 session on `(admin)` paths must redirect to `/login/verify-2fa`.
@@ -105,6 +121,7 @@ To close the identified gaps, the following testing tasks should be implemented 
 2. **MFA Route Actions Tests**: Write tests for `/login/setup-2fa/+page.server.ts` and `/login/verify-2fa/+page.server.ts` mocking MFA challenges and verification responses.
 
 ### Phase 3: Svelte 5 UI Components & Layouts
+
 1. **Browser Component Tests**: Add Vitest browser tests for Svelte 5 components:
    - `AppSidebar.svelte`: Test collapsible behavior, active routes highlighting, and zero-knowledge badge indicator.
    - `AdminNavBar.svelte`: Verify profile dropdown links, logout button calls, and theme toggler changes.

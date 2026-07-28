@@ -2,8 +2,8 @@
 
 ## Current Phase
 
-**Foundation & Architecture** — SvelteKit scaffold, Rust WASM module, and login-module
-database backend are in place. Next: wire up the frontend auth flow.
+**Feature Rebuild** — Login module, admin layout, and the `/application` list page are
+done. Next: remaining admin modules (clients, files, invoices, users, audit logs).
 
 ## What Has Been Done
 
@@ -33,6 +33,20 @@ database backend are in place. Next: wire up the frontend auth flow.
       trigger, page title, dark-mode toggle, user dropdown w/ role + logout); `(admin)/+layout.server.ts`
       (session + `api.get_my_profile`); shared `POST /logout` endpoint. check/lint/build: **0 errors**.
 - [x] **Test coverage audit** (2026-07-28): Audited existing tests (4 files, 14 passing tests across client/server environments) and identified gaps in Rust WASM crypto, route guard hooks, MFA flow, admin layout, and E2E coverage. Documented details in `testingStatus.md`.
+- [x] **Application list page** (2026-07-28): `20260729000001_create_application_module.sql` —
+      `client_profiles`, `ip_applications` (status enum, JSONB arrays, team FK → roles), 3 lookup
+      tables (novault-exact seeds), 9 RLS policies (team scoping moved from filechain's app-layer
+      filter into RLS), 5 `security_invoker` api views, `api.get_my_permissions()` (documented
+      lint-0029 exception — caller-scoped, hardened), demo seed (4 clients + 10 applications).
+      `(admin)/+layout.server.ts` now returns `permissions`; `/application` added to
+      `protectedRoutes`. `$lib/server/queries/applications.ts` — server-side
+      filter/search/sort/paginate via URL params, sanitized `.or()` filters, row-by-row zod
+      parsing (12 unit tests). `archiveApplication` uses `locals.supabase` only (RLS-enforced,
+      no admin client) + audit log. UI: `$lib/features/applications/` (StatusBadge w/ dynamic
+      HSL, row w/ ellipsis dropdown + row-click nav, Select-based filter popover, quick-view
+      sheet, archive dialog via `<form use:enhance>` + sonner toast),
+      `$lib/shared/components/PaginationBar.svelte`, skeleton loading, Vercel-style card
+      layout. check/lint/test/build: **0 errors**.
 
 ## Immediate Next Steps
 

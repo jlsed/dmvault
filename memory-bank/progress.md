@@ -13,6 +13,7 @@
 | 2026-07-27 | Memory Bank initialized    | projectbrief, techContext, systemPatterns, productContext, activeContext, progress |
 | 2026-07-27 | Previous codebase analysis | Extracted tech stack, crypto patterns, architecture from C:\filechain              |
 | 2026-07-28 | Test coverage audit        | Audited existing tests and documented gaps in testingStatus.md                     |
+| 2026-07-28 | Application list page      | Application-module migration (tables/RLS/views/seeds) + `/application` list UI     |
 
 ### What's Left to Build
 

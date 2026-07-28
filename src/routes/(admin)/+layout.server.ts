@@ -13,5 +13,12 @@ export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 
 	if (error) console.error('Failed to load user profile:', error);
 
-	return { user: session.user, profile: profile ?? null };
+	// Effective permission keys for UI gating (RLS remains the enforcement layer).
+	const { data: permissions, error: permError } = await supabase
+		.schema('api')
+		.rpc('get_my_permissions');
+
+	if (permError) console.error('Failed to load user permissions:', permError);
+
+	return { user: session.user, profile: profile ?? null, permissions: permissions ?? [] };
 }) satisfies LayoutServerLoad;
