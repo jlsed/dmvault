@@ -24,6 +24,37 @@ export const SORTABLE_COLUMNS = [
 
 export type ApplicationSortColumn = (typeof SORTABLE_COLUMNS)[number];
 
+export type SortDirection = 'asc' | 'desc';
+
+/** One entry in the multi-column sort stack; array order = sort priority. */
+export interface ApplicationSort {
+	column: ApplicationSortColumn;
+	dir: SortDirection;
+}
+
+/** Applied when no `sort` param is present (or all values are invalid). */
+export const DEFAULT_SORTS: ApplicationSort[] = [{ column: 'created_at', dir: 'desc' }];
+
+/** Display labels for sortable columns (table headers + Sort menu). */
+export const SORTABLE_COLUMN_LABELS: Record<ApplicationSortColumn, string> = {
+	application_number: 'Application #',
+	title_of_invention: 'Title of Invention',
+	client: 'Client',
+	status: 'Status',
+	created_at: 'Date Created'
+};
+
+/**
+ * Serializes the sort stack to the `column:dir,column:dir` URL format.
+ * Returns null for the empty/default stack so the param stays out of the URL.
+ */
+export function serializeSorts(sorts: ApplicationSort[]): string | null {
+	if (sorts.length === 0) return null;
+	const serialized = sorts.map((s) => `${s.column}:${s.dir}`).join(',');
+	const fallback = DEFAULT_SORTS.map((s) => `${s.column}:${s.dir}`).join(',');
+	return serialized === fallback ? null : serialized;
+}
+
 /** Shared shape of the three application lookup tables (id + name). */
 export const LookupEntrySchema = z.object({
 	id: z.number().int(),

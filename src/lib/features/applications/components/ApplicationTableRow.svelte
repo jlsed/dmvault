@@ -60,7 +60,7 @@
 					</Button>
 				{/snippet}
 			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="end">
+			<DropdownMenu.Content align="end" class="w-56">
 				<DropdownMenu.Group>
 					<DropdownMenu.Item onclick={() => onQuickView(app)}>
 						<IconEye /> Quick View

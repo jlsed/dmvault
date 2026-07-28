@@ -4,27 +4,32 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { Label } from '$lib/shadcn/components/ui/label';
 	import { APPLICATION_STATUS, type LookupEntry } from '../types';
-	import { IconFilter } from '@tabler/icons-svelte';
+	import { IconCheck, IconFilter } from '@tabler/icons-svelte';
 
 	interface Props {
 		/** Current status filter ('all' or an ApplicationStatus) */
 		status: string;
 		/** Current invention-type filter ('all' or a numeric id as string) */
 		typeId: string;
+		/** Whether only rows with no application number are shown */
+		missingAppNum: boolean;
 		inventionTypes: LookupEntry[];
 		activeCount: number;
 		onStatusChange: (value: string) => void;
 		onTypeChange: (value: string) => void;
+		onMissingAppNumChange: (value: boolean) => void;
 		onClear: () => void;
 	}
 
 	let {
 		status,
 		typeId,
+		missingAppNum,
 		inventionTypes,
 		activeCount,
 		onStatusChange,
 		onTypeChange,
+		onMissingAppNumChange,
 		onClear
 	}: Props = $props();
 
@@ -96,6 +101,30 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
+
+			<button
+				type="button"
+				class="flex items-center gap-2.5 border-t pt-3 text-start"
+				role="checkbox"
+				aria-checked={missingAppNum}
+				onclick={() => onMissingAppNumChange(!missingAppNum)}
+			>
+				<span
+					class="flex size-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors {missingAppNum
+						? 'border-primary bg-primary text-primary-foreground'
+						: 'border-input bg-background'}"
+				>
+					{#if missingAppNum}
+						<IconCheck class="size-3" stroke={3} />
+					{/if}
+				</span>
+				<span class="flex flex-col">
+					<span class="text-sm leading-tight font-medium">No IPOPHIL ID</span>
+					<span class="text-xs text-muted-foreground">
+						Only show applications without an application number
+					</span>
+				</span>
+			</button>
 		</div>
 	</Popover.Content>
 </Popover.Root>

@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
 	APPLICATION_STATUS,
+	DEFAULT_SORTS,
 	IpApplicationSchema,
 	LookupEntrySchema,
 	SORTABLE_COLUMNS,
+	type ApplicationSort,
 	type ApplicationSortColumn,
 	type ApplicationStatus,
 	type IpApplication,
@@ -12,7 +14,7 @@ import {
 
 export const PAGE_SIZE = 10;
 
-export type { ApplicationSortColumn };
+export type { ApplicationSort, ApplicationSortColumn };
 
 export interface ApplicationQueryParams {
 	page: number;
@@ -20,8 +22,8 @@ export interface ApplicationQueryParams {
 	status: ApplicationStatus | 'all';
 	typeId: number | 'all';
 	missingAppNum: boolean;
-	sort: ApplicationSortColumn;
-	dir: 'asc' | 'desc';
+	/** Multi-column sort stack; array order = sort priority. */
+	sorts: ApplicationSort[];
 }
 
 export interface ApplicationPage {
@@ -36,9 +38,29 @@ const DEFAULT_PARAMS: ApplicationQueryParams = {
 	status: 'all',
 	typeId: 'all',
 	missingAppNum: false,
-	sort: 'created_at',
-	dir: 'desc'
+	sorts: DEFAULT_SORTS
 };
+
+/**
+ * Parses the `sort` param (`column:dir,column:dir`, priority-ordered).
+ * Invalid entries are dropped and duplicate columns keep their first
+ * occurrence; falls back to the default stack when nothing valid remains.
+ */
+function parseSorts(raw: string): ApplicationSort[] {
+	const sorts: ApplicationSort[] = [];
+	for (const part of raw.split(',')) {
+		const [column, dir] = part.split(':');
+		if (
+			!(SORTABLE_COLUMNS as readonly string[]).includes(column) ||
+			(dir !== 'asc' && dir !== 'desc') ||
+			sorts.some((s) => s.column === column)
+		) {
+			continue;
+		}
+		sorts.push({ column: column as ApplicationSortColumn, dir });
+	}
+	return sorts.length > 0 ? sorts : DEFAULT_PARAMS.sorts;
+}
 
 /** Parses & validates the applications list URL search params. Pure. */
 export function parseApplicationQuery(searchParams: URLSearchParams): ApplicationQueryParams {
@@ -57,14 +79,9 @@ export function parseApplicationQuery(searchParams: URLSearchParams): Applicatio
 
 	const missingAppNum = ['1', 'true'].includes(searchParams.get('missingAppNum') ?? '');
 
-	const rawSort = searchParams.get('sort') ?? '';
-	const sort = (SORTABLE_COLUMNS as readonly string[]).includes(rawSort)
-		? (rawSort as ApplicationSortColumn)
-		: DEFAULT_PARAMS.sort;
+	const sorts = parseSorts(searchParams.get('sort') ?? '');
 
-	const dir = searchParams.get('dir') === 'asc' ? 'asc' : DEFAULT_PARAMS.dir;
-
-	return { page, search, status, typeId, missingAppNum, sort, dir };
+	return { page, search, status, typeId, missingAppNum, sorts };
 }
 
 /**
@@ -148,19 +165,18 @@ export async function fetchApplications(
 		query = query.or(orParts.join(','));
 	}
 
-	if (params.sort === 'client') {
-		query = query.order('first_name', {
-			referencedTable: 'client_profiles',
-			ascending: params.dir === 'asc'
-		});
-	} else {
-		query = query.order(params.sort, {
-			ascending: params.dir === 'asc',
-			nullsFirst: false
-		});
+	for (const { column, dir } of params.sorts) {
+		if (column === 'client') {
+			query = query.order('first_name', {
+				referencedTable: 'client_profiles',
+				ascending: dir === 'asc'
+			});
+		} else {
+			query = query.order(column, { ascending: dir === 'asc', nullsFirst: false });
+		}
 	}
 	// Stable tie-breaker (also the default ordering)
-	if (params.sort !== 'created_at') {
+	if (!params.sorts.some((s) => s.column === 'created_at')) {
 		query = query.order('created_at', { ascending: false });
 	}
 

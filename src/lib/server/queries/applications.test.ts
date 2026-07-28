@@ -10,15 +10,14 @@ describe('parseApplicationQuery', () => {
 			status: 'all',
 			typeId: 'all',
 			missingAppNum: false,
-			sort: 'created_at',
-			dir: 'desc'
+			sorts: [{ column: 'created_at', dir: 'desc' }]
 		});
 	});
 
 	it('parses a fully populated query string', () => {
 		const params = parseApplicationQuery(
 			new URLSearchParams(
-				'page=3&search=solar&status=Filing&type=4&missingAppNum=1&sort=status&dir=asc'
+				'page=3&search=solar&status=Filing&type=4&missingAppNum=1&sort=status:asc,created_at:desc'
 			)
 		);
 		expect(params).toEqual({
@@ -27,20 +26,41 @@ describe('parseApplicationQuery', () => {
 			status: 'Filing',
 			typeId: 4,
 			missingAppNum: true,
-			sort: 'status',
-			dir: 'asc'
+			sorts: [
+				{ column: 'status', dir: 'asc' },
+				{ column: 'created_at', dir: 'desc' }
+			]
 		});
 	});
 
 	it('falls back to defaults for invalid values', () => {
 		const params = parseApplicationQuery(
-			new URLSearchParams('page=-2&status=Hacked&type=abc&sort=password&dir=sideways')
+			new URLSearchParams('page=-2&status=Hacked&type=abc&sort=password:sideways')
 		);
 		expect(params.page).toBe(1);
 		expect(params.status).toBe('all');
 		expect(params.typeId).toBe('all');
-		expect(params.sort).toBe('created_at');
-		expect(params.dir).toBe('desc');
+		expect(params.sorts).toEqual([{ column: 'created_at', dir: 'desc' }]);
+	});
+
+	it('drops invalid sort entries but keeps valid ones in priority order', () => {
+		const params = parseApplicationQuery(
+			new URLSearchParams('sort=bogus:asc,title_of_invention:asc,status:sideways,client:desc')
+		);
+		expect(params.sorts).toEqual([
+			{ column: 'title_of_invention', dir: 'asc' },
+			{ column: 'client', dir: 'desc' }
+		]);
+	});
+
+	it('keeps only the first occurrence of a duplicated sort column', () => {
+		const params = parseApplicationQuery(
+			new URLSearchParams('sort=status:asc,status:desc,created_at:asc')
+		);
+		expect(params.sorts).toEqual([
+			{ column: 'status', dir: 'asc' },
+			{ column: 'created_at', dir: 'asc' }
+		]);
 	});
 
 	it('treats missingAppNum only for explicit truthy values', () => {

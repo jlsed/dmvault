@@ -9,24 +9,22 @@
 	import { Skeleton } from '$lib/shadcn/components/ui/skeleton';
 	import ApplicationTableRow from '$lib/features/applications/components/ApplicationTableRow.svelte';
 	import ApplicationFilters from '$lib/features/applications/components/ApplicationFilters.svelte';
+	import ApplicationSort from '$lib/features/applications/components/ApplicationSort.svelte';
 	import ApplicationSheet from '$lib/features/applications/components/ApplicationSheet.svelte';
 	import ArchiveApplicationDialog from '$lib/features/applications/components/ArchiveApplicationDialog.svelte';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
+	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
 	import { hasPermission } from '$lib/constants/permissions';
-	import type { ApplicationSortColumn } from '$lib/features/applications/types';
-	import { navigating } from '$app/state';
+	import { serializeSorts } from '$lib/features/applications/types';
+	import { navigating, page } from '$app/state';
 	import { invalidate } from '$app/navigation';
 	import { slide } from 'svelte/transition';
 	import { untrack } from 'svelte';
 	import {
 		IconAlertCircle,
-		IconArrowsSort,
-		IconFileAlert,
 		IconFileDescription,
 		IconRefresh,
 		IconSearch,
-		IconSortAscending,
-		IconSortDescending,
 		IconTimeline,
 		IconX
 	} from '@tabler/icons-svelte';
@@ -46,9 +44,18 @@
 	const canArchive = $derived(hasPermission(permissions, 'applications.archive'));
 
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
+	// True only when leaving this route — search/sort/filter/pagination are
+	// same-route goto() calls and keep showing skeleton rows instead
+	const isNavigatingAway = $derived(
+		navigating.to !== null && navigating.to.route.id !== page.route.id
+	);
 	const filters = $derived(data.filters);
+	const sorts = $derived(filters.sorts);
+	const sortCount = $derived(serializeSorts(sorts) === null ? 0 : sorts.length);
 	const activeFilterCount = $derived(
-		(filters.status !== 'all' ? 1 : 0) + (filters.typeId !== 'all' ? 1 : 0)
+		(filters.status !== 'all' ? 1 : 0) +
+			(filters.typeId !== 'all' ? 1 : 0) +
+			(filters.missingAppNum ? 1 : 0)
 	);
 	const hasChips = $derived(
 		activeFilterCount > 0 || filters.missingAppNum || filters.search.trim() !== ''
@@ -59,37 +66,12 @@
 			: (data.inventionTypes.find((t) => t.id === filters.typeId)?.name ?? '')
 	);
 
-	function toggleSort(column: ApplicationSortColumn): void {
-		const dir = filters.sort === column && filters.dir === 'asc' ? 'desc' : 'asc';
-		state.updateParams({ sort: column, dir });
-	}
-
 	async function refresh(): Promise<void> {
 		state.refreshing = true;
 		await invalidate('db:ip-applications');
 		state.refreshing = false;
 	}
 </script>
-
-{#snippet sortableHead(column: ApplicationSortColumn, label: string)}
-	<Table.Head>
-		<button
-			class="flex items-center gap-1 font-semibold transition-colors hover:text-foreground"
-			onclick={() => toggleSort(column)}
-		>
-			{label}
-			{#if filters.sort === column}
-				{#if filters.dir === 'asc'}
-					<IconSortAscending class="size-3.5 text-primary" />
-				{:else}
-					<IconSortDescending class="size-3.5 text-primary" />
-				{/if}
-			{:else}
-				<IconArrowsSort class="size-3.5 text-muted-foreground opacity-50" />
-			{/if}
-		</button>
-	</Table.Head>
-{/snippet}
 
 {#snippet filterChip(label: string, onRemove: () => void, ariaLabel: string)}
 	<span
@@ -136,18 +118,19 @@
 			<ApplicationFilters
 				status={filters.status}
 				typeId={String(filters.typeId)}
+				missingAppNum={filters.missingAppNum}
 				inventionTypes={data.inventionTypes}
 				activeCount={activeFilterCount}
 				onStatusChange={(v) => state.updateParams({ status: v === 'all' ? null : v })}
 				onTypeChange={(v) => state.updateParams({ type: v === 'all' ? null : v })}
-				onClear={() => state.updateParams({ status: null, type: null })}
+				onMissingAppNumChange={(v) => state.updateParams({ missingAppNum: v ? '1' : null })}
+				onClear={() => state.updateParams({ status: null, type: null, missingAppNum: null })}
 			/>
-			<Button
-				variant={filters.missingAppNum ? 'secondary' : 'outline'}
-				onclick={() => state.updateParams({ missingAppNum: filters.missingAppNum ? null : '1' })}
-			>
-				<IconFileAlert data-icon="inline-start" /> No IPOPHIL ID
-			</Button>
+			<ApplicationSort
+				{sorts}
+				activeCount={sortCount}
+				onSortsChange={(s) => state.updateParams({ sort: serializeSorts(s) })}
+			/>
 			<Button
 				variant="outline"
 				size="icon"
@@ -213,11 +196,11 @@
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
-					{@render sortableHead('application_number', 'Application #')}
-					{@render sortableHead('title_of_invention', 'Title of Invention')}
-					{@render sortableHead('client', 'Client')}
-					{@render sortableHead('status', 'Status')}
-					{@render sortableHead('created_at', 'Date Created')}
+					<Table.Head>Application #</Table.Head>
+					<Table.Head>Title of Invention</Table.Head>
+					<Table.Head>Client</Table.Head>
+					<Table.Head>Status</Table.Head>
+					<Table.Head>Date Created</Table.Head>
 					<Table.Head class="w-10"><span class="sr-only">Actions</span></Table.Head>
 				</Table.Row>
 			</Table.Header>
@@ -300,6 +283,7 @@
 	</Card.Root>
 </div>
 
+<LoadingOverlay open={isNavigatingAway} label="Loading application…" />
 <ApplicationSheet data={state.selectedApp} bind:sheetOpen={state.sheetOpen} />
 <ArchiveApplicationDialog
 	bind:open={state.archiveOpen}

@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { getNavTitle } from '$lib/constants/navigation';
+	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
 	import type { UserProfile } from '$lib/features/auth/types';
 	import * as Avatar from '$lib/shadcn/components/ui/avatar';
 	import { Button } from '$lib/shadcn/components/ui/button';
@@ -11,7 +12,6 @@
 	import type { User } from '@supabase/supabase-js';
 	import {
 		IconChevronDown,
-		IconLoader2,
 		IconLogout,
 		IconMoon,
 		IconSettings,
@@ -122,13 +122,4 @@
 	</div>
 </header>
 
-{#if loggingOut}
-	<div
-		class="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-sm"
-		role="status"
-		aria-live="polite"
-	>
-		<IconLoader2 class="size-8 animate-spin text-primary" />
-		<p class="text-sm text-muted-foreground">Signing you out…</p>
-	</div>
-{/if}
+<LoadingOverlay open={loggingOut} label="Signing you out…" />
