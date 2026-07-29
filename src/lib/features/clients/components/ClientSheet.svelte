@@ -1,0 +1,118 @@
+<script lang="ts">
+	import * as Sheet from '$lib/shadcn/components/ui/sheet';
+	import { Separator } from '$lib/shadcn/components/ui/separator';
+	import ClientTypeBadge from './ClientTypeBadge.svelte';
+	import { getClientDisplayName, type ClientProfile } from '../types';
+	import { formatDate } from '$lib/utils/formatter';
+
+	interface Props {
+		data: ClientProfile | null;
+		sheetOpen: boolean;
+	}
+
+	let { data, sheetOpen = $bindable(false) }: Props = $props();
+
+	const displayName = $derived(data ? getClientDisplayName(data) : '');
+</script>
+
+<Sheet.Root bind:open={sheetOpen}>
+	<Sheet.Content side="right" class="overflow-y-auto sm:max-w-md">
+		{#if data === null}
+			<Sheet.Header>
+				<Sheet.Title class="sr-only">Client Profile Details</Sheet.Title>
+			</Sheet.Header>
+			<div class="flex h-full items-center justify-center">
+				<p class="text-muted-foreground">No Client Data Selected</p>
+			</div>
+		{:else}
+			<Sheet.Header>
+				<div class="flex flex-col gap-1.5">
+					<div class="flex items-center justify-between gap-2">
+						<Sheet.Title class="text-xl font-bold">{displayName}</Sheet.Title>
+						<ClientTypeBadge isIndividual={data.is_individual} />
+					</div>
+					<Sheet.Description>
+						Recorded on {formatDate(data.created_at)}
+					</Sheet.Description>
+				</div>
+			</Sheet.Header>
+
+			<div class="flex flex-col gap-6 px-4 pb-8">
+				<section>
+					<h3 class="mb-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+						Contact Information
+					</h3>
+					<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+						<div>
+							<dt class="text-muted-foreground">Email</dt>
+							<dd class="font-medium">{data.email ?? 'N/A'}</dd>
+						</div>
+						<div>
+							<dt class="text-muted-foreground">Mobile Number</dt>
+							<dd class="font-medium">{data.mobile_number ?? 'N/A'}</dd>
+						</div>
+						<div class="sm:col-span-2">
+							<dt class="text-muted-foreground">Nationality</dt>
+							<dd class="font-medium">{data.nationality ?? 'N/A'}</dd>
+						</div>
+					</dl>
+				</section>
+
+				<Separator />
+
+				<section>
+					<h3 class="mb-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+						Identity & Registration
+					</h3>
+					<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+						{#if data.is_individual}
+							<div>
+								<dt class="text-muted-foreground">First Name</dt>
+								<dd class="font-medium">{data.first_name}</dd>
+							</div>
+							<div>
+								<dt class="text-muted-foreground">Last Name</dt>
+								<dd class="font-medium">{data.last_name}</dd>
+							</div>
+							<div>
+								<dt class="text-muted-foreground">Middle Name</dt>
+								<dd class="font-medium">{data.middle_name ?? 'N/A'}</dd>
+							</div>
+						{:else}
+							<div class="sm:col-span-2">
+								<dt class="text-muted-foreground">Company Name</dt>
+								<dd class="font-medium">{data.company_name ?? 'N/A'}</dd>
+							</div>
+							<div class="sm:col-span-2">
+								<dt class="text-muted-foreground">Business Style</dt>
+								<dd class="font-medium">{data.business_style ?? 'N/A'}</dd>
+							</div>
+						{/if}
+						<div>
+							<dt class="text-muted-foreground">Tax ID (TIN)</dt>
+							<dd class="font-medium">{data.tin ?? 'N/A'}</dd>
+						</div>
+					</dl>
+				</section>
+
+				<Separator />
+
+				<section>
+					<h3 class="mb-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+						Addresses
+					</h3>
+					<dl class="grid gap-x-6 gap-y-3 text-sm">
+						<div>
+							<dt class="text-muted-foreground">Company Address</dt>
+							<dd class="font-medium">{data.company_address ?? 'N/A'}</dd>
+						</div>
+						<div>
+							<dt class="text-muted-foreground">Registered Address</dt>
+							<dd class="font-medium">{data.registered_address ?? 'N/A'}</dd>
+						</div>
+					</dl>
+				</section>
+			</div>
+		{/if}
+	</Sheet.Content>
+</Sheet.Root>

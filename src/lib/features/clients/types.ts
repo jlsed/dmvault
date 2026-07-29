@@ -1,0 +1,67 @@
+import { z } from 'zod';
+
+export const CLIENT_TYPES = ['all', 'company', 'individual'] as const;
+export type ClientTypeFilter = (typeof CLIENT_TYPES)[number];
+
+export const SORTABLE_COLUMNS = ['name', 'type', 'email', 'created_at'] as const;
+export type ClientSortColumn = (typeof SORTABLE_COLUMNS)[number];
+
+export type SortDirection = 'asc' | 'desc';
+
+export interface ClientSort {
+	column: ClientSortColumn;
+	dir: SortDirection;
+}
+
+export const DEFAULT_SORTS: ClientSort[] = [{ column: 'created_at', dir: 'desc' }];
+
+export const SORTABLE_COLUMN_LABELS: Record<ClientSortColumn, string> = {
+	name: 'Client Name',
+	type: 'Type',
+	email: 'Email',
+	created_at: 'Recorded Date'
+};
+
+export function serializeSorts(sorts: ClientSort[]): string | null {
+	if (sorts.length === 0) return null;
+	const serialized = sorts.map((s) => `${s.column}:${s.dir}`).join(',');
+	const fallback = DEFAULT_SORTS.map((s) => `${s.column}:${s.dir}`).join(',');
+	return serialized === fallback ? null : serialized;
+}
+
+export const ClientProfileSchema = z.object({
+	client_id: z.uuid(),
+	is_individual: z.boolean(),
+	first_name: z.string(),
+	last_name: z.string(),
+	middle_name: z.string().nullable(),
+	email: z.string().nullable(),
+	mobile_number: z.string().nullable(),
+	nationality: z.string().nullable(),
+	company_name: z.string().nullable(),
+	company_address: z.string().nullable(),
+	tin: z.string().nullable(),
+	business_style: z.string().nullable(),
+	registered_address: z.string().nullable(),
+	is_archived: z.boolean(),
+	archived_at: z.string().nullable(),
+	created_at: z.string(),
+	updated_at: z.string()
+});
+
+export type ClientProfile = z.infer<typeof ClientProfileSchema>;
+
+export function getClientDisplayName(
+	client: Pick<
+		ClientProfile,
+		'is_individual' | 'first_name' | 'middle_name' | 'last_name' | 'company_name'
+	>
+): string {
+	if (!client.is_individual && client.company_name?.trim()) {
+		return client.company_name.trim();
+	}
+	const parts = [client.first_name, client.middle_name, client.last_name].filter((p): p is string =>
+		Boolean(p && p.trim())
+	);
+	return parts.join(' ') || 'Unnamed Client';
+}
