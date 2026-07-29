@@ -65,3 +65,108 @@ export function getClientDisplayName(
 	);
 	return parts.join(' ') || 'Unnamed Client';
 }
+
+export const UpdateClientSchema = z
+	.object({
+		is_individual: z.boolean(),
+		first_name: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		last_name: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		middle_name: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		email: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		mobile_number: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		nationality: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		company_name: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		company_address: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		tin: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		business_style: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val)),
+		registered_address: z
+			.string()
+			.trim()
+			.nullable()
+			.transform((val) => (val === '' ? null : val))
+	})
+	.superRefine((data, ctx) => {
+		if (data.is_individual) {
+			if (!data.first_name) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: 'First name is required for individual clients.',
+					path: ['first_name']
+				});
+			}
+			if (!data.last_name) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: 'Last name is required for individual clients.',
+					path: ['last_name']
+				});
+			}
+		} else {
+			if (!data.company_name) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: 'Organization name is required for companies.',
+					path: ['company_name']
+				});
+			}
+		}
+	});
+
+export type UpdateClientPayload = z.infer<typeof UpdateClientSchema>;
+
+export interface ClientEditData {
+	is_individual: boolean;
+	first_name: string;
+	last_name: string;
+	middle_name: string;
+	email: string;
+	mobile_number: string;
+	nationality: string;
+	company_name: string;
+	company_address: string;
+	tin: string;
+	business_style: string;
+	registered_address: string;
+}
+
+export type ClientChanges = Record<string, { old: unknown; new: unknown }>;

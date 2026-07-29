@@ -5,7 +5,7 @@
 	import ClientTypeBadge from './ClientTypeBadge.svelte';
 	import { getClientDisplayName, type ClientProfile } from '../types';
 	import { formatDate } from '$lib/utils/formatter';
-	import { IconArchive, IconDotsVertical, IconEye } from '@tabler/icons-svelte';
+	import { IconArchive, IconDotsVertical, IconEye, IconUser } from '@tabler/icons-svelte';
 
 	interface Props {
 		client: ClientProfile;
@@ -52,6 +52,11 @@
 				<DropdownMenu.Group>
 					<DropdownMenu.Item onclick={() => onQuickView(client)}>
 						<IconEye class="size-4" /> Quick View
+					</DropdownMenu.Item>
+					<DropdownMenu.Item>
+						<a href="/client/{client.client_id}" class="flex w-full items-center gap-2">
+							<IconUser class="size-4" /> View Full Profile
+						</a>
 					</DropdownMenu.Item>
 					<DropdownMenu.Separator />
 					<DropdownMenu.Item

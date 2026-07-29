@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Sheet from '$lib/shadcn/components/ui/sheet';
 	import { Separator } from '$lib/shadcn/components/ui/separator';
+	import { Button } from '$lib/shadcn/components/ui/button';
 	import ClientTypeBadge from './ClientTypeBadge.svelte';
 	import { getClientDisplayName, type ClientProfile } from '../types';
 	import { formatDate } from '$lib/utils/formatter';
@@ -112,6 +113,12 @@
 						</div>
 					</dl>
 				</section>
+
+				<Separator />
+
+				<a href="/client/{data.client_id}" class="w-full">
+					<Button variant="default" class="w-full gap-2">View Full Profile & Edit</Button>
+				</a>
 			</div>
 		{/if}
 	</Sheet.Content>
