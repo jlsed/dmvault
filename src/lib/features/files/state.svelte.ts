@@ -17,6 +17,7 @@ export class FilesState {
 
 	addFileOpen = $state(false);
 	masterPasswordOpen = $state(false);
+	generateKeyOpen = $state(false);
 	viewerOpen = $state(false);
 	viewerFile = $state<ApplicationFile | null>(null);
 	revisionOpen = $state(false);

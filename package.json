@@ -15,8 +15,8 @@
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run && npm run test:e2e",
 		"test:e2e": "playwright test",
-		"build:wasm": "node -e \"require('dotenv').config(); process.env.DMVAULT_PEPPER || console.warn('WARNING: DMVAULT_PEPPER not set in .env')\" && cd rust && wasm-pack build --target web --out-dir ../src/lib/pkg --out-name rust",
-		"build:wasm-dev": "node -e \"require('dotenv').config(); process.env.DMVAULT_PEPPER || console.warn('WARNING: DMVAULT_PEPPER not set in .env')\" && cd rust && wasm-pack build --target web --dev --out-dir ../src/lib/pkg --out-name rust"
+		"build:wasm": "node scripts/build-wasm.mjs",
+		"build:wasm-dev": "node scripts/build-wasm.mjs --dev"
 	},
 	"devDependencies": {
 		"@eslint/compat": "^2.0.2",

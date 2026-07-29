@@ -11,9 +11,10 @@
 		open: boolean;
 		onUnlocked: () => void;
 		onCancel: () => void;
+		onSetupKeys?: () => void;
 	}
 
-	let { open = $bindable(false), onUnlocked, onCancel }: Props = $props();
+	let { open = $bindable(false), onUnlocked, onCancel, onSetupKeys }: Props = $props();
 
 	let password = $state('');
 	let unlocking = $state(false);
@@ -53,14 +54,14 @@
 				Unlock Encryption Vault
 			</Dialog.Title>
 			<Dialog.Description>
-				Enter your password to decrypt files on this device. The password never leaves your browser
-				— it only derives the key that unwraps your private key.
+				Enter your encryption vault password to decrypt files on this device. The password never
+				leaves your browser — it only derives the key that unwraps your private key.
 			</Dialog.Description>
 		</Dialog.Header>
 
 		<form onsubmit={submit} class="mt-2 space-y-4">
 			<div class="space-y-2">
-				<Label for="master-password">Password</Label>
+				<Label for="master-password">Encryption Vault Password</Label>
 				<Input
 					id="master-password"
 					type="password"
@@ -72,7 +73,23 @@
 			</div>
 
 			{#if errorMessage}
-				<p class="text-sm text-destructive">{errorMessage}</p>
+				<div class="space-y-2">
+					<p class="text-sm text-destructive">{errorMessage}</p>
+					{#if errorMessage.includes('No encryption keys found') && onSetupKeys}
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							class="w-full"
+							onclick={() => {
+								handleOpenChange(false);
+								onSetupKeys?.();
+							}}
+						>
+							Set Up Encryption Keys Now
+						</Button>
+					{/if}
+				</div>
 			{/if}
 
 			<Dialog.Footer>

@@ -127,7 +127,7 @@
 					<p class="max-w-md px-4 text-center text-sm">{errorMessage}</p>
 				</div>
 			{:else if preview?.kind === 'pdf'}
-				<iframe src={preview.url} title="PDF preview" class="h-full w-full" sandbox=""></iframe>
+				<iframe src={preview.url} title="PDF preview" class="h-full w-full"></iframe>
 			{:else if preview?.kind === 'image'}
 				<div class="flex h-full items-center justify-center overflow-auto p-4">
 					<img

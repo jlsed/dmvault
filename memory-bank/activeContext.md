@@ -90,18 +90,22 @@
       `/application/[id]` integration (files in load, `?/archiveFile` + `?/updateFileMetadata`
       actions w/ audit), `lockVault()` on logout, audit events UPLOAD_FILE/DECRYPT_FILE/
       SHARE_FILE/ARCHIVE_FILE. check/lint/test(47)/build/advisors: **0 errors**.
+- [x] **Mandatory key bootstrap** (2026-07-29): admin layout requires a fully populated,
+      recovery-confirmed `user_secret`; Rust/WASM getter properties are accessed correctly;
+      generation stays browser-memory-only until the user acknowledges saving the one-time
+      recovery key, then atomically persists the complete record and completion timestamp.
+      The encryption vault password is explicitly separate from the DMVault login password.
+      `scripts/build-wasm.mjs` loads `DMVAULT_PEPPER` into the `wasm-pack` child process so
+      generated WASM contains the required build-time pepper.
 
 ## Immediate Next Steps
 
 1. **MANUAL (user)**: Add `api` to Supabase Dashboard → Settings → Data API → Exposed schemas
 2. **MANUAL (user)**: Create first user in Dashboard → Auth, then set `role = 'System Admin'`
    in `private.user_profiles` (profile row auto-created by `handle_new_user` trigger)
-3. **MANUAL (user)**: Key bootstrap — users need `user_secret` rows (keygen UI doesn't
-   exist yet; `encrypt_master_key_with_recovery` WASM export is ready). Without keys,
-   upload/decrypt is blocked by design.
-4. **Forgot/reset password pages** (login form links to `/forgot-password` — route-less for now)
-5. **Set up CI/CD** (GitHub Actions → Vercel)
-6. **Port agent rules/skills** from `.agents/` and `.github/instructions/`
+3. **Forgot/reset password pages** (login form links to `/forgot-password` — route-less for now)
+4. **Set up CI/CD** (GitHub Actions → Vercel)
+5. **Port agent rules/skills** from `.agents/` and `.github/instructions/`
 
 
 ## Active Decisions

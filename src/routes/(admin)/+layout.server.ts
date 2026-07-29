@@ -1,4 +1,5 @@
 import type { UserProfile } from '$lib/features/auth/types';
+import { UserSecretSchema } from '$lib/features/files/types';
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 
@@ -20,5 +21,18 @@ export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 
 	if (permError) console.error('Failed to load user permissions:', permError);
 
-	return { user: session.user, profile: profile ?? null, permissions: permissions ?? [] };
+	const { data: userSecret } = await supabase
+		.schema('api')
+		.from('user_secret')
+		.select(
+			'user_id, encrypted_private_key, public_key, pk_salt, pk_nonce, recovery_encrypted_private_key, recovery_salt, recovery_nonce, recovery_confirmed_at'
+		)
+		.maybeSingle();
+
+	return {
+		user: session.user,
+		profile: profile ?? null,
+		permissions: permissions ?? [],
+		hasKeys: UserSecretSchema.safeParse(userSecret).success
+	};
 }) satisfies LayoutServerLoad;

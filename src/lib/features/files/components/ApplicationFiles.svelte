@@ -35,6 +35,7 @@
 	import ArchiveFileDialog from './ArchiveFileDialog.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import MasterPasswordDialog from './MasterPasswordDialog.svelte';
+	import GenerateKeyDialog from './GenerateKeyDialog.svelte';
 	import RenameFileDialog from './RenameFileDialog.svelte';
 	import ShareAllFilesDialog from './ShareAllFilesDialog.svelte';
 	import ShareFileDialog from './ShareFileDialog.svelte';
@@ -270,6 +271,11 @@
 	bind:open={filesState.masterPasswordOpen}
 	onUnlocked={() => filesState.completeUnlock()}
 	onCancel={() => filesState.cancelUnlock()}
+	onSetupKeys={() => (filesState.generateKeyOpen = true)}
+/>
+<GenerateKeyDialog
+	bind:open={filesState.generateKeyOpen}
+	onCompleted={() => filesState.completeUnlock()}
 />
 <FileViewer
 	bind:open={filesState.viewerOpen}

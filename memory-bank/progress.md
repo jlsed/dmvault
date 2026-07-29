@@ -16,6 +16,7 @@
 | 2026-07-28 | Application list page      | Application-module migration (tables/RLS/views/seeds) + `/application` list UI     |
 | 2026-07-28 | Application detail page    | `/application/[id]` view/edit + review dialog; `get_team_roles()` RPC migration    |
 | 2026-07-29 | Files module (zero-knowledge) | `file_metadata`/`file_dek`/`file_ledger` + storage bucket + WASM vault; Application Files section on `/application/[id]` |
+| 2026-07-29 | Mandatory key bootstrap | Recovery-confirmed key setup UI and durable bootstrap-completion state; generated recovery key is never persisted before acknowledgement |
 
 
 ### What's Left to Build
@@ -42,7 +43,7 @@
 
 #### Phase 3: Encryption Pipeline
 
-- [ ] Master key generation + recovery key (WASM exports exist — no setup UI yet)
+- [x] Master key generation + recovery key (mandatory, recovery-confirmed setup UI)
 - [x] File encryption (single recipient)
 - [x] File encryption (multi-recipient)
 - [x] File decryption

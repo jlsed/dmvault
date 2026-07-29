@@ -18,10 +18,11 @@ import {
 	type KeyDirectoryEntry
 } from '../types';
 import { hexToBytes, initWasm, logFileAudit } from './vault';
+import { toBinaryCiphertext } from './ciphertext';
 
 interface MultiKeyEncryptResult {
 	success: boolean;
-	encrypted_data: Uint8Array;
+	encrypted_data: Uint8Array | number[];
 	file_nonce_hex: string;
 	original_hash_hex: string;
 	dek_entries: {
@@ -35,7 +36,7 @@ interface MultiKeyEncryptResult {
 
 interface VaultEncryptResult {
 	success: boolean;
-	encrypted_data: Uint8Array;
+	encrypted_data: Uint8Array | number[];
 	file_nonce_hex: string;
 	original_hash_hex: string;
 	error_message: string;
@@ -67,11 +68,12 @@ export async function uploadEncryptedFile(params: {
 			recipients.map((r) => ({ user_id: r.user_id, public_key: hexToBytes(r.public_key) }))
 		) as MultiKeyEncryptResult;
 		if (!enc.success) return { success: false, error: enc.error_message };
+		const encryptedData = toBinaryCiphertext(enc.encrypted_data);
 
 		const storagePath = `${fileId}/1`;
 		const { error: uploadError } = await supabase.storage
 			.from(FILE_BUCKET)
-			.upload(storagePath, enc.encrypted_data, { contentType: 'application/octet-stream' });
+			.upload(storagePath, encryptedData, { contentType: 'application/octet-stream' });
 		if (uploadError) return { success: false, error: uploadError.message };
 
 		const timestampMs = Date.now();
@@ -149,12 +151,13 @@ export async function uploadRevision(params: {
 			dek_nonce: hexToBytes(myDek.dek_nonce)
 		}) as VaultEncryptResult;
 		if (!enc.success) return { success: false, error: enc.error_message };
+		const encryptedData = toBinaryCiphertext(enc.encrypted_data);
 
 		const nextSequence = file.current_version + 1;
 		const storagePath = `${file.file_id}/${nextSequence}`;
 		const { error: uploadError } = await supabase.storage
 			.from(FILE_BUCKET)
-			.upload(storagePath, enc.encrypted_data, { contentType: 'application/octet-stream' });
+			.upload(storagePath, encryptedData, { contentType: 'application/octet-stream' });
 		if (uploadError) return { success: false, error: uploadError.message };
 
 		const previousBlock = (await fetchChainHead(supabase, file.file_id)) ?? '0';

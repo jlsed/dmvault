@@ -14,6 +14,7 @@ import {
 	type FileMetadata
 } from '../types';
 import { hexToBytes, initWasm, logFileAudit } from './vault';
+import { normalizeDownloadedCiphertext } from './ciphertext';
 
 export interface DecryptedPayload {
 	blob: Blob;
@@ -41,7 +42,10 @@ export async function decryptFile(params: {
 		if (!response.ok) {
 			return { success: false, error: `Download failed (${response.status}).` };
 		}
-		const encrypted = new Uint8Array(await response.arrayBuffer());
+		const encrypted = normalizeDownloadedCiphertext(
+			new Uint8Array(await response.arrayBuffer()),
+			file.size
+		);
 
 		const result = wasm.decrypt_file_in_vault({
 			encrypted_data: encrypted,
@@ -57,7 +61,8 @@ export async function decryptFile(params: {
 		}
 
 		const hashMatches = result.file_hash_hex === file.original_hash;
-		const blob = new Blob([result.decrypted_data.buffer as ArrayBuffer], { type: file.mime_type });
+		const decryptedData = new Uint8Array(result.decrypted_data);
+		const blob = new Blob([decryptedData.buffer], { type: file.mime_type });
 		result.free();
 
 		await logFileAudit(supabase, {

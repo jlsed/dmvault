@@ -74,7 +74,11 @@ export const UserSecretSchema = z.object({
 	encrypted_private_key: z.string(),
 	public_key: z.string(),
 	pk_salt: z.string(),
-	pk_nonce: z.string()
+	pk_nonce: z.string(),
+	recovery_encrypted_private_key: z.string(),
+	recovery_salt: z.string(),
+	recovery_nonce: z.string(),
+	recovery_confirmed_at: z.string()
 });
 
 export type UserSecret = z.infer<typeof UserSecretSchema>;

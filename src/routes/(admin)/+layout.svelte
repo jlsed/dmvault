@@ -1,10 +1,14 @@
 <script lang="ts">
 	import AdminNavBar from '$lib/components/admin/AdminNavBar.svelte';
 	import AppSidebar from '$lib/components/admin/AppSidebar.svelte';
+	import GenerateKeyDialog from '$lib/features/files/components/GenerateKeyDialog.svelte';
 	import * as Sidebar from '$lib/shadcn/components/ui/sidebar';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	let completedBootstrap = $state(false);
+	let hasKeys = $derived(data.hasKeys || completedBootstrap);
 </script>
 
 <Sidebar.Provider>
@@ -16,3 +20,13 @@
 		</main>
 	</Sidebar.Inset>
 </Sidebar.Provider>
+
+{#if !hasKeys}
+	<GenerateKeyDialog
+		open={true}
+		mandatory={true}
+		onCompleted={() => {
+			completedBootstrap = true;
+		}}
+	/>
+{/if}
