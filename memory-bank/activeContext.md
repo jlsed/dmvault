@@ -2,9 +2,11 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, the `/application` list page, and the
-`/application/[id]` detail page are done. Next: `/application/timeline`, then remaining
-admin modules (clients, files, invoices, users, audit logs).
+**Feature Rebuild** — Login module, admin layout, the `/application` list page, the
+`/application/[id]` detail page, and the zero-knowledge **Application Files** section
+(files module) are done. Next: `/application/timeline`, then remaining admin modules
+(clients, invoices, users, audit logs).
+
 
 ## What Has Been Done
 
@@ -66,20 +68,47 @@ admin modules (clients, files, invoices, users, audit logs).
       in `max-w-7xl` centered container (`mx-auto w-full max-w-7xl space-y-6`). shadcn `calendar` +
       `textarea` added. Verification (check/lint/test/build/advisors): **user-run, pending**.
 
+- [x] **Files module — zero-knowledge Application Files** (2026-07-29):
+      `20260729000002_create_files_module.sql` — `private.file_metadata` (current-version
+      pointer), `private.file_dek` (wrapped per-user DEKs, `UNIQUE(file_id,user_id)`),
+      `private.file_ledger` (append-only version hash chain, no UPDATE/DELETE anywhere);
+      6 SECURITY DEFINER boolean helpers (break file_metadata↔file_dek policy recursion,
+      pinned search_path); 8 RLS policies (files.* perms + uploader/team/admin/DEK-holder
+      scope); 3 `security_invoker` api views; atomic SECURITY INVOKER RPCs
+      `register_file` + `register_file_revision`; `list_key_directory()` public-key
+      directory (documented lint-0029 exception — public keys are shareable by design);
+      cascade-archive trigger on `ip_applications.is_archived`; private
+      `application-files` storage bucket (signed-URL-only, `{file_id}/{version}` paths,
+      zero unauthenticated reads); `files.share` permission seed + team grants.
+      Rust: new `vault.rs` — the decrypted X25519 private key lives only in WASM linear
+      memory (`Zeroizing`, thread_local): `unlock_vault`/`lock_vault`/`is_vault_unlocked`,
+      `decrypt_file_in_vault`, `encrypt_file_in_vault` (revisions reuse the file's DEK),
+      `re_encrypt_dek_in_vault`, `hash_file` export; keys NEVER cross into JS.
+      Frontend: `$lib/services/supabase/client.ts` (browser client), `$lib/features/files/`
+      (types, FilesState rune class w/ vault gate, crypto/{vault,upload,decrypt,share,
+      integrity}, 11 components — ApplicationFiles section + FileViewer + 9 dialogs),
+      `/application/[id]` integration (files in load, `?/archiveFile` + `?/updateFileMetadata`
+      actions w/ audit), `lockVault()` on logout, audit events UPLOAD_FILE/DECRYPT_FILE/
+      SHARE_FILE/ARCHIVE_FILE. check/lint/test(47)/build/advisors: **0 errors**.
+
 ## Immediate Next Steps
 
 1. **MANUAL (user)**: Add `api` to Supabase Dashboard → Settings → Data API → Exposed schemas
 2. **MANUAL (user)**: Create first user in Dashboard → Auth, then set `role = 'System Admin'`
    in `private.user_profiles` (profile row auto-created by `handle_new_user` trigger)
-3. **Forgot/reset password pages** (login form links to `/forgot-password` — route-less for now)
-4. **File module tables** (file_metadata, file_dek, file_ledger + storage bucket)
+3. **MANUAL (user)**: Key bootstrap — users need `user_secret` rows (keygen UI doesn't
+   exist yet; `encrypt_master_key_with_recovery` WASM export is ready). Without keys,
+   upload/decrypt is blocked by design.
+4. **Forgot/reset password pages** (login form links to `/forgot-password` — route-less for now)
 5. **Set up CI/CD** (GitHub Actions → Vercel)
 6. **Port agent rules/skills** from `.agents/` and `.github/instructions/`
+
 
 ## Active Decisions
 
 - **Tech stack**: Locked — SvelteKit 2 + Svelte 5 + Supabase + Rust/WASM (no changes)
 - **Encryption**: Same algorithms (AES-256-GCM, X25519, Argon2id) but improved key management
+- **WASM Key Encapsulation**: Decrypted X25519 private keys and DEKs must remain strictly inside WASM memory (`zeroize` on drop). JS never handles raw unencrypted keys (fixes `filechain`'s key exposure bug).
 - **Database**: New Supabase project (not reusing novault instance)
 - **UI**: shadcn-svelte with Tailwind CSS 4
 - **Scope**: Employee-only platform — no client-facing portal. All file operations performed

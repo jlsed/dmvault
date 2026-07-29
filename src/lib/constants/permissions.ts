@@ -13,6 +13,8 @@ export const PERMISSION_KEYS = [
 	'files.download',
 	'files.revision',
 	'files.archive',
+	'files.share',
+
 	'clients.view',
 	'clients.edit',
 	'clients.archive',

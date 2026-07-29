@@ -174,6 +174,12 @@ prevented importing it into a browser bundle.
 **DMVault rule:** All server-only code in `$lib/server/` — SvelteKit fails the build if
 browser code imports it. Structural enforcement, not convention.
 
+### 22. Raw Private Keys and DEKs Exposed Across WASM-JS Boundary
+
+In `filechain`, `masterkey_decryptor.rs` exported getters (`private_key()`, `private_key_hex()`) returning decrypted X25519 private keys directly into JavaScript memory. Because JavaScript heap memory (V8) cannot be zeroized or securely wiped, sensitive keys lingered in RAM and were vulnerable to XSS / DOM script inspection.
+
+**DMVault rule:** Keys NEVER pass unencrypted into JavaScript memory. Decrypted master keys and DEKs must remain strictly encapsulated inside WASM linear memory with `zeroize` on drop. The frontend receives only opaque vault session handles or completed ciphertexts/plaintexts, with an explicit `lock_vault()` / WASM memory wiping export called on logout.
+
 ## Root Cause Summary
 
 Filechain's fundamental mistake: it treated the `api` schema as a security boundary but

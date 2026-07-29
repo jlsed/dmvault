@@ -8,7 +8,10 @@ import {
 	fetchProtectionStatuses,
 	fetchTeamRoles
 } from '$lib/server/queries/applications';
+import { fetchApplicationFiles, fetchMyFileDeks } from '$lib/server/queries/files';
 import { UpdateApplicationSchema } from '$lib/features/applications/types';
+import { FILE_AUDIT_EVENTS, UpdateFileMetadataSchema } from '$lib/features/files/types';
+
 import {
 	buildEditData,
 	computeApplicationChanges,
@@ -18,7 +21,7 @@ import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { formatName } from '$lib/utils/formatter';
 
-export const load = (async ({ params, depends, locals: { supabase } }) => {
+export const load = (async ({ params, depends, locals: { supabase, safeGetSession } }) => {
 	depends('db:application-detail');
 
 	// UUID-only routing: application-number ids and the old 307 fallback are
@@ -40,7 +43,28 @@ export const load = (async ({ params, depends, locals: { supabase } }) => {
 	// surface as 404 so other teams' application existence is never leaked.
 	if (!application) error(404, 'Application not found.');
 
-	return { application, inventionTypes, protectionStatuses, officeActions, teamRoles };
+	// Files of this application (RLS: uploader / team / admin / DEK holder)
+	// plus the caller's own wrapped DEKs — everything the client-side crypto
+	// pipeline needs, nothing more.
+	const { session } = await safeGetSession();
+	const files = await fetchApplicationFiles(supabase, applicationId);
+	const myFileDeks = session
+		? await fetchMyFileDeks(
+				supabase,
+				files.map((f) => f.file_id),
+				session.user.id
+			)
+		: [];
+
+	return {
+		application,
+		inventionTypes,
+		protectionStatuses,
+		officeActions,
+		teamRoles,
+		files,
+		myFileDeks
+	};
 }) satisfies PageServerLoad;
 
 export const actions = {
@@ -144,5 +168,125 @@ export const actions = {
 		});
 
 		return { success: true, changed: true };
+	},
+
+	archiveFile: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { fileError: 'Unauthorized.' });
+
+		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
+		if (!hasPermission(permissions ?? [], 'files.archive')) {
+			return fail(403, { fileError: 'You do not have permission to archive files.' });
+		}
+
+		const formData = await request.formData();
+		const parsedId = z.uuid().safeParse(formData.get('file_id'));
+		if (!parsedId.success) return fail(400, { fileError: 'A valid file ID is required.' });
+		const fileId = parsedId.data;
+
+		// RLS-enforced write — the update policy re-checks files.archive and
+		// uploader/team/admin scope. Zero rows = invisible or forbidden.
+		const { data: updated, error: updateError } = await supabase
+			.schema('api')
+			.from('file_metadata')
+			.update({ is_archived: true, archived_at: new Date().toISOString() })
+			.eq('file_id', fileId)
+			.select('file_id, file_name');
+
+		if (updateError) {
+			console.error('Archive file error:', updateError);
+			return fail(500, { fileError: 'Failed to archive the file.' });
+		}
+		if (!updated || updated.length === 0) {
+			return fail(404, { fileError: 'File not found or not accessible.' });
+		}
+
+		const { data: currentProfile } = await supabase.schema('api').rpc('get_my_profile');
+		const profile = Array.isArray(currentProfile) ? currentProfile[0] : currentProfile;
+		const actorName = profile
+			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
+			: (session.user.email ?? 'Unknown');
+
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actorName} archived file "${updated[0].file_name}" (${fileId})`,
+			severityLevel: 'warning',
+			ipAddress,
+			eventType: FILE_AUDIT_EVENTS.archive
+		});
+
+		return { success: true, archived: true };
+	},
+
+	updateFileMetadata: async ({
+		request,
+		locals: { supabase, safeGetSession },
+		getClientAddress
+	}) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { fileError: 'Unauthorized.' });
+
+		// Rename is a metadata write: allowed for uploaders and revisors;
+		// ownership/team scope is re-enforced by the RLS update policy.
+		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
+		const granted = permissions ?? [];
+		if (
+			!hasPermission(granted, 'files.upload') &&
+			!hasPermission(granted, 'files.revision') &&
+			!hasPermission(granted, 'files.archive')
+		) {
+			return fail(403, { fileError: 'You do not have permission to edit files.' });
+		}
+
+		const formData = await request.formData();
+		const parsedId = z.uuid().safeParse(formData.get('file_id'));
+		if (!parsedId.success) return fail(400, { fileError: 'A valid file ID is required.' });
+		const fileId = parsedId.data;
+
+		const parsedPayload = UpdateFileMetadataSchema.safeParse({
+			file_name: formData.get('file_name')
+		});
+		if (!parsedPayload.success) {
+			return fail(400, {
+				fileError: parsedPayload.error.issues[0]?.message ?? 'Invalid file name.'
+			});
+		}
+
+		const { data: updated, error: updateError } = await supabase
+			.schema('api')
+			.from('file_metadata')
+			.update({ file_name: parsedPayload.data.file_name })
+			.eq('file_id', fileId)
+			.select('file_id, file_name');
+
+		if (updateError) {
+			console.error('Rename file error:', updateError);
+			return fail(500, { fileError: 'Failed to rename the file.' });
+		}
+		if (!updated || updated.length === 0) {
+			return fail(404, { fileError: 'File not found or not accessible.' });
+		}
+
+		const { data: currentProfile } = await supabase.schema('api').rpc('get_my_profile');
+		const profile = Array.isArray(currentProfile) ? currentProfile[0] : currentProfile;
+		const actorName = profile
+			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
+			: (session.user.email ?? 'Unknown');
+
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actorName} renamed file ${fileId} to "${updated[0].file_name}"`,
+			severityLevel: 'notice',
+			ipAddress,
+			eventType: 'Edited File'
+		});
+
+		return { success: true, renamed: true };
 	}
 } satisfies Actions;

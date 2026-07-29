@@ -18,6 +18,7 @@
 		IconSun
 	} from '@tabler/icons-svelte';
 	import { mode, toggleMode } from 'mode-watcher';
+	import { lockVault } from '$lib/features/files/crypto/vault';
 
 	interface Props {
 		user: User;
@@ -95,6 +96,8 @@
 							class="w-full"
 							use:enhance={() => {
 								loggingOut = true;
+								// Scrub the in-WASM private key before the session ends
+								lockVault();
 								return async ({ result, update }) => {
 									if (result.type === 'failure') {
 										// Sign-out is best-effort — reload so the route guards

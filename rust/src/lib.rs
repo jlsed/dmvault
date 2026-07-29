@@ -11,6 +11,8 @@ pub mod masterkey_decryptor;
 pub mod encrypt_file;
 pub mod decrypt_file;
 pub mod block_signature;
+pub mod vault;
+
 
 pub type Nonce = GenericArray<u8, U12>;
 
@@ -73,7 +75,9 @@ fn get_pepper() -> Result<Vec<u8>, String> {
 }
 
 /// Computes SHA-256 hash of the given data, returned as hex string.
+#[wasm_bindgen]
 pub fn hash_file(data: &[u8]) -> String {
+
     let mut hasher = Sha256::new();
     hasher.update(data);
     bytes_to_hex(&hasher.finalize())

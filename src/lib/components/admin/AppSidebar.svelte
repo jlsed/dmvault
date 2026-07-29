@@ -11,7 +11,7 @@
 	<Sidebar.Header>
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
-				<Sidebar.MenuButton size="lg" tooltipContent="DMVault — Admin Console">
+				<Sidebar.MenuButton size="lg" tooltipContent="DMVault - Management System">
 					{#snippet child({ props })}
 						<a href="/dashboard" {...props}>
 							<img src={dmvLogoDark} alt="DMVault" class="size-8 object-contain dark:hidden" />
@@ -22,7 +22,7 @@
 							/>
 							<span class="flex flex-col leading-tight">
 								<span class="font-heading font-semibold">DMVault</span>
-								<span class="text-xs text-muted-foreground">Admin Console</span>
+								<span class="text-xs text-muted-foreground">Management System</span>
 							</span>
 						</a>
 					{/snippet}

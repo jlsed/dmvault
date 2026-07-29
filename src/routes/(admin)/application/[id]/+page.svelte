@@ -13,6 +13,8 @@
 	import ApplicationActionPanel from '$lib/features/applications/components/ApplicationActionPanel.svelte';
 	import ReviewChangesDialog from '$lib/features/applications/components/ReviewChangesDialog.svelte';
 	import StatusBadge from '$lib/features/applications/components/StatusBadge.svelte';
+	import ApplicationFiles from '$lib/features/files/components/ApplicationFiles.svelte';
+
 	import { getClientName } from '$lib/features/applications/utils';
 	import { hasPermission } from '$lib/constants/permissions';
 	import { ApplicationDetailState } from './page.svelte.js';
@@ -171,6 +173,15 @@
 			/>
 		</div>
 	</form>
+
+	<!-- Zero-knowledge files section (own forms — must stay outside the save form) -->
+	{#if hasPermission(page.data.permissions ?? [], 'files.view')}
+		<ApplicationFiles
+			applicationId={app.application_id}
+			files={data.files}
+			deks={data.myFileDeks}
+		/>
+	{/if}
 </div>
 
 <ReviewChangesDialog

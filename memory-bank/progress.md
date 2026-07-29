@@ -15,6 +15,8 @@
 | 2026-07-28 | Test coverage audit        | Audited existing tests and documented gaps in testingStatus.md                     |
 | 2026-07-28 | Application list page      | Application-module migration (tables/RLS/views/seeds) + `/application` list UI     |
 | 2026-07-28 | Application detail page    | `/application/[id]` view/edit + review dialog; `get_team_roles()` RPC migration    |
+| 2026-07-29 | Files module (zero-knowledge) | `file_metadata`/`file_dek`/`file_ledger` + storage bucket + WASM vault; Application Files section on `/application/[id]` |
+
 
 ### What's Left to Build
 
@@ -40,19 +42,21 @@
 
 #### Phase 3: Encryption Pipeline
 
-- [ ] Master key generation + recovery key
-- [ ] File encryption (single recipient)
-- [ ] File encryption (multi-recipient)
-- [ ] File decryption
-- [ ] DEK re-encryption for file re-sharing
-- [ ] SHA-256 integrity verification
+- [ ] Master key generation + recovery key (WASM exports exist — no setup UI yet)
+- [x] File encryption (single recipient)
+- [x] File encryption (multi-recipient)
+- [x] File decryption
+- [x] DEK re-encryption for file re-sharing
+- [x] SHA-256 integrity verification
+
 
 #### Phase 4: Admin Panel
 
 - [ ] Dashboard with metrics
 - [ ] Client management (CRUD)
-- [ ] IP application tracking
-- [ ] File management (upload, download, share, delete)
+- [x] IP application tracking
+- [x] File management (upload, download, share, archive — within `/application/[id]`)
+
 - [ ] Invoice generation + PDF export
 - [ ] Audit log viewer
 - [ ] User/permission management

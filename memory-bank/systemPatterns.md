@@ -91,16 +91,25 @@ Only the DEK is re-encrypted for the new recipient:
 7. Store new DEK entry for target recipient
 ```
 
+### Key Isolation & WASM Boundary (Zero-Knowledge Rule)
+
+To prevent key leakage to JavaScript heap memory (V8) where memory zeroization is impossible:
+- **No Unencrypted Keys in JS**: Decrypted X25519 private keys and Data Encryption Keys (DEKs) **NEVER** leave WebAssembly memory into JavaScript strings or byte arrays.
+- **WASM Encapsulation**: Master key decryption, file decryption, and DEK re-sharing execute entirely within WASM using Rust's `zeroize` crate to wipe memory on drop.
+- **Opaque Vault Handles & Wiping**: The JS frontend holds only opaque session state (e.g. `is_unlocked: boolean`). An explicit `lock_vault()` / WASM memory scrub export is called on session logout/timeout.
+
 ### WASM Module Exports
 
 | Function                                                    | Purpose                                                               |
 | ----------------------------------------------------------- | --------------------------------------------------------------------- |
 | `encrypt_master_key(input)`                                 | Create X25519 key pair, encrypt private key with password-derived KEK |
 | `encrypt_master_key_with_recovery(input)`                   | Same + recovery key wrapping                                          |
-| `decrypt_private_key(password, salt, encrypted_key, nonce)` | Decrypt X25519 private key                                            |
+| `unlock_vault(password, salt, encrypted_key, nonce)`        | Decrypt private key into WASM memory; returns opaque status handle   |
+| `lock_vault()`                                              | Zeroize WASM vault memory and scrub active session keys               |
 | `encrypt_file(file_data, recipient_public_key)`             | Single-recipient file encryption                                      |
 | `encrypt_file_multi(file_data, recipients[])`               | Multi-recipient file encryption                                       |
-| `re_encrypt_dek_for_recipient(input)`                       | Re-share DEK for new recipient                                        |
+| `decrypt_file_in_vault(file_context)`                      | Decrypt file using in-WASM private key; zeroizes DEK after use        |
+| `re_encrypt_dek_for_recipient(input)`                       | Re-share DEK for new recipient inside WASM                            |
 | `hash_file(data)`                                           | SHA-256 integrity hash                                                |
 
 ## Authentication & Session Management

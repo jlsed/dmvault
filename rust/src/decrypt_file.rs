@@ -53,6 +53,28 @@ pub struct DecryptedFileResult {
     error_message: String,
 }
 
+impl DecryptedFileResult {
+    pub fn ok(decrypted_data: Vec<u8>, file_hash_hex: String) -> Self {
+        DecryptedFileResult {
+            success: true,
+            decrypted_data,
+            file_hash_hex,
+            error_message: String::new(),
+        }
+    }
+
+    pub fn err(error_message: String) -> Self {
+        DecryptedFileResult {
+            success: false,
+            decrypted_data: vec![],
+            file_hash_hex: String::new(),
+            error_message,
+        }
+    }
+}
+
+
+
 /// Decrypts file data using hybrid decryption (X25519 + AES-256-GCM).
 ///
 /// The decryption process:
