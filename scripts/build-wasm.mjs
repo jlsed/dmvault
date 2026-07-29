@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { rmSync, existsSync } from 'node:fs';
 import { config } from 'dotenv';
 
 config();
@@ -20,3 +21,9 @@ const args = [
 ];
 
 execFileSync('wasm-pack', args, { cwd: 'rust', env: process.env, stdio: 'inherit' });
+
+// Remove the default .gitignore created by wasm-pack so git can track the compiled WASM
+const wasmGitignore = 'src/lib/pkg/.gitignore';
+if (existsSync(wasmGitignore)) {
+	rmSync(wasmGitignore);
+}
