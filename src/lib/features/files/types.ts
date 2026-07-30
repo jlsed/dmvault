@@ -117,3 +117,104 @@ export type CryptoResult<T = undefined> =
 
 /** Supabase Storage bucket holding encrypted application file blobs. */
 export const FILE_BUCKET = 'application-files';
+
+/** Schema for client profile rows fetched on the /files page with application teams. */
+export const ClientProfileWithAppsSchema = z.object({
+	client_id: z.uuid(),
+	is_individual: z.boolean(),
+	first_name: z.string(),
+	middle_name: z.string().nullable(),
+	last_name: z.string(),
+	email: z.string().nullable(),
+	mobile_number: z.string().nullable(),
+	nationality: z.string().nullable(),
+	company_name: z.string().nullable(),
+	company_address: z.string().nullable(),
+	created_at: z.string(),
+	updated_at: z.string(),
+	ip_applications: z
+		.array(
+			z.object({
+				team_assigned: z.string().nullable()
+			})
+		)
+		.default([]),
+	applications_count: z.number().int().nonnegative().default(0),
+	files_count: z.number().int().nonnegative().default(0),
+	storage_used_bytes: z.number().nonnegative().default(0)
+});
+
+export type ClientProfileWithApps = z.infer<typeof ClientProfileWithAppsSchema>;
+
+/** Schema for parsing api.get_client_folder_stats() RPC output rows. */
+export const ClientFolderStatsSchema = z.object({
+	client_id: z.uuid(),
+	applications_count: z.union([z.number(), z.string().transform((v) => Number(v))]),
+	files_count: z.union([z.number(), z.string().transform((v) => Number(v))]),
+	storage_used_bytes: z.union([z.number(), z.string().transform((v) => Number(v))])
+});
+
+export type ClientFolderStats = z.infer<typeof ClientFolderStatsSchema>;
+
+/** Schema for parsing api.get_storage_metrics() RPC output. */
+export const StorageMetricsRpcSchema = z.object({
+	storage_size_bytes: z.union([z.number(), z.string().transform((v) => Number(v))]),
+	total_files_count: z.union([z.number(), z.string().transform((v) => Number(v))])
+});
+
+export interface StorageMetrics {
+	storageSizeBytes: number;
+	totalFilesCount: number;
+}
+
+export type ViewMode = 'grid' | 'list';
+export type TypeFilter = 'all' | 'individual' | 'company';
+export type SortColumn = 'name' | 'applications' | 'files' | 'storage_used' | 'created_at';
+export type SortDirection = 'asc' | 'desc';
+
+export const SORTABLE_COLUMNS: SortColumn[] = [
+	'name',
+	'applications',
+	'files',
+	'storage_used',
+	'created_at'
+];
+
+export const SORTABLE_COLUMN_LABELS: Record<SortColumn, string> = {
+	name: 'Client Name',
+	applications: 'Applications Count',
+	files: 'Files Count',
+	storage_used: 'Storage Used',
+	created_at: 'Created Date'
+};
+
+export interface FolderSort {
+	column: SortColumn;
+	dir: SortDirection;
+}
+
+export const DEFAULT_FOLDER_SORTS: FolderSort[] = [{ column: 'created_at', dir: 'desc' }];
+
+export function serializeFolderSorts(sorts: FolderSort[]): string | null {
+	if (sorts.length === 0) return null;
+	return sorts.map((s) => `${s.column}.${s.dir}`).join(',');
+}
+
+export function parseFolderSorts(raw: string | null): FolderSort[] {
+	if (!raw) return [];
+	const items: FolderSort[] = [];
+	for (const chunk of raw.split(',')) {
+		const [col, dir] = chunk.trim().split('.');
+		if (
+			(col === 'name' ||
+				col === 'applications' ||
+				col === 'files' ||
+				col === 'storage_used' ||
+				col === 'created_at') &&
+			(dir === 'asc' || dir === 'desc')
+		) {
+			items.push({ column: col as SortColumn, dir: dir as SortDirection });
+		}
+	}
+	return items;
+}

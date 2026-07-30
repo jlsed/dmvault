@@ -17,6 +17,10 @@
 | 2026-07-28 | Application detail page    | `/application/[id]` view/edit + review dialog; `get_team_roles()` RPC migration    |
 | 2026-07-29 | Files module (zero-knowledge) | `file_metadata`/`file_dek`/`file_ledger` + storage bucket + WASM vault; Application Files section on `/application/[id]` |
 | 2026-07-29 | Mandatory key bootstrap | Recovery-confirmed key setup UI and durable bootstrap-completion state; generated recovery key is never persisted before acknowledgement |
+| 2026-07-29 | Client profiles registry page | `/client` registry page with server search, type filter, multi-column sort, quick-view sheet, and soft-archive |
+| 2026-07-30 | Client profile detail page | `/client/[id]` detail page with dark hero card, 4 summary pills, two-column edit cards, floating edit dock, Zod validation, and server-computed audit diffs |
+| 2026-07-30 | Files page backend | `get_storage_metrics()` RPC migration + Supabase application, `fetchClientFolders` & `fetchStorageMetrics` query functions, `/files` page server loader & `archiveClient` action, and 7 passing Vitest tests |
+| 2026-07-30 | Files page frontend UI | Svelte 5 `FilesPageState`, `StorageOverviewHeader`, `FilesDirectoryToolbar`, `ClientFolderGrid` (Image 1), `ClientFolderList` (Image 2), `ArchiveFolderDialog`, and concise `+page.svelte` |
 
 
 ### What's Left to Build
@@ -54,7 +58,7 @@
 #### Phase 4: Admin Panel
 
 - [ ] Dashboard with metrics
-- [ ] Client management (CRUD)
+- [x] Client registry & search (`/client` listing page and `/client/[id]` detail page)
 - [x] IP application tracking
 - [x] File management (upload, download, share, archive — within `/application/[id]`)
 

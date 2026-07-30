@@ -6,24 +6,35 @@
 		pageCount: number;
 		totalCount: number;
 		pageSize: number;
+		itemLabel?: string;
+		itemLabelPlural?: string;
 		/** Called with the 1-based page number to navigate to */
 		onNavigate: (page: number) => void;
 	}
 
-	let { page, pageCount, totalCount, pageSize, onNavigate }: Props = $props();
+	let {
+		page,
+		pageCount,
+		totalCount,
+		pageSize,
+		itemLabel = 'application',
+		itemLabelPlural = 'applications',
+		onNavigate
+	}: Props = $props();
 </script>
 
 {#if totalCount > 0}
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<p class="text-sm text-muted-foreground">
 			Page {page} of {pageCount} · {totalCount}
-			{totalCount === 1 ? 'application' : 'applications'}
+			{totalCount === 1 ? itemLabel : itemLabelPlural}
 		</p>
 		<Pagination.Root
 			count={totalCount}
 			perPage={pageSize}
 			{page}
 			siblingCount={1}
+			class="mx-0 w-auto justify-end"
 			onPageChange={(p: number) => onNavigate(p)}
 		>
 			{#snippet children({ pages, currentPage })}

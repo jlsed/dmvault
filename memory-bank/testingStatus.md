@@ -24,7 +24,9 @@ As of the Foundation Phase, there are **4 test files** containing a total of **1
 
 - [formatter.test.ts](file:///e:/DMVault/src/lib/utils/formatter.test.ts) (4 tests): Verifies formatters like `formatName` handling variations in given and middle names.
 - [audit.test.ts](file:///e:/DMVault/src/lib/server/services/audit.test.ts) (3 tests): Mocks the Supabase JS client and verifies correct payload mapping, default severity assignments, custom parameter overrides, and error-handling logging inside `insertAuditLog`.
+- [files.test.ts](file:///e:/DMVault/src/lib/server/queries/files.test.ts) (7 tests): Tests `fetchClientFolders` and `fetchStorageMetrics` query functions, verifying Zod row validation, filtering corrupt rows, database error recovery, and numeric/string metric parsing.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (5 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations, redirect logic (to MFA setup or MFA verify based on authenticator assurance level), and calls to the database service-role RPC `log_failed_login` to lock out accounts after 5 consecutive failed attempts.
+
 
 ### 2. Client Browser Component Tests (Vitest - `client` project)
 

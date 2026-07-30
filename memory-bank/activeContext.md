@@ -3,9 +3,7 @@
 ## Current Phase
 
 **Feature Rebuild** — Login module, admin layout, the `/application` list page, the
-`/application/[id]` detail page, and the zero-knowledge **Application Files** section
-(files module) are done. Next: `/application/timeline`, then remaining admin modules
-(clients, invoices, users, audit logs).
+`/application/[id]` detail page, the zero-knowledge **Application Files** section, the `/client` registry page, `/client/[id]` detail page, and `/files` page (backend & frontend UI) are done. Next: `/application/timeline`, then remaining admin modules (invoices, users, audit logs).
 
 
 ## What Has Been Done
@@ -97,6 +95,36 @@
       The encryption vault password is explicitly separate from the DMVault login password.
       `scripts/build-wasm.mjs` loads `DMVAULT_PEPPER` into the `wasm-pack` child process so
       generated WASM contains the required build-time pepper.
+- [x] **Client profiles registry page** (2026-07-29): `/client` route ported and rebuilt.
+      `$lib/features/clients/` — `types.ts` (`ClientProfileSchema`, `ClientTypeFilter`,
+      `ClientSortColumn`, sort helpers, `getClientDisplayName()`), `ClientTypeBadge.svelte`
+      (dynamic theme pills for Company & Individual), `ClientTableRow.svelte`,
+      `ClientFilters.svelte` (Client Type filter popover), `ClientSort.svelte` (multi-column
+      priority sort), `ClientSheet.svelte` (Quick View drawer), `ArchiveClientDialog.svelte`
+      (soft-archiving confirmation dialog via `<form use:enhance>` + sonner toast).
+      `$lib/server/queries/clients.ts` — server-side search, filtering, multi-column sorting,
+      pagination (PAGE_SIZE = 10), and resilient Zod parsing (`parseClientRows`, unit tests passing).
+      `+page.server.ts` — `clients.archive` permission checks via `api.get_my_permissions`,
+      soft-archiving (`is_archived = true`, timestamp), and audit log (`Archived Client`).
+      `+page.svelte` — dark/light dynamic theme card container, search bar, active filter chips,
+      skeleton loading, empty state, and `PaginationBar` with `border-t p-3` wrapper.
+      `/client` added to `protectedRoutes`. check/lint/test/build: **0 errors**.
+- [x] **Client profile detail page** (2026-07-30): `/client/[id]` ported and rebuilt with DMVault standards —
+      strict Zod validation (`UpdateClientSchema` mass-assignment guard), `clients.edit` permission gate,
+      server-computed audit diff (`Edited Client`), and RLS-enforced DB writes via `locals.supabase`.
+      UI features dark hero header card with 4 summary pills (Email, Phone, Nationality, Tax ID),
+      ACTIONS toolbar (with no-op View Files button per constraint and Edit Profile button / Currently Editing badge),
+      two-column grid detail cards ("Entity Identity & Profile Details" and "Direct Contact & BIR Tax Details"),
+      and floating sticky bottom dock (`ClientEditDock`) for save/cancel controls. Integrated navigation from
+      `/client` list rows and quick view sheet. check/lint/build: **0 errors**.
+- [x] **Files module — Files page backend & stats RPC** (2026-07-30): `20260730000003_add_storage_metrics.sql` & `20260730000004_add_client_folder_stats.sql` — `api.get_storage_metrics()` and `api.get_client_folder_stats()` SECURITY DEFINER RPCs (aggregating overall storage metrics and per-client `applications_count`, `files_count`, and `storage_used_bytes`; applied to Supabase project `fudnknuvhfdspnlyqlgs`).
+      `$lib/features/files/types.ts` — `ClientProfileWithAppsSchema`, `ClientFolderStatsSchema`, and expanded `SortColumn` (`name`, `applications`, `files`, `storage_used`, `created_at`).
+      `$lib/server/queries/files.ts` — `fetchClientFolders` (queries `api.client_profiles` and merges `api.get_client_folder_stats()` metrics concurrently) and `fetchStorageMetrics`.
+      `src/routes/(admin)/files/+page.server.ts` — `load` and `actions.archiveClient`.
+      `ClientFolderList.svelte`, `ClientFolderGrid.svelte`, and `FilesSort.svelte` — displays live per-client applications, files, and formatted storage used bytes (`formatBytes`), with multi-column sorting by Files Count and Storage Used.
+      Unit tests: 7 tests in `src/lib/server/queries/files.test.ts` (100% pass). check/lint/test: **0 errors**.
+- [x] **Files module — Files page frontend UI** (2026-07-30): `src/routes/(admin)/files/page.svelte.ts` (companion state class with Svelte 5 runes `$state`/`$derived`/`$effect`, managing search, type filter, sorting, view mode toggling with `localStorage` persistence, pagination, and archive modal state). Feature-colocated components in `$lib/features/files/components/`: `StorageOverviewHeader.svelte` (top metric cards with progress bar & badges), `FilesDirectoryToolbar.svelte` (search, filter, sort, and Grid/List toggle), `ClientFolderGrid.svelte` (card layout matching reference Image 1 with entity badges, 3-dots context menu, and inset applications/files counts), `ClientFolderList.svelte` (table layout matching reference Image 2 with storage allocations), `ArchiveFolderDialog.svelte` (soft archiving modal via `<form use:enhance>` + sonner toast), and `+page.svelte` (~110 lines composition). `svelte-check` + Vitest: **0 errors, 47/47 passing tests**.
+
 
 ## Immediate Next Steps
 
