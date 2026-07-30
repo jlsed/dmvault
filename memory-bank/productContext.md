@@ -37,6 +37,10 @@ require the highest level of confidentiality. The company needs a platform that:
 DMVault is **employee-only** — there is no client-facing portal. All interactions are
 performed by DMV IP Consultancy staff on behalf of their clients.
 
+### Clients (Domain Entities)
+
+Clients are individual inventors or organizations who engage DMV IP Consultancy to register and patent their ideas, innovations, or trademarks on their behalf. Instead of clients navigating complex legal paperwork, filing procedures, and office actions themselves, DMV IP Consultancy manages all administrative, filing, and document processing workflows for them.
+
 ## User Experience Goals
 
 1. **Security without friction** — Encryption is transparent to the user; they just upload
