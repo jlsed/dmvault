@@ -17,7 +17,7 @@
 	import { navigating, page } from '$app/state';
 	import { invalidate } from '$app/navigation';
 	import { untrack } from 'svelte';
-	import { IconAlertCircle, IconFolderOff, IconRefresh } from '@tabler/icons-svelte';
+	import { IconAlertCircle, IconFolderOff } from '@tabler/icons-svelte';
 
 	const SKELETON_ROWS = [1, 2, 3, 4, 5] as const;
 	let { data }: PageProps = $props();
@@ -60,15 +60,6 @@
 				{data.pagination.totalCount === 1 ? 'folder' : 'folders'} on record
 			</p>
 		</div>
-		<Button
-			variant="outline"
-			size="icon"
-			disabled={isBusy}
-			onclick={refresh}
-			aria-label="Refresh files"
-		>
-			<IconRefresh class={isBusy ? 'animate-spin' : ''} />
-		</Button>
 	</div>
 
 	{#if data.error}
@@ -91,11 +82,13 @@
 			typeFilter={filters.type}
 			{sorts}
 			viewMode={state.viewMode}
+			{isBusy}
 			onSearchChange={(q) => state.queueSearch(q)}
 			onTypeFilterChange={(t) => state.updateParams({ type: t === 'all' ? null : t })}
 			onSortsChange={(s) => state.updateParams({ sort: serializeFolderSorts(s) })}
 			onViewModeChange={(mode) => state.setViewMode(mode)}
 			onClearAll={() => state.clearFilters()}
+			onRefresh={refresh}
 		/>
 
 		<div class="p-4">

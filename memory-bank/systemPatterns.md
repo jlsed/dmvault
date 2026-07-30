@@ -199,8 +199,12 @@ DMVault uses a **two-schema architecture** for maximum security:
 1. ALL tables in `private` schema with RLS enabled
 2. ALL views in `api` schema with `WITH (security_invoker = on)` — NO exceptions
 3. NO `anon` grants on sensitive views — only `authenticated` and `service_role`
-4. `SECURITY DEFINER` functions only when absolutely necessary: pin `search_path`,
-   `REVOKE ALL FROM PUBLIC`, `GRANT EXECUTE` only to `authenticated`
+4. `SECURITY DEFINER` functions only when absolutely necessary (e.g. reading RLS-gated
+   `private` metadata across boundaries). When exposed via `api`, use the two-tier pattern:
+   `private.<fn>_impl()` (`SECURITY DEFINER` in `private` schema, internal `has_permission()` checks) +
+   `api.<fn>()` (`SECURITY INVOKER` wrapper in `api` schema). Pins `search_path`,
+   `REVOKE ALL FROM PUBLIC`, `GRANT EXECUTE` only to `authenticated` / `service_role`. This keeps
+   Supabase Security Advisor 100% clean (zero lint 0029 warnings) while preserving security.
 5. NO views exposing `auth.users` — use functions returning only current user's data
 6. Revoke default privileges on `public` schema (left empty or for truly public data)
 7. Grants bundled in the same migration as the objects they apply to

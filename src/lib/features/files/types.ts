@@ -197,7 +197,9 @@ export const DEFAULT_FOLDER_SORTS: FolderSort[] = [{ column: 'created_at', dir: 
 
 export function serializeFolderSorts(sorts: FolderSort[]): string | null {
 	if (sorts.length === 0) return null;
-	return sorts.map((s) => `${s.column}.${s.dir}`).join(',');
+	const serialized = sorts.map((s) => `${s.column}.${s.dir}`).join(',');
+	const fallback = DEFAULT_FOLDER_SORTS.map((s) => `${s.column}.${s.dir}`).join(',');
+	return serialized === fallback ? null : serialized;
 }
 
 export function parseFolderSorts(raw: string | null): FolderSort[] {

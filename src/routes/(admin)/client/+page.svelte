@@ -14,7 +14,11 @@
 	import ArchiveClientDialog from '$lib/features/clients/components/ArchiveClientDialog.svelte';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import { hasPermission } from '$lib/constants/permissions';
-	import { serializeSorts } from '$lib/features/clients/types';
+	import {
+		serializeSorts,
+		SORTABLE_COLUMN_LABELS,
+		type ClientSortColumn
+	} from '$lib/features/clients/types';
 	import { navigating } from '$app/state';
 	import { invalidate } from '$app/navigation';
 	import { slide } from 'svelte/transition';
@@ -39,7 +43,14 @@
 	const sorts = $derived(filters.sorts);
 	const sortCount = $derived(serializeSorts(sorts) === null ? 0 : sorts.length);
 	const activeFilterCount = $derived(filters.type !== 'all' ? 1 : 0);
-	const hasChips = $derived(activeFilterCount > 0 || filters.search.trim() !== '');
+	const hasChips = $derived(
+		activeFilterCount > 0 || filters.search.trim() !== '' || sortCount > 0
+	);
+
+	function removeSort(column: ClientSortColumn): void {
+		const updated = sorts.filter((s) => s.column !== column);
+		state.updateParams({ sort: serializeSorts(updated) });
+	}
 
 	async function refresh(): Promise<void> {
 		state.refreshing = true;
@@ -139,6 +150,13 @@
 						'Clear client type filter'
 					)}
 				{/if}
+				{#each sorts as sort (sort.column)}
+					{@render filterChip(
+						`Sort: ${SORTABLE_COLUMN_LABELS[sort.column]} (${sort.dir})`,
+						() => removeSort(sort.column),
+						`Remove ${SORTABLE_COLUMN_LABELS[sort.column]} sort`
+					)}
+				{/each}
 				<Button
 					variant="ghost"
 					size="sm"

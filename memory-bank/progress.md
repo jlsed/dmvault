@@ -21,6 +21,7 @@
 | 2026-07-30 | Client profile detail page | `/client/[id]` detail page with dark hero card, 4 summary pills, two-column edit cards, floating edit dock, Zod validation, and server-computed audit diffs |
 | 2026-07-30 | Files page backend | `get_storage_metrics()` RPC migration + Supabase application, `fetchClientFolders` & `fetchStorageMetrics` query functions, `/files` page server loader & `archiveClient` action, and 7 passing Vitest tests |
 | 2026-07-30 | Files page frontend UI | Svelte 5 `FilesPageState`, `StorageOverviewHeader`, `FilesDirectoryToolbar`, `ClientFolderGrid` (Image 1), `ClientFolderList` (Image 2), `ArchiveFolderDialog`, and concise `+page.svelte` |
+| 2026-07-30 | Security Advisor Lint 0029 cleanup | Hardened stats functions with `has_permission()` checks + split 5 functions into `private.<fn>_impl()` (DEFINER) & `api.<fn>()` (INVOKER) wrappers to clear all advisor lints |
 
 
 ### What's Left to Build

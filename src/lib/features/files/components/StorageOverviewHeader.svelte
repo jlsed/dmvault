@@ -36,7 +36,11 @@
 		</div>
 
 		<div class="mt-4 flex items-baseline justify-between">
-			<span class="text-3xl font-extrabold tracking-tight text-foreground">{percentageUsed}%</span>
+			<div class="flex items-baseline gap-2">
+				<span class="text-3xl font-extrabold tracking-tight text-foreground">{percentageUsed}%</span
+				>
+				<span class="text-sm font-medium text-muted-foreground">Storage Used</span>
+			</div>
 			<span
 				class="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-400"
 			>
@@ -62,7 +66,7 @@
 		class="relative flex flex-col justify-between rounded-xl border border-border/60 bg-card p-5 shadow-xs transition-colors"
 	>
 		<div class="flex items-start justify-between">
-			<span class="text-sm font-medium text-muted-foreground">Encrypted Files</span>
+			<span class="text-sm font-medium text-muted-foreground">Files Stored</span>
 			<div
 				class="flex size-9 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
 			>

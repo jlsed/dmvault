@@ -51,7 +51,7 @@ export class ClientsPageState {
 	}
 
 	clearFilters(): void {
-		this.updateParams({ type: null, search: null });
+		this.updateParams({ type: null, search: null, sort: null });
 		this.searchDraft = '';
 	}
 }

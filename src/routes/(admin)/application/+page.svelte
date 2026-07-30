@@ -15,7 +15,11 @@
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
 	import { hasPermission } from '$lib/constants/permissions';
-	import { serializeSorts } from '$lib/features/applications/types';
+	import {
+		serializeSorts,
+		SORTABLE_COLUMN_LABELS,
+		type ApplicationSortColumn
+	} from '$lib/features/applications/types';
 	import { navigating, page } from '$app/state';
 	import { invalidate } from '$app/navigation';
 	import { slide } from 'svelte/transition';
@@ -58,13 +62,18 @@
 			(filters.missingAppNum ? 1 : 0)
 	);
 	const hasChips = $derived(
-		activeFilterCount > 0 || filters.missingAppNum || filters.search.trim() !== ''
+		activeFilterCount > 0 || filters.search.trim() !== '' || sortCount > 0
 	);
 	const typeName = $derived(
 		filters.typeId === 'all'
 			? ''
 			: (data.inventionTypes.find((t) => t.id === filters.typeId)?.name ?? '')
 	);
+
+	function removeSort(column: ApplicationSortColumn): void {
+		const updated = sorts.filter((s) => s.column !== column);
+		state.updateParams({ sort: serializeSorts(updated) });
+	}
 
 	async function refresh(): Promise<void> {
 		state.refreshing = true;
@@ -181,6 +190,13 @@
 						'Remove missing app number filter'
 					)}
 				{/if}
+				{#each sorts as sort (sort.column)}
+					{@render filterChip(
+						`Sort: ${SORTABLE_COLUMN_LABELS[sort.column]} (${sort.dir})`,
+						() => removeSort(sort.column),
+						`Remove ${SORTABLE_COLUMN_LABELS[sort.column]} sort`
+					)}
+				{/each}
 				<Button
 					variant="ghost"
 					size="sm"

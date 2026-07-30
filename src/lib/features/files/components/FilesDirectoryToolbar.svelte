@@ -8,12 +8,20 @@
 	import FilesSort from './FilesSort.svelte';
 	import {
 		SORTABLE_COLUMN_LABELS,
+		serializeFolderSorts,
 		type FolderSort,
 		type SortColumn,
 		type TypeFilter,
 		type ViewMode
 	} from '$lib/features/files/types';
-	import { IconSearch, IconFilter, IconLayoutGrid, IconList, IconX } from '@tabler/icons-svelte';
+	import {
+		IconSearch,
+		IconFilter,
+		IconLayoutGrid,
+		IconList,
+		IconX,
+		IconRefresh
+	} from '@tabler/icons-svelte';
 
 	interface Props {
 		searchQuery: string;
@@ -25,6 +33,8 @@
 		onSortsChange: (sorts: FolderSort[]) => void;
 		onViewModeChange: (mode: ViewMode) => void;
 		onClearAll: () => void;
+		onRefresh?: () => void;
+		isBusy?: boolean;
 	}
 
 	let {
@@ -36,11 +46,13 @@
 		onTypeFilterChange,
 		onSortsChange,
 		onViewModeChange,
-		onClearAll
+		onClearAll,
+		onRefresh,
+		isBusy = false
 	}: Props = $props();
 
 	const activeFilterCount = $derived(typeFilter !== 'all' ? 1 : 0);
-	const activeSortCount = $derived(sorts.length);
+	const activeSortCount = $derived(serializeFolderSorts(sorts) === null ? 0 : sorts.length);
 	const hasChips = $derived(
 		searchQuery.trim() !== '' || activeFilterCount > 0 || activeSortCount > 0
 	);
@@ -144,32 +156,45 @@
 		<!-- Sort Component -->
 		<FilesSort {sorts} activeCount={activeSortCount} {onSortsChange} />
 
-		<!-- Grid / List View Toggle Button -->
-		<div class="ms-auto flex items-center rounded-lg border border-border/60 bg-muted/30 p-1">
-			<button
-				type="button"
-				onclick={() => onViewModeChange('grid')}
-				class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground {viewMode ===
-				'grid'
-					? 'bg-card text-foreground shadow-xs'
-					: ''}"
-				title="Grid View"
-				aria-label="Grid View"
-			>
-				<IconLayoutGrid class="size-4" />
-			</button>
-			<button
-				type="button"
-				onclick={() => onViewModeChange('list')}
-				class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground {viewMode ===
-				'list'
-					? 'bg-card text-foreground shadow-xs'
-					: ''}"
-				title="List View"
-				aria-label="List View"
-			>
-				<IconList class="size-4" />
-			</button>
+		<!-- Refresh & View Toggle -->
+		<div class="ms-auto flex items-center gap-1.5">
+			{#if onRefresh}
+				<Button
+					variant="outline"
+					size="icon"
+					disabled={isBusy}
+					onclick={onRefresh}
+					aria-label="Refresh files"
+				>
+					<IconRefresh class={isBusy ? 'animate-spin' : ''} />
+				</Button>
+			{/if}
+			<div class="flex items-center rounded-lg border border-border/60 bg-muted/30 p-1">
+				<button
+					type="button"
+					onclick={() => onViewModeChange('grid')}
+					class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground {viewMode ===
+					'grid'
+						? 'bg-card text-foreground shadow-xs'
+						: ''}"
+					title="Grid View"
+					aria-label="Grid View"
+				>
+					<IconLayoutGrid class="size-4" />
+				</button>
+				<button
+					type="button"
+					onclick={() => onViewModeChange('list')}
+					class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground {viewMode ===
+					'list'
+						? 'bg-card text-foreground shadow-xs'
+						: ''}"
+					title="List View"
+					aria-label="List View"
+				>
+					<IconList class="size-4" />
+				</button>
+			</div>
 		</div>
 	</div>
 

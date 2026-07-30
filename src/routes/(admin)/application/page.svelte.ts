@@ -61,7 +61,7 @@ export class ApplicationsPageState {
 	}
 
 	clearFilters(): void {
-		this.updateParams({ status: null, type: null, missingAppNum: null, search: null });
+		this.updateParams({ status: null, type: null, missingAppNum: null, search: null, sort: null });
 		this.searchDraft = '';
 	}
 }

@@ -218,3 +218,18 @@ a signed-in user legitimately calls. Functions that act on OTHER users' rows, to
 called server-side via the secret-key client. SECURITY DEFINER requires written
 justification in the migration + `search_path = ''` with fully qualified identifiers;
 prefer SECURITY INVOKER whenever the caller's own privileges suffice.
+
+### 2026-07-30 — Cleared Advisor Lint 0029 via Two-Tier Private Implementation Pattern (WARN, resolved)
+
+Supabase Security Advisor flagged 5 `api.*` functions as `SECURITY DEFINER` executable by `authenticated`: `get_my_permissions`, `get_team_roles`, `list_key_directory`, `get_client_folder_stats`, and `get_storage_metrics`.
+
+**Investigation & Hardening:**
+1. `api.get_client_folder_stats` and `api.get_storage_metrics` lacked explicit authorization guards.
+   - **Fix (migration `20260730000005_harden_stats_functions`):** Added explicit `private.has_permission()` checks inside function bodies (`clients.view`/`files.view`/`dashboard.view` for folder stats; `dashboard.view`/`files.view` for storage metrics).
+2. To completely clear Supabase Security Advisor warnings (which inspect `api` schema function attributes rather than SQL function bodies):
+   - **Fix (migration `20260730000006_clear_advisor_lint_0029`):** Refactored all 5 functions into a two-tier pattern:
+     - `private.<fn>_impl()` — `SECURITY DEFINER` in the `private` schema (not exposed via Data API, so zero advisor lints).
+     - `api.<fn>()` — `SECURITY INVOKER` thin wrapper in the `api` schema (exposed to PostgREST, zero advisor lints because it is `SECURITY INVOKER`).
+
+**Refined Architecture Pattern:** When an API RPC requires elevated `SECURITY DEFINER` context to query RLS-gated `private` tables, split the function into `private.<fn>_impl()` (`SECURITY DEFINER`) and `api.<fn>()` (`SECURITY INVOKER` wrapper). This retains least-privilege security and internal `has_permission()` authorization guards while keeping the Supabase Security Advisor 100% clean.
+
