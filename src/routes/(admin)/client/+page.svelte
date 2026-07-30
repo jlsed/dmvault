@@ -43,9 +43,7 @@
 	const sorts = $derived(filters.sorts);
 	const sortCount = $derived(serializeSorts(sorts) === null ? 0 : sorts.length);
 	const activeFilterCount = $derived(filters.type !== 'all' ? 1 : 0);
-	const hasChips = $derived(
-		activeFilterCount > 0 || filters.search.trim() !== '' || sortCount > 0
-	);
+	const hasChips = $derived(activeFilterCount > 0 || filters.search.trim() !== '' || sortCount > 0);
 
 	function removeSort(column: ClientSortColumn): void {
 		const updated = sorts.filter((s) => s.column !== column);
@@ -79,15 +77,10 @@
 		<div class="flex flex-col gap-1">
 			<h2 class="font-heading text-2xl font-bold tracking-tight">Client Profiles</h2>
 			<p class="text-sm text-muted-foreground">
-				Organization-wide client registry across all departments.
+				{data.pagination.totalCount}
+				{data.pagination.totalCount === 1 ? 'client info' : 'client info'} on record
 			</p>
 		</div>
-		<span
-			class="inline-flex items-center rounded-full border border-border bg-muted/60 px-3 py-1 text-xs font-medium text-muted-foreground"
-		>
-			{data.pagination.totalCount}
-			{data.pagination.totalCount === 1 ? 'record' : 'records'}
-		</span>
 	</div>
 
 	<Card.Root class="gap-0 overflow-hidden py-0">

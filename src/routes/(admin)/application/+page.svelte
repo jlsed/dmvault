@@ -61,9 +61,7 @@
 			(filters.typeId !== 'all' ? 1 : 0) +
 			(filters.missingAppNum ? 1 : 0)
 	);
-	const hasChips = $derived(
-		activeFilterCount > 0 || filters.search.trim() !== '' || sortCount > 0
-	);
+	const hasChips = $derived(activeFilterCount > 0 || filters.search.trim() !== '' || sortCount > 0);
 	const typeName = $derived(
 		filters.typeId === 'all'
 			? ''

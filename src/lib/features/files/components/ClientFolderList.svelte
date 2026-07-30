@@ -93,17 +93,17 @@
 					<Table.Cell class="py-3.5">
 						{#if client.is_individual}
 							<span
-								class="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-muted/50 px-2.5 py-0.5 text-xs font-semibold text-foreground"
+								class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
 							>
-								<User class="size-3 text-emerald-400" />
+								<User class="size-3 text-emerald-600 dark:text-emerald-400" />
 								Individual
 							</span>
 						{:else}
 							<span
-								class="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-muted/50 px-2.5 py-0.5 text-xs font-semibold text-foreground"
+								class="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:text-blue-300"
 							>
-								<Building2 class="size-3 text-blue-400" />
-								Company
+								<Building2 class="size-3 text-blue-600 dark:text-blue-400" />
+								Company/Org
 							</span>
 						{/if}
 					</Table.Cell>
