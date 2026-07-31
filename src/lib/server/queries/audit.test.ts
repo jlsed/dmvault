@@ -1,0 +1,225 @@
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { fetchAuditLogs, parseAuditLogQuery, sanitizeSearchTerm } from './audit';
+
+function createMockSupabase(response: { data: unknown[] | null; error: unknown; count?: number }) {
+	const mockChain: Record<string, ReturnType<typeof vi.fn>> = {};
+
+	mockChain.select = vi.fn().mockImplementation(() => mockChain);
+	mockChain.or = vi.fn().mockImplementation(() => mockChain);
+	mockChain.eq = vi.fn().mockImplementation(() => mockChain);
+	mockChain.order = vi.fn().mockImplementation(() => mockChain);
+	mockChain.range = vi.fn().mockImplementation(() => mockChain);
+	mockChain.then = vi.fn().mockImplementation((resolve) =>
+		Promise.resolve(
+			resolve({
+				data: response.data,
+				error: response.error,
+				count: response.count ?? (response.data ? response.data.length : 0)
+			})
+		)
+	);
+
+	const client = {
+		schema: vi.fn().mockReturnValue({
+			from: vi.fn().mockReturnValue(mockChain)
+		})
+	};
+
+	return { client: client as never, mockChain };
+}
+
+describe('sanitizeSearchTerm', () => {
+	it('strips SQL special characters and normalizes whitespace', () => {
+		expect(sanitizeSearchTerm('test%_\'()"\\ query  ')).toBe('test query');
+		expect(sanitizeSearchTerm('   user.update   ')).toBe('user update');
+	});
+});
+
+describe('parseAuditLogQuery', () => {
+	it('returns defaults for an empty query string', () => {
+		const params = parseAuditLogQuery(new URLSearchParams());
+		expect(params).toEqual({
+			search: '',
+			severity: '',
+			eventType: '',
+			page: 1,
+			pageSize: 10,
+			sorts: [{ column: 'timestamp', dir: 'desc' }]
+		});
+	});
+
+	it('parses explicit query parameters correctly', () => {
+		const params = new URLSearchParams({
+			q: 'application',
+			severity: 'danger',
+			event_type: 'Added Application',
+			page: '3',
+			page_size: '20',
+			sort: 'event_type:asc,timestamp:desc'
+		});
+
+		const parsed = parseAuditLogQuery(params);
+		expect(parsed.search).toBe('application');
+		expect(parsed.severity).toBe('danger');
+		expect(parsed.eventType).toBe('Added Application');
+		expect(parsed.page).toBe(3);
+		expect(parsed.pageSize).toBe(20);
+		expect(parsed.sorts).toEqual([
+			{ column: 'event_type', dir: 'asc' },
+			{ column: 'timestamp', dir: 'desc' }
+		]);
+	});
+
+	it('handles camelCase query parameter aliases', () => {
+		const params = new URLSearchParams({
+			search: 'login',
+			eventType: 'auth.logout',
+			pageSize: '15',
+			sort_by: 'details',
+			sort_order: 'desc'
+		});
+
+		const parsed = parseAuditLogQuery(params);
+		expect(parsed.search).toBe('login');
+		expect(parsed.eventType).toBe('auth.logout');
+		expect(parsed.pageSize).toBe(15);
+		expect(parsed.sorts).toEqual([{ column: 'details', dir: 'desc' }]);
+	});
+
+	it('falls back to default values for invalid numeric or enum inputs', () => {
+		const params = new URLSearchParams({
+			page: '-5',
+			page_size: 'invalid',
+			severity: 'super_danger',
+			sort_by: 'unsupported_col'
+		});
+
+		const parsed = parseAuditLogQuery(params);
+		expect(parsed.page).toBe(1);
+		expect(parsed.pageSize).toBe(10);
+		expect(parsed.sorts).toEqual([{ column: 'timestamp', dir: 'desc' }]);
+	});
+});
+
+describe('fetchAuditLogs', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('fetches and parses valid audit log rows with user profiles', async () => {
+		const validRow = {
+			log_id: '123e4567-e89b-12d3-a456-426614174000',
+			actor_id: '987e6543-e21b-12d3-a456-426614174000',
+			details: 'User logged in successfully',
+			severity_level: 'notice',
+			ip_address: '192.168.1.1',
+			event_type: 'user.login',
+			changes: null,
+			timestamp: '2026-07-31T08:00:00Z',
+			user_profiles: {
+				first_name: 'John',
+				last_name: 'Doe',
+				role: 'admin'
+			}
+		};
+
+		const { client, mockChain } = createMockSupabase({
+			data: [validRow],
+			error: null,
+			count: 1
+		});
+
+		const result = await fetchAuditLogs(client, { page: 1, pageSize: 10 });
+		expect(result.error).toBeNull();
+		expect(result.totalCount).toBe(1);
+		expect(result.logs).toHaveLength(1);
+		expect(result.logs[0]).toEqual(validRow);
+		expect(mockChain.range).toHaveBeenCalledWith(0, 9);
+	});
+
+	it('skips corrupted rows row-by-row and logs warnings', async () => {
+		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		const validRow = {
+			log_id: '123e4567-e89b-12d3-a456-426614174000',
+			actor_id: null,
+			details: 'System backup complete',
+			severity_level: 'neutral',
+			ip_address: null,
+			event_type: 'system.backup',
+			changes: null,
+			timestamp: '2026-07-31T08:00:00Z'
+		};
+
+		const corruptRow = {
+			log_id: 'not-a-valid-uuid',
+			details: 'Corrupted record',
+			severity_level: 'unknown_severity',
+			event_type: 'test'
+		};
+
+		const { client } = createMockSupabase({
+			data: [validRow, corruptRow],
+			error: null,
+			count: 2
+		});
+
+		const result = await fetchAuditLogs(client);
+		expect(result.logs).toHaveLength(1);
+		expect(result.logs[0].log_id).toBe('123e4567-e89b-12d3-a456-426614174000');
+		expect(warnSpy).toHaveBeenCalledWith('Corrupted audit log record skipped:', expect.anything());
+	});
+
+	it('applies search, severity, and eventType filters correctly', async () => {
+		const { client, mockChain } = createMockSupabase({
+			data: [],
+			error: null,
+			count: 0
+		});
+
+		await fetchAuditLogs(client, {
+			search: 'login',
+			severity: 'warning',
+			eventType: 'auth.login',
+			page: 2,
+			pageSize: 5
+		});
+
+		expect(mockChain.or).toHaveBeenCalledWith('details.ilike.%login%,event_type.ilike.%login%');
+		expect(mockChain.eq).toHaveBeenCalledWith('severity_level', 'warning');
+		expect(mockChain.eq).toHaveBeenCalledWith('event_type', 'auth.login');
+		expect(mockChain.range).toHaveBeenCalledWith(5, 9);
+	});
+
+	it('includes UUID filters in search when search term is a valid UUID', async () => {
+		const uuidTerm = '123e4567-e89b-12d3-a456-426614174000';
+		const { client, mockChain } = createMockSupabase({
+			data: [],
+			error: null,
+			count: 0
+		});
+
+		await fetchAuditLogs(client, { search: uuidTerm });
+
+		expect(mockChain.or).toHaveBeenCalledWith(
+			`details.ilike.%${uuidTerm}%,event_type.ilike.%${uuidTerm}%,log_id.eq.${uuidTerm},actor_id.eq.${uuidTerm}`
+		);
+	});
+
+	it('handles database errors gracefully', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { client } = createMockSupabase({
+			data: null,
+			error: { message: 'Database connection error' }
+		});
+
+		const result = await fetchAuditLogs(client);
+		expect(result.logs).toEqual([]);
+		expect(result.totalCount).toBe(0);
+		expect(result.error).toBe('Database connection error');
+		expect(errorSpy).toHaveBeenCalledWith(
+			'Failed to fetch audit logs:',
+			expect.objectContaining({ message: 'Database connection error' })
+		);
+	});
+});

@@ -13,6 +13,38 @@ export function formatDate(dateString: string | null | undefined): string {
 }
 
 /**
+ * Formats an ISO timestamp as time-only, e.g. "10:15 AM". Null-safe.
+ */
+export function formatTime(dateString: string | null | undefined): string {
+	if (!dateString) return 'N/A';
+	const date = new Date(dateString);
+	if (Number.isNaN(date.getTime())) return 'N/A';
+	return date.toLocaleTimeString('en-US', {
+		hour: 'numeric',
+		minute: '2-digit',
+		hour12: true
+	});
+}
+
+/**
+ * Returns a human-readable relative time string like "5 minutes ago".
+ * Falls back to day count for anything older than 24 hours.
+ */
+export function formatRelativeTime(dateString: string | null | undefined): string {
+	if (!dateString) return '';
+	const date = new Date(dateString);
+	if (Number.isNaN(date.getTime())) return '';
+	const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+	if (seconds < 60) return 'just now';
+	const minutes = Math.floor(seconds / 60);
+	if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+	const hours = Math.floor(minutes / 60);
+	if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+	const days = Math.floor(hours / 24);
+	return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+/**
  * Formats a byte count as "1.2 MB". Null-safe, base-1024.
  */
 export function formatBytes(bytes: number | null | undefined): string {

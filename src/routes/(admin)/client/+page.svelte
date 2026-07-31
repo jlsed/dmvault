@@ -77,8 +77,7 @@
 		<div class="flex flex-col gap-1">
 			<h2 class="font-heading text-2xl font-bold tracking-tight">Client Profiles</h2>
 			<p class="text-sm text-muted-foreground">
-				{data.pagination.totalCount}
-				{data.pagination.totalCount === 1 ? 'client info' : 'client info'} on record
+				{data.pagination.totalCount} client information on record
 			</p>
 		</div>
 	</div>
