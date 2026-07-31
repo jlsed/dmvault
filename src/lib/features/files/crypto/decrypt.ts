@@ -13,8 +13,9 @@ import {
 	type FileDek,
 	type FileMetadata
 } from '../types';
-import { hexToBytes, initWasm, logFileAudit } from './vault';
+import { hexToBytes, initWasm } from './vault';
 import { normalizeDownloadedCiphertext } from './ciphertext';
+import { logAudit } from '$lib/services/audit-client';
 
 export interface DecryptedPayload {
 	blob: Blob;
@@ -65,7 +66,7 @@ export async function decryptFile(params: {
 		const blob = new Blob([decryptedData.buffer], { type: file.mime_type });
 		result.free();
 
-		await logFileAudit(supabase, {
+		await logAudit({
 			eventType: FILE_AUDIT_EVENTS.decrypt,
 			details: `decrypted file "${file.file_name}" (v${file.current_version})`
 		});

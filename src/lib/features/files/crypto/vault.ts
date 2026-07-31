@@ -9,6 +9,7 @@ import { browser } from '$app/environment';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import init, * as wasm from '$lib/pkg/rust';
 import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
+import { logAudit } from '$lib/services/audit-client';
 import { UserSecretSchema, type UserSecret } from '../types';
 
 let initPromise: Promise<void> | null = null;
@@ -56,7 +57,6 @@ export function isVaultUnlocked(): boolean {
 		return false;
 	}
 }
-
 /** Zeroizes and drops the vault-held key. Safe to call when never unlocked. */
 export function lockVault(): void {
 	if (browser && isWasmInitialized) {
@@ -146,7 +146,6 @@ export async function generateUserSecret(
 		};
 	}
 }
-
 /**
  * Commits a complete key bootstrap only after the recovery-key acknowledgement.
  * The row's completion marker keeps an interrupted or legacy setup from
@@ -195,7 +194,7 @@ export async function completeKeyBootstrap(
 			if (!result.success) return { success: false, error: result.error_message };
 		}
 
-		await logFileAudit(supabase, {
+		await logAudit({
 			eventType: 'GENERATE_ENCRYPTION_KEYS',
 			details: 'completed zero-knowledge encryption key bootstrap with recovery key',
 			severityLevel: 'notice'
@@ -208,51 +207,4 @@ export async function completeKeyBootstrap(
 			error: getErrorMessage(error, 'Failed to save encryption keys.')
 		};
 	}
-}
-
-// ─── File audit logging (browser-side) ──────────────────────────────────────
-
-let cachedActorName: string | null = null;
-
-async function resolveActorName(supabase: SupabaseClient): Promise<string> {
-	if (cachedActorName) return cachedActorName;
-	const { data } = await supabase.schema('api').rpc('get_my_profile');
-	const profile = Array.isArray(data) ? data[0] : data;
-	if (profile) {
-		const first = profile.first_name ? `${profile.first_name[0]}. ` : '';
-		const middle = profile.middle_name ? `${profile.middle_name[0]}. ` : '';
-		cachedActorName = `${first}${middle}${profile.last_name ?? ''}`.trim() || 'Unknown';
-	} else {
-		cachedActorName = 'Unknown';
-	}
-	return cachedActorName;
-}
-
-/**
- * Appends a file audit entry via the browser client. RLS pins actor_id to the
- * caller, so entries can only be written as oneself.
- */
-export async function logFileAudit(
-	supabase: SupabaseClient,
-	params: {
-		eventType: string;
-		details: string;
-		severityLevel?: 'warning' | 'danger' | 'neutral' | 'notice';
-	}
-): Promise<void> {
-	const actorName = await resolveActorName(supabase);
-	const {
-		data: { user }
-	} = await supabase.auth.getUser();
-	if (!user) return;
-	const { error } = await supabase
-		.schema('api')
-		.from('audit_logs')
-		.insert({
-			actor_id: user.id,
-			details: `${actorName} ${params.details}`,
-			severity_level: params.severityLevel ?? 'neutral',
-			event_type: params.eventType
-		});
-	if (error) console.error('Failed to insert file audit log:', error);
 }

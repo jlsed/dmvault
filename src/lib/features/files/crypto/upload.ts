@@ -17,8 +17,9 @@ import {
 	type FileMetadata,
 	type KeyDirectoryEntry
 } from '../types';
-import { hexToBytes, initWasm, logFileAudit } from './vault';
+import { hexToBytes, initWasm } from './vault';
 import { toBinaryCiphertext } from './ciphertext';
+import { logAudit } from '$lib/services/audit-client';
 
 interface MultiKeyEncryptResult {
 	success: boolean;
@@ -106,7 +107,7 @@ export async function uploadEncryptedFile(params: {
 			return { success: false, error: rpcError.message };
 		}
 
-		await logFileAudit(supabase, {
+		await logAudit({
 			eventType: FILE_AUDIT_EVENTS.upload,
 			details: `uploaded file "${file.name}" (v1)`,
 			severityLevel: 'notice'
@@ -192,7 +193,7 @@ export async function uploadRevision(params: {
 			return { success: false, error: rpcError.message };
 		}
 
-		await logFileAudit(supabase, {
+		await logAudit({
 			eventType: FILE_AUDIT_EVENTS.upload,
 			details: `uploaded file "${newFile.name}" as v${nextSequence} of "${file.file_name}"`,
 			severityLevel: 'notice'

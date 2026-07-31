@@ -14,7 +14,8 @@ import {
 	type FileMetadata,
 	type KeyDirectoryEntry
 } from '../types';
-import { hexToBytes, initWasm, logFileAudit } from './vault';
+import { hexToBytes, initWasm } from './vault';
+import { logAudit } from '$lib/services/audit-client';
 
 /** Fetches the public-key directory (users who have an encryption keypair —
  * the only valid encrypt/share recipients). */
@@ -68,7 +69,7 @@ export async function shareFileWithUser(params: {
 			return { success: false, error: error.message };
 		}
 
-		await logFileAudit(supabase, {
+		await logAudit({
 			eventType: FILE_AUDIT_EVENTS.share,
 			details:
 				`shared file "${file.file_name}" with ${target.first_name ?? ''} ${target.last_name ?? ''}`.trim(),
