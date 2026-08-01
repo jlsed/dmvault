@@ -5,6 +5,7 @@
 	import { Separator } from '$lib/shadcn/components/ui/separator';
 	import { FileText, Calendar, AlertTriangle, User, Building, ExternalLink } from '@lucide/svelte';
 	import { getStatusHsl } from '$lib/features/applications/status-styles';
+	import type { ApplicationStatus } from '$lib/features/applications/types';
 	import { formatDueDate, type DashboardCase } from '../types';
 
 	let {
@@ -24,23 +25,30 @@
 	{#if application}
 		<Dialog.Content class="sm:max-w-xl">
 			<Dialog.Header class="space-y-3">
-				<div class="flex items-center flex-wrap gap-2 pr-6">
+				<div class="flex flex-wrap items-center gap-2 pr-6">
 					{#if application.application_number}
-						<Badge variant="outline" class="font-mono text-xs px-2.5 py-0.5 border-primary/30 text-primary">
+						<Badge
+							variant="outline"
+							class="border-primary/30 px-2.5 py-0.5 font-mono text-xs text-primary"
+						>
 							{application.application_number}
 						</Badge>
 					{:else}
-						<Badge class="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-0 font-mono text-xs px-2.5 py-0.5">
+						<Badge
+							class="border-0 bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs text-amber-600 dark:text-amber-400"
+						>
 							NO IPOPHIL ID
 						</Badge>
 					{/if}
 
 					{#if application.is_overdue}
-						<Badge class="bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30 border font-medium">
+						<Badge
+							class="border border-rose-500/30 bg-rose-500/15 font-medium text-rose-600 dark:text-rose-400"
+						>
 							Overdue
 						</Badge>
 					{:else}
-						{@const hsl = getStatusHsl(application.status as any)}
+						{@const hsl = getStatusHsl(application.status as ApplicationStatus)}
 						<Badge
 							variant="outline"
 							class="font-medium whitespace-nowrap"
@@ -51,7 +59,7 @@
 					{/if}
 				</div>
 
-				<Dialog.Title class="font-heading text-xl font-bold leading-snug">
+				<Dialog.Title class="font-heading text-xl leading-snug font-bold">
 					{application.title}
 				</Dialog.Title>
 
@@ -62,37 +70,41 @@
 
 			<div class="space-y-4 py-2">
 				<div class="grid grid-cols-2 gap-3 text-xs">
-					<div class="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-1">
-						<div class="flex items-center gap-1.5 text-muted-foreground font-medium">
+					<div class="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-3">
+						<div class="flex items-center gap-1.5 font-medium text-muted-foreground">
 							<Building class="size-3.5 text-primary" />
 							Client Name
 						</div>
 						<p class="font-semibold text-foreground">{application.client_name}</p>
 					</div>
 
-					<div class="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-1">
-						<div class="flex items-center gap-1.5 text-muted-foreground font-medium">
+					<div class="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-3">
+						<div class="flex items-center gap-1.5 font-medium text-muted-foreground">
 							<FileText class="size-3.5 text-primary" />
 							Invention Classification
 						</div>
 						<p class="font-semibold text-foreground">{application.type_name}</p>
 					</div>
 
-					<div class="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-1">
-						<div class="flex items-center gap-1.5 text-muted-foreground font-medium">
+					<div class="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-3">
+						<div class="flex items-center gap-1.5 font-medium text-muted-foreground">
 							<Calendar class="size-3.5 text-primary" />
 							Filing Deadline
 						</div>
-						<p class={application.is_overdue ? 'font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1' : 'font-semibold text-foreground'}>
+						<p
+							class={application.is_overdue
+								? 'flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400'
+								: 'font-semibold text-foreground'}
+						>
 							{#if application.is_overdue}
-								<AlertTriangle class="size-3.5 inline" />
+								<AlertTriangle class="inline size-3.5" />
 							{/if}
 							{formatDueDate(application.deadline)}
 						</p>
 					</div>
 
-					<div class="rounded-lg border border-border/60 bg-muted/30 p-3 space-y-1">
-						<div class="flex items-center gap-1.5 text-muted-foreground font-medium">
+					<div class="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-3">
+						<div class="flex items-center gap-1.5 font-medium text-muted-foreground">
 							<User class="size-3.5 text-primary" />
 							Assigned Team
 						</div>
@@ -103,14 +115,16 @@
 				<Separator />
 
 				<div class="space-y-1.5 text-xs">
-					<h4 class="font-semibold text-foreground font-heading">Notes</h4>
-					<p class="text-muted-foreground leading-relaxed bg-card p-3 rounded-lg border border-border/50">
+					<h4 class="font-heading font-semibold text-foreground">Notes</h4>
+					<p
+						class="rounded-lg border border-border/50 bg-card p-3 leading-relaxed text-muted-foreground"
+					>
 						{application.remarks ?? 'No remarks or notes attached.'}
 					</p>
 				</div>
 			</div>
 
-			<Dialog.Footer class="flex flex-col sm:flex-row justify-end gap-2">
+			<Dialog.Footer class="flex flex-col justify-end gap-2 sm:flex-row">
 				<Button variant="outline" class="gap-1.5" href={clientDossierHref}>
 					Client Details
 					<ExternalLink class="size-3.5" />

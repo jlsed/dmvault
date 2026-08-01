@@ -4,12 +4,12 @@ import { z } from 'zod';
 export const INVENTION_TYPE_COLORS = [
 	'oklch(0.55 0.22 260)', // Blue/Indigo
 	'oklch(0.65 0.20 180)', // Emerald/Teal
-	'oklch(0.70 0.18 80)',  // Amber/Gold
+	'oklch(0.70 0.18 80)', // Amber/Gold
 	'oklch(0.60 0.22 330)', // Rose/Pink
 	'oklch(0.50 0.15 220)', // Purple/Violet
 	'oklch(0.60 0.20 140)', // Green
-	'oklch(0.65 0.22 30)',  // Orange
-	'oklch(0.55 0.18 200)'  // Cyan
+	'oklch(0.65 0.22 30)', // Orange
+	'oklch(0.55 0.18 200)' // Cyan
 ] as const;
 
 export function getInventionTypeColor(index: number): string {

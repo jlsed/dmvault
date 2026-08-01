@@ -49,10 +49,8 @@
 
 	<AuditLogFilters
 		{severity}
-		eventType=""
 		activeCount={activeFilterCount}
 		{onSeverityChange}
-		onEventTypeChange={() => {}}
 		onClear={onClearFilters}
 	/>
 

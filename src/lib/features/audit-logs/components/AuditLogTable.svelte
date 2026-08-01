@@ -4,7 +4,7 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { Skeleton } from '$lib/shadcn/components/ui/skeleton';
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
-	import { formatDate, formatTime, formatRelativeTime } from '$lib/utils/formatter';
+	import { formatTime, formatRelativeTime } from '$lib/utils/formatter';
 	import { IconAlertCircle, IconEye, IconShieldLock } from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
 

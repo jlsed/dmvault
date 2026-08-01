@@ -24,35 +24,41 @@
 	});
 </script>
 
-<Card.Root class="transition-all duration-200 hover:shadow-md hover:border-primary/30 flex flex-col justify-between border-border/80 h-full">
+<Card.Root
+	class="flex h-full flex-col justify-between border-border/80 transition-all duration-200 hover:border-primary/30 hover:shadow-md"
+>
 	<Card.Header class="pb-3">
 		<div class="flex items-center justify-between gap-2">
-			<div class="flex items-center gap-2.5 min-w-0">
-				<div class="size-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+			<div class="flex min-w-0 items-center gap-2.5">
+				<div
+					class="flex size-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+				>
 					<PieChart class="size-4" />
 				</div>
 				<div class="min-w-0">
-					<Card.Title class="text-sm font-bold font-heading text-foreground truncate">
+					<Card.Title class="truncate font-heading text-sm font-bold text-foreground">
 						New Applications Filed This Month
 					</Card.Title>
-					<p class="text-xs text-muted-foreground truncate">Breakdown by invention category</p>
+					<p class="truncate text-xs text-muted-foreground">Breakdown by invention category</p>
 				</div>
 			</div>
-			<Badge class="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-0 text-xs font-mono font-bold shrink-0">
+			<Badge
+				class="shrink-0 border-0 bg-emerald-500/15 font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400"
+			>
 				{totalNewThisMonth} New Applications
 			</Badge>
 		</div>
 	</Card.Header>
 
-	<Card.Content class="flex-1 flex flex-col justify-center pt-0 pb-3">
+	<Card.Content class="flex flex-1 flex-col justify-center pt-0 pb-3">
 		{#if inventionStats.length === 0 || totalNewThisMonth === 0}
-			<div class="text-center py-12 text-xs text-muted-foreground">
+			<div class="py-12 text-center text-xs text-muted-foreground">
 				No new applications filed this month.
 			</div>
 		{:else}
-			<div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center h-full">
-				<div class="md:col-span-5 relative flex items-center justify-center py-2">
-					<svg class="size-44 transform -rotate-90" viewBox="0 0 120 120">
+			<div class="grid h-full grid-cols-1 items-center gap-4 md:grid-cols-12">
+				<div class="relative flex items-center justify-center py-2 md:col-span-5">
+					<svg class="size-44 -rotate-90 transform" viewBox="0 0 120 120">
 						{#each enrichedStats as stat, idx (stat.type)}
 							{@const radius = 54 - idx * 9}
 							{@const circumference = 2 * Math.PI * radius}
@@ -80,49 +86,61 @@
 								stroke-dashoffset={strokeDashoffset}
 								role="graphics-symbol"
 								aria-label={`${stat.type}: ${stat.percentage}%`}
-								class="transition-all duration-500 ease-out cursor-pointer hover:opacity-80"
+								class="cursor-pointer transition-all duration-500 ease-out hover:opacity-80"
 								onmouseenter={() => (activeHoverIndex = idx)}
 								onmouseleave={() => (activeHoverIndex = null)}
 							/>
 						{/each}
 					</svg>
 
-					<div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+					<div
+						class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center"
+					>
 						{#if activeHoverIndex !== null && enrichedStats[activeHoverIndex]}
-							<span class="text-2xl font-bold font-heading text-foreground">
+							<span class="font-heading text-2xl font-bold text-foreground">
 								{enrichedStats[activeHoverIndex].percentage}%
 							</span>
-							<span class="text-[10px] text-muted-foreground font-semibold">
+							<span class="text-[10px] font-semibold text-muted-foreground">
 								{enrichedStats[activeHoverIndex].type}
 							</span>
 						{:else}
-							<span class="text-2xl font-extrabold font-heading text-foreground">{totalNewThisMonth}</span>
-							<span class="text-[9px] text-muted-foreground uppercase tracking-wider font-semibold">Filed This Month</span>
+							<span class="font-heading text-2xl font-extrabold text-foreground"
+								>{totalNewThisMonth}</span
+							>
+							<span class="text-[9px] font-semibold tracking-wider text-muted-foreground uppercase"
+								>Filed This Month</span
+							>
 						{/if}
 					</div>
 				</div>
 
-				<div class="md:col-span-7 space-y-1.5 text-xs">
+				<div class="space-y-1.5 text-xs md:col-span-7">
 					{#each enrichedStats as stat, idx (stat.type)}
 						<div
-							class={`px-3 py-2 rounded-lg border transition-all flex items-center justify-between cursor-pointer ${
-								activeHoverIndex === idx ? 'bg-primary/10 border-primary/40' : 'bg-card border-border/40 hover:bg-muted/40'
+							class={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 transition-all ${
+								activeHoverIndex === idx
+									? 'border-primary/40 bg-primary/10'
+									: 'border-border/40 bg-card hover:bg-muted/40'
 							}`}
 							onmouseenter={() => (activeHoverIndex = idx)}
 							onmouseleave={() => (activeHoverIndex = null)}
 							role="region"
 							aria-label={`Invention stat for ${stat.type}`}
 						>
-							<div class="flex items-center gap-2.5 min-w-0">
-								<span class="size-2.5 rounded-full shrink-0" style="background-color: {stat.color}"></span>
+							<div class="flex min-w-0 items-center gap-2.5">
+								<span class="size-2.5 shrink-0 rounded-full" style="background-color: {stat.color}"
+								></span>
 								<div class="min-w-0">
-									<p class="font-semibold text-foreground truncate text-xs">{stat.type}</p>
+									<p class="truncate text-xs font-semibold text-foreground">{stat.type}</p>
 								</div>
 							</div>
 
-							<div class="flex items-center gap-2.5 shrink-0 ml-2">
-								<span class="font-mono text-muted-foreground text-[11px]">{stat.count} dockets</span>
-								<span class="font-mono font-bold text-foreground w-8 text-right text-xs">{stat.percentage}%</span>
+							<div class="ml-2 flex shrink-0 items-center gap-2.5">
+								<span class="font-mono text-[11px] text-muted-foreground">{stat.count} dockets</span
+								>
+								<span class="w-8 text-right font-mono text-xs font-bold text-foreground"
+									>{stat.percentage}%</span
+								>
 							</div>
 						</div>
 					{/each}

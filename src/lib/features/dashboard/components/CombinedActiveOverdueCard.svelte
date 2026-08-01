@@ -2,13 +2,7 @@
 	import * as Card from '$lib/shadcn/components/ui/card';
 	import { Badge } from '$lib/shadcn/components/ui/badge';
 	import { Button } from '$lib/shadcn/components/ui/button';
-	import {
-		FileText,
-		AlertOctagon,
-		Search,
-		Eye,
-		CheckCircle2
-	} from '@lucide/svelte';
+	import { FileText, AlertOctagon, Search, Eye, CheckCircle2 } from '@lucide/svelte';
 	import { formatDueDate, type DashboardCase } from '../types';
 
 	let {
@@ -36,18 +30,22 @@
 </script>
 
 <Card.Root
-	class={`transition-all duration-200 hover:shadow-md flex flex-col justify-between border-border/80 h-full ${
-		activeTab === 'overdue' ? 'border-rose-500/40 bg-gradient-to-br from-card via-card to-rose-500/5' : ''
+	class={`flex h-full flex-col justify-between border-border/80 transition-all duration-200 hover:shadow-md ${
+		activeTab === 'overdue'
+			? 'border-rose-500/40 bg-gradient-to-br from-card via-card to-rose-500/5'
+			: ''
 	}`}
 >
 	<Card.Header class="pb-3">
-		<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/40 pb-3">
+		<div
+			class="flex flex-col justify-between gap-3 border-b border-border/40 pb-3 sm:flex-row sm:items-center"
+		>
 			<div class="flex items-center gap-2.5">
 				<div
-					class={`size-9 rounded-lg border flex items-center justify-center transition-colors ${
+					class={`flex size-9 items-center justify-center rounded-lg border transition-colors ${
 						activeTab === 'overdue'
-							? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400'
-							: 'bg-primary/10 border-primary/20 text-primary'
+							? 'border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400'
+							: 'border-primary/20 bg-primary/10 text-primary'
 					}`}
 				>
 					{#if activeTab === 'overdue'}
@@ -59,15 +57,17 @@
 
 				<div>
 					<div class="flex items-center gap-2">
-						<Card.Title class="text-base font-semibold font-heading text-foreground">
+						<Card.Title class="font-heading text-base font-semibold text-foreground">
 							{activeTab === 'active' ? 'Active Cases Docket' : 'Overdue Application Cases'}
 						</Card.Title>
 						<Badge
 							class={activeTab === 'overdue'
-								? 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-0 text-[10px] font-bold'
-								: 'bg-primary/15 text-primary border-0 text-[10px]'}
+								? 'border-0 bg-rose-500/20 text-[10px] font-bold text-rose-700 dark:text-rose-300'
+								: 'border-0 bg-primary/15 text-[10px] text-primary'}
 						>
-							{activeTab === 'active' ? `${activeApps.length} Active Cases` : `${overdueApps.length} Urgent Alerts`}
+							{activeTab === 'active'
+								? `${activeApps.length} Active Cases`
+								: `${overdueApps.length} Urgent Alerts`}
 						</Badge>
 					</div>
 					<p class="text-xs text-muted-foreground">
@@ -78,16 +78,18 @@
 				</div>
 			</div>
 
-			<div class="flex items-center p-1 rounded-lg bg-muted/60 border border-border/60 gap-1 shrink-0 self-start sm:self-auto">
+			<div
+				class="flex shrink-0 items-center gap-1 self-start rounded-lg border border-border/60 bg-muted/60 p-1 sm:self-auto"
+			>
 				<button
 					type="button"
 					onclick={() => {
 						activeTab = 'overdue';
 						filterText = '';
 					}}
-					class={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+					class={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
 						activeTab === 'overdue'
-							? 'bg-rose-500/20 text-rose-600 dark:text-rose-400 shadow-xs border border-rose-500/40'
+							? 'border border-rose-500/40 bg-rose-500/20 text-rose-600 shadow-xs dark:text-rose-400'
 							: 'text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400'
 					}`}
 				>
@@ -101,9 +103,9 @@
 						activeTab = 'active';
 						filterText = '';
 					}}
-					class={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+					class={`flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
 						activeTab === 'active'
-							? 'bg-card text-foreground shadow-xs border border-border/50'
+							? 'border border-border/50 bg-card text-foreground shadow-xs'
 							: 'text-muted-foreground hover:text-foreground'
 					}`}
 				>
@@ -113,29 +115,34 @@
 			</div>
 		</div>
 
-		<div class="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+		<div class="flex flex-col justify-between gap-3 pt-2 sm:flex-row sm:items-center">
 			<div class="relative flex-1">
-				<Search class="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+				<Search class="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
 				<input
 					type="text"
-					placeholder={activeTab === 'active' ? 'Filter active cases or clients...' : 'Filter urgent overdue cases...'}
+					placeholder={activeTab === 'active'
+						? 'Filter active cases or clients...'
+						: 'Filter urgent overdue cases...'}
 					bind:value={filterText}
-					class="w-full pl-8 pr-3 py-1.5 text-xs bg-muted/40 border border-border/60 rounded-md text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all"
+					class="w-full rounded-md border border-border/60 bg-muted/40 py-1.5 pr-3 pl-8 text-xs text-foreground transition-all placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
 				/>
 			</div>
 
-			<span class="text-xs text-muted-foreground font-mono shrink-0">
-				Showing {displayedApps.length} {displayedApps.length === 1 ? 'case' : 'cases'}
+			<span class="shrink-0 font-mono text-xs text-muted-foreground">
+				Showing {displayedApps.length}
+				{displayedApps.length === 1 ? 'case' : 'cases'}
 			</span>
 		</div>
 	</Card.Header>
 
-	<Card.Content class="pt-0 space-y-2">
-		<div class="max-h-56 overflow-y-auto pr-1 space-y-2 custom-scrollbar">
+	<Card.Content class="space-y-2 pt-0">
+		<div class="custom-scrollbar max-h-56 space-y-2 overflow-y-auto pr-1">
 			{#if displayedApps.length === 0}
-				<div class="text-center py-8 text-xs text-muted-foreground">
+				<div class="py-8 text-center text-xs text-muted-foreground">
 					{#if activeTab === 'overdue'}
-						<p class="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center justify-center gap-1.5">
+						<p
+							class="flex items-center justify-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400"
+						>
 							<CheckCircle2 class="size-4" />
 							No overdue cases matching filter criteria!
 						</p>
@@ -146,18 +153,18 @@
 			{:else}
 				{#each displayedApps as app (app.application_id)}
 					<div
-						class={`p-2.5 rounded-lg border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2 group ${
+						class={`group flex flex-col justify-between gap-2 rounded-lg border p-2.5 transition-all sm:flex-row sm:items-center ${
 							app.is_overdue
 								? 'border-rose-500/30 bg-rose-500/5 hover:bg-rose-500/10'
-								: 'border-border/50 bg-card hover:bg-muted/50 hover:border-primary/30'
+								: 'border-border/50 bg-card hover:border-primary/30 hover:bg-muted/50'
 						}`}
 					>
-						<div class="flex items-center gap-3 min-w-0">
+						<div class="flex min-w-0 items-center gap-3">
 							<div class="min-w-0">
-								<p class="truncate text-xs font-semibold text-foreground max-w-xs sm:max-w-md">
+								<p class="max-w-xs truncate text-xs font-semibold text-foreground sm:max-w-md">
 									{app.title}
 								</p>
-								<p class="text-[11px] text-muted-foreground flex items-center gap-2">
+								<p class="flex items-center gap-2 text-[11px] text-muted-foreground">
 									<span>{app.client_name}</span>
 									<span>•</span>
 									<span class="font-medium text-foreground">{app.type_name}</span>
@@ -167,14 +174,20 @@
 							</div>
 						</div>
 
-						<div class="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-1 sm:pt-0">
+						<div
+							class="flex shrink-0 items-center justify-between gap-3 pt-1 sm:justify-end sm:pt-0"
+						>
 							<div class="text-right">
 								<span
-									class={`text-[11px] font-mono font-medium block ${
-										app.is_overdue ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-muted-foreground'
+									class={`block font-mono text-[11px] font-medium ${
+										app.is_overdue
+											? 'font-bold text-rose-600 dark:text-rose-400'
+											: 'text-muted-foreground'
 									}`}
 								>
-									{app.is_overdue ? `Overdue: ${formatDueDate(app.deadline)}` : `Due: ${formatDueDate(app.deadline)}`}
+									{app.is_overdue
+										? `Overdue: ${formatDueDate(app.deadline)}`
+										: `Due: ${formatDueDate(app.deadline)}`}
 								</span>
 							</div>
 
@@ -182,7 +195,7 @@
 								size="sm"
 								variant={app.is_overdue ? 'destructive' : 'outline'}
 								onclick={() => onSelectApplication(app)}
-								class="h-7 px-2.5 text-[11px] gap-1 shadow-xs"
+								class="h-7 gap-1 px-2.5 text-[11px] shadow-xs"
 							>
 								<Eye class="size-3" />
 								Inspect

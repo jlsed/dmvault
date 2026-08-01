@@ -1,4 +1,5 @@
 import { invalidate } from '$app/navigation';
+import { SvelteDate } from 'svelte/reactivity';
 import type { DashboardCase } from '$lib/features/dashboard/types';
 
 export class DashboardPageState {
@@ -12,7 +13,7 @@ export class DashboardPageState {
 		await invalidate('db:dashboard');
 		setTimeout(() => {
 			this.isRefreshing = false;
-			const now = new Date();
+			const now = new SvelteDate();
 			this.lastRefreshedTime = now.toLocaleTimeString([], {
 				hour: '2-digit',
 				minute: '2-digit',

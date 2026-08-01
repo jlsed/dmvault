@@ -7,18 +7,14 @@
 
 	interface Props {
 		severity: string;
-		eventType: string;
 		activeCount: number;
 		onSeverityChange: (value: string) => void;
-		onEventTypeChange: (value: string) => void;
 		onClear: () => void;
 	}
 
-	let { severity, eventType, activeCount, onSeverityChange, onEventTypeChange, onClear }: Props =
-		$props();
+	let { severity, activeCount, onSeverityChange, onClear }: Props = $props();
 
 	const severityLabel = $derived(severity === 'all' || !severity ? 'All Severities' : severity);
-	const eventTypeLabel = $derived(eventType === 'all' || !eventType ? 'All Categories' : eventType);
 
 	const SEVERITIES = ['notice', 'warning', 'danger', 'neutral'] as const;
 </script>

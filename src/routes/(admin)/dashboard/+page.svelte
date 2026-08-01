@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Button } from '$lib/shadcn/components/ui/button';
-	import { Badge } from '$lib/shadcn/components/ui/badge';
 	import { RefreshCw } from '@lucide/svelte';
 	import MonthlyRevenueCard from '$lib/features/dashboard/components/MonthlyRevenueCard.svelte';
 	import WeeklyDeadlineChart from '$lib/features/dashboard/components/WeeklyDeadlineChart.svelte';
