@@ -1,8 +1,6 @@
 <script lang="ts">
 	import phoneFormats from '$lib/constants/phone_format.json';
-	import * as Popover from '$lib/shadcn/components/ui/popover';
-	import { Input } from '$lib/shadcn/components/ui/input';
-	import { ChevronDown, Search } from '@lucide/svelte';
+	import { IconCheck, IconChevronDown, IconSearch } from '@tabler/icons-svelte';
 
 	interface PhoneFormat {
 		name: string;
@@ -15,54 +13,46 @@
 
 	const countries: PhoneFormat[] = phoneFormats as PhoneFormat[];
 
-	interface Props {
-		value?: string;
-		dialCode?: string;
-		id?: string;
-		name?: string;
-		disabled?: boolean;
-		required?: boolean;
-		placeholder?: string;
-		class?: string;
-	}
-
 	let {
 		value = $bindable(''),
 		dialCode = $bindable('+63'),
 		id,
-		name,
-		disabled = false,
 		required = false,
-		placeholder,
-		class: className = ''
-	}: Props = $props();
+		invalid = false,
+		disabled = false
+	}: {
+		value: string;
+		dialCode: string;
+		id?: string;
+		required?: boolean;
+		invalid?: boolean;
+		disabled?: boolean;
+	} = $props();
 
 	let open = $state(false);
 	let searchQuery = $state('');
-	let flagFailedMap = $state<Record<string, boolean>>({});
+	let flagFailed = $state(false);
 
 	const defaultCountry = countries.find((c) => c.dial_code === '+63') ?? countries[0];
-
 	let activeCountry = $state<PhoneFormat>(
 		countries.find((c) => c.dial_code === dialCode) ?? defaultCountry
 	);
-
-	// Sync activeCountry when dialCode changes
-	$effect(() => {
-		const match = countries.find((c) => c.dial_code === dialCode);
-		if (match) {
-			activeCountry = match;
-		}
-	});
 
 	const filteredCountries = $derived(
 		countries.filter(
 			(c) =>
 				c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-				c.dial_code.includes(searchQuery) ||
-				c.code.toLowerCase().includes(searchQuery.toLowerCase())
+				c.dial_code.includes(searchQuery)
 		)
 	);
+
+	function selectCountry(country: PhoneFormat) {
+		activeCountry = country;
+		dialCode = country.dial_code;
+		value = '';
+		open = false;
+		searchQuery = '';
+	}
 
 	function formatPhone(raw: string, mask: string): string {
 		const digits = raw.replace(/\D/g, '');
@@ -78,105 +68,134 @@
 		return result;
 	}
 
-	function selectCountry(country: PhoneFormat) {
-		activeCountry = country;
-		dialCode = country.dial_code;
-		value = formatPhone(value, country.mask);
-		open = false;
-		searchQuery = '';
-	}
-
 	function onInput(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
 		const formatted = formatPhone(input.value, activeCountry.mask);
 		value = formatted;
+		// Force the DOM value to stay in sync after formatting
+		input.value = formatted;
+	}
+
+	function handleDropdownKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') open = false;
+	}
+
+	function handleTriggerKeydown(e: KeyboardEvent) {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			if (!disabled) open = !open;
+		}
 	}
 </script>
 
-<div
-	class="flex w-full items-center rounded-md border border-input bg-background shadow-xs focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 {className}"
->
-	<!-- Country Selector Popover -->
-	<Popover.Root bind:open>
-		<Popover.Trigger>
-			{#snippet child({ props })}
-				<button
-					{...props}
-					type="button"
-					{disabled}
-					class="flex h-9 shrink-0 items-center gap-1.5 rounded-l-md border-r bg-transparent px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus:outline-hidden disabled:pointer-events-none disabled:opacity-50"
-				>
-					{#if !flagFailedMap[activeCountry.code]}
-						<img
-							src="https://flagcdn.com/w20/{activeCountry.code.toLowerCase()}.png"
-							width="18"
-							height="13"
-							alt={activeCountry.code}
-							class="rounded-xs object-cover"
-							onerror={() => (flagFailedMap[activeCountry.code] = true)}
-						/>
-					{:else}
-						<span class="text-xs font-semibold">{activeCountry.code}</span>
-					{/if}
-					<span class="font-mono text-xs text-muted-foreground">{activeCountry.dial_code}</span>
-					<ChevronDown class="size-3 text-muted-foreground transition-transform duration-200" />
-				</button>
-			{/snippet}
-		</Popover.Trigger>
-		<Popover.Content side="bottom" align="start" class="w-72 p-2 shadow-md">
-			<div class="relative mb-2">
-				<Search class="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-				<Input
-					type="text"
-					placeholder="Search country or code..."
-					bind:value={searchQuery}
-					class="h-8 pl-8 text-xs"
-				/>
-			</div>
-			<div class="max-h-56 space-y-0.5 overflow-y-auto pr-1 text-xs">
-				{#each filteredCountries as country (country.code)}
-					<button
-						type="button"
-						class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground {activeCountry.code ===
-						country.code
-							? 'bg-accent font-semibold text-accent-foreground'
-							: ''}"
-						onclick={() => selectCountry(country)}
-					>
-						{#if !flagFailedMap[country.code]}
-							<img
-								src="https://flagcdn.com/w20/{country.code.toLowerCase()}.png"
-								width="18"
-								height="13"
-								alt={country.code}
-								class="rounded-xs object-cover"
-								onerror={() => (flagFailedMap[country.code] = true)}
-							/>
-						{:else}
-							<span class="w-4 text-center text-[10px] font-bold">{country.code}</span>
-						{/if}
-						<span class="w-10 shrink-0 font-mono text-muted-foreground">{country.dial_code}</span>
-						<span class="truncate">{country.name}</span>
-					</button>
-				{/each}
-				{#if filteredCountries.length === 0}
-					<div class="py-4 text-center text-xs text-muted-foreground">No countries found</div>
-				{/if}
-			</div>
-		</Popover.Content>
-	</Popover.Root>
+<div class="relative flex w-full">
+	<!-- Country selector trigger -->
+	<button
+		type="button"
+		class="flex h-9 shrink-0 items-center gap-1.5 rounded-l-md border border-r-0 bg-transparent px-2.5 text-sm shadow-xs transition-colors outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50
+			{invalid ? 'border-destructive' : 'border-input'}"
+		onclick={() => {
+			if (!disabled) open = !open;
+		}}
+		onkeydown={handleTriggerKeydown}
+		aria-haspopup="listbox"
+		aria-expanded={open}
+		{disabled}
+	>
+		{#if !flagFailed}
+			<img
+				src="https://flagcdn.com/w20/{activeCountry.code.toLowerCase()}.png"
+				width="20"
+				height="15"
+				alt={activeCountry.code}
+				class="rounded-[2px] object-cover"
+				onerror={() => (flagFailed = true)}
+			/>
+		{:else}
+			<span class="text-xs font-semibold text-muted-foreground">{activeCountry.code}</span>
+		{/if}
+		<span class="w-10 text-xs text-muted-foreground tabular-nums">{activeCountry.dial_code}</span>
+		<IconChevronDown
+			class="size-3.5 shrink-0 text-muted-foreground transition-transform {open
+				? 'rotate-180'
+				: ''}"
+		/>
+	</button>
 
-	<!-- Phone Number Input -->
+	<!-- Phone number input -->
 	<input
 		{id}
-		{name}
 		type="tel"
-		placeholder={placeholder ?? activeCountry.mask.replace(/#/g, '0')}
+		placeholder={activeCountry.mask.replace(/#/g, '0')}
 		maxlength={activeCountry.formatted_length}
-		class="flex h-9 w-full rounded-r-md bg-transparent px-3 text-sm placeholder:text-muted-foreground focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50"
-		{disabled}
+		class="flex h-9 w-full min-w-0 rounded-r-md border bg-transparent px-3 py-1 text-sm shadow-xs transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50
+			{invalid ? 'border-destructive aria-invalid:ring-destructive/20' : 'border-input'}"
 		{required}
-		bind:value
+		{disabled}
+		{value}
 		oninput={onInput}
+		aria-invalid={invalid || undefined}
 	/>
+
+	<!-- Dropdown -->
+	{#if open}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			class="absolute bottom-full left-0 z-[60] mb-1 flex max-h-72 w-full max-w-72 min-w-64 flex-col overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md"
+			onkeydown={handleDropdownKeydown}
+		>
+			<div class="border-b border-border p-2">
+				<div class="relative">
+					<IconSearch
+						class="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+					/>
+					<input
+						type="text"
+						placeholder="Search country..."
+						class="h-8 w-full rounded-sm border border-input bg-transparent pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring"
+						bind:value={searchQuery}
+					/>
+				</div>
+			</div>
+
+			<ul class="max-h-60 overflow-y-auto py-1" role="listbox" aria-label="Select country">
+				{#each filteredCountries as country (country.code)}
+					<li role="option" aria-selected={activeCountry.code === country.code}>
+						<button
+							type="button"
+							class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-accent
+								{activeCountry.code === country.code ? 'bg-accent' : ''}"
+							onclick={() => selectCountry(country)}
+						>
+							{#if !flagFailed}
+								<img
+									src="https://flagcdn.com/w20/{country.code.toLowerCase()}.png"
+									width="20"
+									height="15"
+									alt={country.code}
+									class="rounded-[2px] object-cover"
+									onerror={() => (flagFailed = true)}
+								/>
+							{:else}
+								<span class="text-xs font-semibold text-muted-foreground">{country.code}</span>
+							{/if}
+							<span class="w-10 shrink-0 text-muted-foreground tabular-nums"
+								>{country.dial_code}</span
+							>
+							<span class="min-w-0 flex-1 truncate">{country.name}</span>
+							{#if activeCountry.code === country.code}
+								<IconCheck class="size-4 shrink-0 text-primary" />
+							{/if}
+						</button>
+					</li>
+				{/each}
+				{#if filteredCountries.length === 0}
+					<li class="px-3 py-4 text-center text-sm text-muted-foreground">No countries found</li>
+				{/if}
+			</ul>
+		</div>
+
+		<!-- Click-outside overlay -->
+		<div class="fixed inset-0 z-40" role="presentation" onclick={() => (open = false)}></div>
+	{/if}
 </div>

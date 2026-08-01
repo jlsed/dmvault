@@ -27,6 +27,7 @@
 	import {
 		IconAlertCircle,
 		IconFileDescription,
+		IconPlus,
 		IconRefresh,
 		IconSearch,
 		IconTimeline,
@@ -104,9 +105,14 @@
 				{data.pagination.totalCount === 1 ? 'application' : 'applications'} on record
 			</p>
 		</div>
-		<Button variant="outline" href="/application/timeline">
-			<IconTimeline data-icon="inline-start" /> Timeline
-		</Button>
+		<div class="flex items-center gap-2">
+			<Button variant="outline" href="/application/timeline">
+				<IconTimeline data-icon="inline-start" /> Timeline
+			</Button>
+			<Button variant="default" href="/new-filing">
+				<IconPlus data-icon="inline-start" /> New Filing
+			</Button>
+		</div>
 	</div>
 
 	<Card.Root class="gap-0 overflow-hidden py-0">

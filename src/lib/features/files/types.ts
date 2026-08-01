@@ -1,5 +1,20 @@
 import { z } from 'zod';
 
+/** Mirrors `private.file_category` (document classification per file). */
+export const FILE_CATEGORIES = [
+	'Specification',
+	'Claims',
+	'Abstract',
+	'Drawings',
+	'Declaration',
+	'Assignment',
+	'Power of Attorney',
+	'Priority Document',
+	'Other'
+] as const;
+
+export type FileCategory = (typeof FILE_CATEGORIES)[number];
+
 /**
  * Mirrors `private.file_metadata` via `api.file_metadata` (unarchived rows).
  * Everything here is ciphertext-adjacent metadata — no plaintext, no keys.
@@ -15,6 +30,7 @@ export const FileMetadataSchema = z.object({
 	original_hash: z.string(),
 	file_nonce: z.string(),
 	current_version: z.number().int(),
+	category: z.enum(FILE_CATEGORIES).default('Other'),
 	is_archived: z.boolean(),
 	archived_at: z.string().nullable(),
 	created_at: z.string(),

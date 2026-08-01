@@ -13,6 +13,7 @@ import {
 	FILE_BUCKET,
 	FILE_AUDIT_EVENTS,
 	type CryptoResult,
+	type FileCategory,
 	type FileDek,
 	type FileMetadata,
 	type KeyDirectoryEntry
@@ -57,8 +58,9 @@ export async function uploadEncryptedFile(params: {
 	file: File;
 	recipients: KeyDirectoryEntry[];
 	uploaderId: string;
+	category?: FileCategory;
 }): Promise<CryptoResult<string>> {
-	const { supabase, applicationId, file, recipients, uploaderId } = params;
+	const { supabase, applicationId, file, recipients, uploaderId, category } = params;
 	try {
 		await initWasm();
 		const fileId = crypto.randomUUID();
@@ -99,7 +101,8 @@ export async function uploadEncryptedFile(params: {
 				dek_nonce: d.dek_nonce_hex,
 				ephemeral_public_key: d.ephemeral_public_key_hex
 			})),
-			p_ledger: { hash: sig.signature_hex, timestamp_ms: timestampMs }
+			p_ledger: { hash: sig.signature_hex, timestamp_ms: timestampMs },
+			p_category: category ?? 'Other'
 		});
 		sig.free();
 		if (rpcError) {

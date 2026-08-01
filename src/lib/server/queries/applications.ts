@@ -244,10 +244,13 @@ async function fetchLookupEntries(
 	supabase: SupabaseClient,
 	table: LookupTable
 ): Promise<LookupEntry[]> {
+	// type_of_invention carries display metadata for the intake cards; the
+	// other lookups only expose id + name, so select per-table.
+	const columns = table === 'type_of_invention' ? 'id, name, description, tag' : 'id, name';
 	const { data, error } = await supabase
 		.schema('api')
 		.from(table)
-		.select('id, name')
+		.select(columns)
 		.order('id', { ascending: true });
 
 	if (error) {

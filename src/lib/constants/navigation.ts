@@ -3,6 +3,7 @@ import {
 	IconClipboardList,
 	IconFileDescription,
 	IconFolder,
+	IconForms,
 	IconHeartbeat,
 	IconLayoutDashboard,
 	IconReceipt,
@@ -28,6 +29,10 @@ export const adminNav: NavGroup[] = [
 	{
 		label: 'Overview',
 		items: [{ title: 'Dashboard', href: '/dashboard', icon: IconLayoutDashboard }]
+	},
+	{
+		label: 'Quick Actions',
+		items: [{ title: 'New Filing', href: '/new-filing', icon: IconForms }]
 	},
 	{
 		label: 'Management',

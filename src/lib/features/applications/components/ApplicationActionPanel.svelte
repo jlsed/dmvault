@@ -25,7 +25,9 @@
 	}: Props = $props();
 </script>
 
-<aside class="h-fit rounded-lg border bg-background lg:sticky lg:top-6 lg:w-72 lg:shrink-0">
+<aside
+	class="h-fit rounded-lg border bg-background lg:sticky lg:top-[calc(4rem+1.5rem)] lg:w-72 lg:shrink-0"
+>
 	<div class="px-5 py-4">
 		<h3 class="text-sm font-semibold">Actions</h3>
 	</div>

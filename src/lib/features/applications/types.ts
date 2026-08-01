@@ -58,7 +58,10 @@ export function serializeSorts(sorts: ApplicationSort[]): string | null {
 /** Shared shape of the three application lookup tables (id + name). */
 export const LookupEntrySchema = z.object({
 	id: z.number().int(),
-	name: z.string()
+	name: z.string(),
+	/** Optional display metadata (only present on type_of_invention). */
+	description: z.string().optional(),
+	tag: z.string().optional()
 });
 
 export type LookupEntry = z.infer<typeof LookupEntrySchema>;
