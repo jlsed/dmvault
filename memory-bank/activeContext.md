@@ -2,8 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, the `/application` list page, the
-`/application/[id]` detail page, the zero-knowledge **Application Files** section, the `/client` registry page, `/client/[id]` detail page, and `/files` page (backend & frontend UI) are done. Next: `/application/timeline`, then remaining admin modules (invoices, users, audit logs).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, and `/files` page are complete. Next: `/application/timeline`, then remaining admin modules (invoices, users, audit logs).
 
 
 ## What Has Been Done
@@ -125,6 +124,8 @@
       Unit tests: 7 tests in `src/lib/server/queries/files.test.ts` (100% pass). check/lint/test: **0 errors**.
 - [x] **Files module — Files page frontend UI** (2026-07-30): `src/routes/(admin)/files/page.svelte.ts` (companion state class with Svelte 5 runes `$state`/`$derived`/`$effect`, managing search, type filter, sorting, view mode toggling with `localStorage` persistence, pagination, and archive modal state). Feature-colocated components in `$lib/features/files/components/`: `StorageOverviewHeader.svelte` (top metric cards with progress bar & badges), `FilesDirectoryToolbar.svelte` (search, filter, sort, and Grid/List toggle), `ClientFolderGrid.svelte` (card layout matching reference Image 1 with entity badges, 3-dots context menu, and inset applications/files counts), `ClientFolderList.svelte` (table layout matching reference Image 2 with storage allocations), `ArchiveFolderDialog.svelte` (soft archiving modal via `<form use:enhance>` + sonner toast), and `+page.svelte` (~110 lines composition). `svelte-check` + Vitest: **0 errors, 47/47 passing tests**.
 - [x] **Supabase Security Advisor audit & Lint 0029 cleanup** (2026-07-30): `20260730000005_harden_stats_functions.sql` & `20260730000006_clear_advisor_lint_0029.sql` — Addressed all 5 `authenticated_security_definer_function_executable` (lint 0029) warnings flagged by Supabase Security Advisor (`api.get_my_permissions`, `api.get_team_roles`, `api.list_key_directory`, `api.get_client_folder_stats`, `api.get_storage_metrics`). Added internal `private.has_permission()` authorization guards to `get_client_folder_stats` (`clients.view`, `files.view`, `dashboard.view`) and `get_storage_metrics` (`dashboard.view`, `files.view`). Refactored all 5 functions into two-tier architecture: `private.<fn>_impl()` (`SECURITY DEFINER` in non-REST `private` schema) + `api.<fn>()` (`SECURITY INVOKER` REST wrapper in `api` schema). Security Advisor audit: **0 function warnings remaining** (100% clean, excluding unconfigured external Auth leaked password protection).
+- [x] **Database table migration** (2026-08-01): `20260801000001_migrate_remaining_tables.sql` — Migrated all 7 missing tables from legacy `novault` (`application_tasks`, `company_settings`, `invoices`, `invoice_line_items`, `invoice_payments`, `notifications`, `backup_logs`) into `private` schema with `security_invoker` api views and RLS policies (22/22 legacy tables complete).
+- [x] **Dashboard RPC functions & rules cleanup** (2026-08-01): `20260801000002_dashboard_rpc_functions.sql` — Applied `api.get_dashboard_application_stats()` and `api.get_dashboard_revenue_stats()` RPCs to Supabase project `fudnknuvhfdspnlyqlgs`. Refactored dashboard frontend to consume live DB stats via Zod schemas, added `DashboardPageState` companion class, keyed all `{#each}` blocks, and eliminated mock data. svelte-check & build: **0 errors**.
 
 
 ## Immediate Next Steps

@@ -22,6 +22,8 @@
 | 2026-07-30 | Files page backend | `get_storage_metrics()` RPC migration + Supabase application, `fetchClientFolders` & `fetchStorageMetrics` query functions, `/files` page server loader & `archiveClient` action, and 7 passing Vitest tests |
 | 2026-07-30 | Files page frontend UI | Svelte 5 `FilesPageState`, `StorageOverviewHeader`, `FilesDirectoryToolbar`, `ClientFolderGrid` (Image 1), `ClientFolderList` (Image 2), `ArchiveFolderDialog`, and concise `+page.svelte` |
 | 2026-07-30 | Security Advisor Lint 0029 cleanup | Hardened stats functions with `has_permission()` checks + split 5 functions into `private.<fn>_impl()` (DEFINER) & `api.<fn>()` (INVOKER) wrappers to clear all advisor lints |
+| 2026-08-01 | Complete DB table migration | Migrated remaining 7 tables (`application_tasks`, `company_settings`, `invoices`, `invoice_line_items`, `invoice_payments`, `notifications`, `backup_logs`) into `private` schema with `security_invoker` api views and RLS policies (22/22 legacy tables complete) |
+| 2026-08-01 | Dashboard RPCs & rules cleanup | `get_dashboard_application_stats()` & `get_dashboard_revenue_stats()` RPCs applied to `fudnknuvhfdspnlyqlgs`; dashboard frontend refactored with Zod schemas, companion state class, and live DB stats |
 
 
 ### What's Left to Build
@@ -40,8 +42,8 @@
 
 #### Phase 2: Core Infrastructure
 
-- [ ] Database schema design (users, clients, files, applications, invoices, audit_logs)
-- [ ] RLS policies for all tables
+- [x] Database schema design (all 22 tables implemented in `private` schema with `api` views)
+- [x] RLS policies for all tables (zero permissive `USING(true)` policies)
 - [ ] Auth flows (login, register, password reset, MFA setup/verify)
 - [ ] Two-tier session management in hooks.server.ts
 - [ ] Supabase client services (browser, server, admin)
@@ -58,7 +60,7 @@
 
 #### Phase 4: Admin Panel
 
-- [ ] Dashboard with metrics
+- [x] Dashboard with metrics (`/dashboard` with live DB RPC stats, bento grid layout, and Svelte 5 runes state class)
 - [x] Client registry & search (`/client` listing page and `/client/[id]` detail page)
 - [x] IP application tracking
 - [x] File management (upload, download, share, archive — within `/application/[id]`)
