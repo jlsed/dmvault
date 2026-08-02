@@ -44,6 +44,12 @@ export async function insertNotificationBatch(
 /**
  * Resolves active users holding one of the given roles (excluding `excludeUserId`).
  * Used to fan out assignment notifications to a team + System Admins.
+ *
+ * Resolution goes through the `api.get_user_ids_by_roles` RPC (SECURITY
+ * DEFINER impl, permission-gated to forms.submit / applications.edit
+ * holders): the api.user_profiles view is RLS-gated behind users.view, which
+ * submitters and team editors do not hold — querying it directly silently
+ * collapsed the recipient list to zero rows.
  */
 export async function fetchUserIdsByRoles(
 	supabase: SupabaseClient,
@@ -52,18 +58,12 @@ export async function fetchUserIdsByRoles(
 ): Promise<string[]> {
 	if (roles.length === 0) return [];
 
-	let query = supabase
+	const { data, error } = await supabase
 		.schema('api')
-		.from('user_profiles')
-		.select('user_id')
-		.in('role', roles)
-		.eq('is_active', true);
-	if (excludeUserId) query = query.neq('user_id', excludeUserId);
-
-	const { data, error } = await query;
+		.rpc('get_user_ids_by_roles', { p_roles: roles, p_exclude: excludeUserId ?? null });
 	if (error) {
 		console.error('Failed to fetch users by roles:', error);
 		return [];
 	}
-	return (data ?? []).map((row: { user_id: string }) => row.user_id);
+	return Array.isArray(data) ? data.filter((id): id is string => typeof id === 'string') : [];
 }

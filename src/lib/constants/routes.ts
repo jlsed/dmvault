@@ -4,7 +4,14 @@
  */
 
 /** Routes that require an authenticated session. */
-export const protectedRoutes = ['/dashboard', '/application', '/client', '/new-filing', '/forms'];
+export const protectedRoutes = [
+	'/dashboard',
+	'/application',
+	'/client',
+	'/new-filing',
+	'/forms',
+	'/users'
+];
 
 /** Routes that authenticated (and MFA-complete) users are redirected away from. */
 export const authRoutes = ['/login'];

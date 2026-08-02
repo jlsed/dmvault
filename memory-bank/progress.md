@@ -24,6 +24,7 @@
 | 2026-07-30 | Security Advisor Lint 0029 cleanup | Hardened stats functions with `has_permission()` checks + split 5 functions into `private.<fn>_impl()` (DEFINER) & `api.<fn>()` (INVOKER) wrappers to clear all advisor lints |
 | 2026-08-01 | Complete DB table migration | Migrated remaining 7 tables (`application_tasks`, `company_settings`, `invoices`, `invoice_line_items`, `invoice_payments`, `notifications`, `backup_logs`) into `private` schema with `security_invoker` api views and RLS policies (22/22 legacy tables complete) |
 | 2026-08-01 | Dashboard RPCs & rules cleanup | `get_dashboard_application_stats()` & `get_dashboard_revenue_stats()` RPCs applied to `fudnknuvhfdspnlyqlgs`; dashboard frontend refactored with Zod schemas, companion state class, and live DB stats |
+| 2026-08-02 | `/setup` set-password page | Invite flow complete: `/auth/callback` routes `type=invite` → `/setup`; invited user's single password sets login AND derives the X25519 master key via WASM; recovery-key acknowledgment → `user_secret` insert with `recovery_confirmed_at`; audit + redirect to `/login/setup-2fa`. 9 unit tests; check/lint/test 0 errors |
 
 
 ### What's Left to Build

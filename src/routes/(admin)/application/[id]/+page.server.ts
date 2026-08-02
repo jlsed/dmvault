@@ -19,6 +19,7 @@ import {
 } from '$lib/features/applications/utils';
 import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
+import { fetchUserIdsByRoles, insertNotificationBatch } from '$lib/server/services/notifications';
 import { formatName } from '$lib/utils/formatter';
 
 export const load = (async ({ params, depends, locals: { supabase, safeGetSession } }) => {
@@ -166,6 +167,49 @@ export const actions = {
 			ipAddress,
 			eventType: 'Edited Application'
 		});
+
+		// ── Team reassignment notifications (best effort, never blocks) ──────
+		// The old team loses visibility under team-scoped RLS the moment the
+		// row moves, so both sides must be notified here — there is no other
+		// signal for either team.
+		const teamChange = changes['team_assigned'];
+		if (teamChange) {
+			try {
+				const previousTeam = (teamChange.old as string | null) ?? null;
+				const newTeam = (teamChange.new as string | null) ?? null;
+				const link = `/application/${applicationId}`;
+				const title = updated[0].title_of_invention;
+
+				// New team + System Admins (same convention as new-filing; admins
+				// appear only in this batch, never the previous team's).
+				if (newTeam) {
+					const recipientIds = await fetchUserIdsByRoles(
+						supabase,
+						[newTeam, 'System Admin'],
+						session.user.id
+					);
+					await insertNotificationBatch(supabase, recipientIds, {
+						actorId: session.user.id,
+						title: 'Application Assigned to Your Team',
+						message: `${actorName} assigned "${title}" to your team (previously: ${previousTeam ?? 'Unassigned'})`,
+						link
+					});
+				}
+
+				// Previous team — told where the application went.
+				if (previousTeam) {
+					const recipientIds = await fetchUserIdsByRoles(supabase, [previousTeam], session.user.id);
+					await insertNotificationBatch(supabase, recipientIds, {
+						actorId: session.user.id,
+						title: 'Application Reassigned',
+						message: `${actorName} moved "${title}" from your team to ${newTeam ?? 'Unassigned'}`,
+						link
+					});
+				}
+			} catch (notificationError) {
+				console.error('Failed to send team reassignment notifications:', notificationError);
+			}
+		}
 
 		return { success: true, changed: true };
 	},

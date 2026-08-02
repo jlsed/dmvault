@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, and `/files` page are complete. Next: `/application/timeline`, then remaining admin modules (invoices, users, audit logs).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), and the `/setup` set-password page (invite flow) are complete. Next: `/application/timeline`, then remaining admin modules (invoices, audit logs UI).
 
 
 ## What Has Been Done
@@ -91,7 +91,9 @@
       recovery-confirmed `user_secret`; Rust/WASM getter properties are accessed correctly;
       generation stays browser-memory-only until the user acknowledges saving the one-time
       recovery key, then atomically persists the complete record and completion timestamp.
-      The encryption vault password is explicitly separate from the DMVault login password.
+      The bootstrap's vault password is separate from the login password — it is the backstop
+      for legacy/existing users; NEW invited users set one password at `/setup` that is both
+      the login and key-derivation password (see the `/setup` entry, 2026-08-02).
       `scripts/build-wasm.mjs` loads `DMVAULT_PEPPER` into the `wasm-pack` child process so
       generated WASM contains the required build-time pepper.
 - [x] **Client profiles registry page** (2026-07-29): `/client` route ported and rebuilt.
@@ -149,6 +151,39 @@
       Feature layer `$lib/features/forms/` (types.ts — `IntakeSubmissionSchema` strict zod + `getStepIssues` single source of truth, drafts.ts, 7 components) + 14 unit tests. `FormsPageState` rune class in `page.svelte.ts` drives navigation/validation/drafts/submit. Team picker is role-gated to match the `ip_applications_insert` RLS `WITH CHECK` (non-admins can only assign their own team).
       Submit is two-phase: server action (`forms.submit` gate, strict zod, RLS-enforced client+application inserts via `locals.supabase`, `Submitted Application` audit log, team+admin notification fan-out via new `$lib/server/services/notifications.ts`) → client-side zero-knowledge encrypted uploads (`uploadEncryptedFile` + `fetchKeyDirectory`, recipients = uploader + assigned team + System Admins) → `goto('/application/[id]')`. Draft cleared on success.
       Phone/Nationality inputs ported into `$lib/shared/components/` (Tabler icons, h-9 shadcn tokens, `nationality.json` copied). `/forms` added to `protectedRoutes` + sidebar nav (IconForms). check/lint/test(95)/build: **0 errors**; advisors: no new warnings.
+- [x] **Users module — table, details sheet, invite form** (2026-08-02): `/users` ported from filechain and rebuilt to DMVault standards.
+      `20260803000001_users_module.sql` — two guarded two-tier RPCs (lint-0029 pattern): `api.list_users()` (profile fields **+ auth.users email + has_secret** where `has_secret = user_secret.recovery_confirmed_at IS NOT NULL`; includes archived users since the `api.user_profiles` view filters `is_active = true`) and `api.list_roles_with_permissions()` (each role + jsonb permission preset, powers the role cards). Guards: `users.view` / `users.create` respectively. Verified: `*_impl` SECURITY DEFINER w/ pinned `search_path=''`, wrappers SECURITY INVOKER; advisors **no new warnings** (3 pre-existing search_path warnings unrelated).
+      **Scope (per constraint)**: only the user management table, view-details sheet, and add-user. NOT ported: edit-role dialog, archive, reset password, full profile page, per-user permissions page.
+      **UX improvements over the old page**: (1) **Role cards with permission breakdown** — each role radio card shows description + explicit permission badges (first 4 + "+N more") with an expandable full breakdown grouped by category; System Admin gets a "Full system access" warning treatment; prevents accidental over-privileging. (2) **Unsaved-changes guard** — superforms `tainted` tracking marks dirty state; Cancel/back-arrow/`beforeNavigate` (sidebar/in-app nav) open a `DiscardChangesDialog`, `beforeunload` covers refresh/close; guard disarms after successful invite.
+      Feature layer `$lib/features/users/` (types.ts — `AdminUserSchema`, `RoleWithPermissionsSchema`, `AddUserFormSchema`, `getUserStatus` → active/invited/archived; components: UserTableRow, UserStatusBadge, UserSheet, UserFilters, UserSort, RoleCardPicker, AddUserForm, DiscardChangesDialog). `$lib/server/queries/users.ts` — `parseUserQuery`, `applyUserQuery` (in-memory filter/sort/paginate, staff table is small), `fetchUsers`, `fetchRolesWithPermissions` + 12 unit tests.
+      `/users` follows the `/application` design (header + Card toolbar: search/role+status filters/sort/refresh, active-filter chips, skeleton rows, Empty states, `border-t p-3` PaginationBar). Row click opens the details sheet.
+      `/users/add` server action `inviteUser`: `users.create` gate (load 403 + action re-check), superforms+zod, **System-Admin-assignment guard** (only System Admins may grant System Admin, mirrors legacy editRole rule), role-exists check (FK), `createServiceClient().auth.admin.inviteUserByEmail(redirectTo: /auth/callback)`, profile update via service client (handle_new_user trigger creates the row first), `Added Account` audit log. **Deviation documented**: no `user_permissions` preset copying — `has_permission()` falls back to role grants, avoiding filechain's stale-grant bug class.
+      `/auth/callback` (landing) ported: hash-fragment `setSession` + PKCE `exchangeCodeForSession`; invites now route to `/setup` (see the `/setup` entry); recovery redirects to `/login` for now (ponytail: `/reset-password` ships with the password milestone).
+      `/users` added to `protectedRoutes`. check/lint/test(116, +12 new): **0 errors**. Production build skipped per user request.
+- [x] **`/setup` set-password page — invite flow complete** (2026-08-02): Ported from filechain and
+      adapted to DMVault. **Key decision (user-confirmed): the invited user's single password is BOTH
+      the login password and the key-derivation password** (same as the old system). The
+      `GenerateKeyDialog` separate-vault-password bootstrap remains unchanged as the backstop for
+      legacy/existing users who never completed setup; users who complete `/setup` have a complete
+      recovery-confirmed `user_secret` row, so the dialog never appears for them.
+      `(landing)/setup/+page.server.ts` — self-guarded via `safeGetSession` (deliberately in NEITHER
+      `protectedRoutes` — MFA enforcement would bounce pre-MFA invitees — NOR `authRoutes` — the invite
+      session would bounce to `/dashboard`); already-setup guard via `UserSecretSchema` parse →
+      `/dashboard`. `setupAccount` action: strict zod `setupAccountSchema` (password min 7 + confirm
+      refine + all 7 key-material fields required — server never accepts partial key payloads),
+      `auth.updateUser({password})`, RLS own-row `user_secret` insert WITH `recovery_confirmed_at`
+      (acknowledged client-side pre-submit; schema requires non-null), `Logged In` audit entry
+      ("completed first-time account setup & logged in", parity with legacy trail), 303 →
+      `/login/setup-2fa`. Partial-failure message preserved ("Password was set but master key setup
+      failed…").
+      `$lib/features/auth/` — `setupAccountSchema` in types.ts + `SetupAccountForm.svelte`: two-stage
+      superforms flow — password+confirm → `onSubmit` intercept runs WASM `generateUserSecret()`
+      (encrypted payload into hidden `$form` fields) → recovery-key step (copy button + "I saved it"
+      checkbox, `GenerateKeyDialog` UX) → `keysReady` flag lets the real post through superforms
+      natively. `/auth/callback` now routes by `type`: invite → `/setup`; recovery → `/login`
+      (ponytail until `/reset-password` ships). 9 unit tests in `page.server.test.ts`.
+      check/lint/test(125): **0 errors**.
+- [ ] **NOTE for next milestone**: seed grants `users.create` to NO role (only System Admin bypasses, same as novault). If User Admins should invite staff, add `SELECT private._seed_role_perm('User Admin', 'users.create')` — flagged to user, not applied silently.
 
 
 ## Immediate Next Steps
@@ -156,9 +191,10 @@
 1. **MANUAL (user)**: Add `api` to Supabase Dashboard → Settings → Data API → Exposed schemas
 2. **MANUAL (user)**: Create first user in Dashboard → Auth, then set `role = 'System Admin'`
    in `private.user_profiles` (profile row auto-created by `handle_new_user` trigger)
-3. **Forgot/reset password pages** (login form links to `/forgot-password` — route-less for now)
+3. **Forgot/reset password pages** (login form links to `/forgot-password` — route-less; `/auth/callback` recovery links land on `/login` — add `/forgot-password` + `/reset-password` and re-point the callback's `type=recovery` branch)
 4. **Set up CI/CD** (GitHub Actions → Vercel)
 5. **Port agent rules/skills** from `.agents/` and `.github/instructions/`
+6. **Optional**: grant `users.create` to User Admin role if non-System-Admins should invite (see note in Users module entry)
 
 
 ## Active Decisions
