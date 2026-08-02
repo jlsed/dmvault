@@ -209,8 +209,13 @@ DMVault uses a **two-schema architecture** for maximum security:
 6. Revoke default privileges on `public` schema (left empty or for truly public data)
 7. Grants bundled in the same migration as the objects they apply to
 
-**Real-time trade-off:** Supabase Real-time doesn't work on views. DMVault uses polling
-instead — acceptable for an employee-only admin panel.
+**Real-time delivery:** Supabase Realtime Postgres Changes don't work through `security_invoker`
+views. DMVault uses **Broadcast from database triggers** instead (Supabase's recommended approach
+for scalability and security): an AFTER INSERT trigger calls `realtime.send()` onto a private
+per-user channel (`user:<id>:notifications`), and Realtime Authorization (RLS on
+`realtime.messages`) restricts each subscription to the caller's own topic. Clients receive no
+publish permission — only the SECURITY DEFINER trigger can broadcast. First shipped for the
+notification panel (`20260802000002_notifications_realtime.sql`).
 
 **Setup SQL:**
 

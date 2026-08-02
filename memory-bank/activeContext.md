@@ -126,6 +126,23 @@
 - [x] **Supabase Security Advisor audit & Lint 0029 cleanup** (2026-07-30): `20260730000005_harden_stats_functions.sql` & `20260730000006_clear_advisor_lint_0029.sql` — Addressed all 5 `authenticated_security_definer_function_executable` (lint 0029) warnings flagged by Supabase Security Advisor (`api.get_my_permissions`, `api.get_team_roles`, `api.list_key_directory`, `api.get_client_folder_stats`, `api.get_storage_metrics`). Added internal `private.has_permission()` authorization guards to `get_client_folder_stats` (`clients.view`, `files.view`, `dashboard.view`) and `get_storage_metrics` (`dashboard.view`, `files.view`). Refactored all 5 functions into two-tier architecture: `private.<fn>_impl()` (`SECURITY DEFINER` in non-REST `private` schema) + `api.<fn>()` (`SECURITY INVOKER` REST wrapper in `api` schema). Security Advisor audit: **0 function warnings remaining** (100% clean, excluding unconfigured external Auth leaked password protection).
 - [x] **Database table migration** (2026-08-01): `20260801000001_migrate_remaining_tables.sql` — Migrated all 7 missing tables from legacy `novault` (`application_tasks`, `company_settings`, `invoices`, `invoice_line_items`, `invoice_payments`, `notifications`, `backup_logs`) into `private` schema with `security_invoker` api views and RLS policies (22/22 legacy tables complete).
 - [x] **Dashboard RPC functions & rules cleanup** (2026-08-01): `20260801000002_dashboard_rpc_functions.sql` — Applied `api.get_dashboard_application_stats()` and `api.get_dashboard_revenue_stats()` RPCs to Supabase project `fudnknuvhfdspnlyqlgs`. Refactored dashboard frontend to consume live DB stats via Zod schemas, added `DashboardPageState` companion class, keyed all `{#each}` blocks, and eliminated mock data. svelte-check & build: **0 errors**.
+- [x] **Real-time notification panel** (2026-08-02): Ported from filechain with realtime delivery + detail modal.
+      `20260802000002_notifications_realtime.sql` — `GRANT INSERT/UPDATE/DELETE ON api.notifications`
+      (fixes a silent SELECT-only gap — the `/new-filing` fan-out could not insert through the view);
+      `private.broadcast_notification()` AFTER INSERT trigger (`SECURITY DEFINER`, pinned `search_path=''`)
+      → `realtime.send(full_row, 'new_notification', 'user:<id>:notifications', private)`;
+      RLS `notifications_receive_own` on `realtime.messages` (SELECT only, own topic only — clients
+      hold NO publish permission, only the trigger broadcasts). Chosen over Postgres Changes per
+      Supabase's "recommended for scalability and security" guidance.
+      `$lib/features/notifications/` — types.ts (zod row + broadcast envelope schemas), state.svelte.ts
+      (`NotificationsState` rune class: initial REST fetch + private channel subscribe, optimistic
+      mark-read / mark-all-read, dedup, `onNew` callback), components (`NotificationBell` — badge,
+      All/Unread tabs popover, refetch-on-open availability fallback, sonner toast on arrival;
+      `NotificationDetailDialog` — click opens modal w/ full message + absolute/relative time +
+      "Open related page" button; replaces old direct-navigation). Mounted in `AdminNavBar`.
+      shadcn `tabs` added. Title convention (no UUIDs in `message`) documented in
+      `$lib/server/services/notifications.ts`. check/lint/test(104)/build/advisors: **0 errors,
+      no new warnings** (3 pre-existing search_path warnings from dashboard/audit RPCs unrelated).
 - [x] **Forms module — IP intake wizard** (2026-08-01): `/forms` ported from filechain and rebuilt to DMVault standards.
       `20260801000003_add_file_category.sql` — new `private.file_category` enum (9 legacy FILE_CATEGORIES), `category` column on `private.file_metadata` (default `'Other'`), regenerated `api.file_metadata` view (explicit column list required drop+recreate), and `api.register_file` gained `p_category` (old 10-arg overload dropped to avoid PostgREST ambiguity; defaulted so AddFileDialog keeps working).
       **UX enhancements over the old page**: (1) background auto-save drafts — field snapshot in localStorage + staged File blobs in IndexedDB (`$lib/features/forms/drafts.ts`, per-user keys, 800ms debounce), "Draft saved … ago" header pill, and a `ResumeDraftDialog` on return that restores fields **and** heavy files; (2) direct stepper navigation (completed/visited steps clickable, future steps locked) + inline `StepErrorSummary` on Continue when mandatory fields are missing (click-to-focus links), live per-step issue badges, and a Review-step completion checklist with jump links.

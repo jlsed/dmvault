@@ -19,6 +19,7 @@
 	} from '@tabler/icons-svelte';
 	import { mode, toggleMode } from 'mode-watcher';
 	import { lockVault } from '$lib/features/files/crypto/vault';
+	import NotificationBell from '$lib/features/notifications/components/NotificationBell.svelte';
 
 	interface Props {
 		user: User;
@@ -48,6 +49,7 @@
 	<h1 class="font-heading text-lg font-semibold">{title}</h1>
 
 	<div class="ms-auto flex items-center gap-2">
+		<NotificationBell userId={user.id} />
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}

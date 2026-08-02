@@ -12,6 +12,15 @@ export interface NotificationInput {
  * RLS requires `actor_id` to equal the caller's own user id (or an
  * applications.edit holder), so the actor is always the submitting user.
  * Best-effort: a failed insert never blocks the parent workflow.
+ *
+ * Convention: `message` must reference human-readable identifiers (e.g. the
+ * application title) — never raw UUIDs. The old system appended the
+ * application UUID to the message; that is rejected here. UUIDs belong in
+ * `link`, not in user-facing text.
+ *
+ * Delivery: every inserted row is broadcast in real time by the
+ * `private.broadcast_notification()` trigger over the recipient's private
+ * channel (`user:<id>:notifications`).
  */
 export async function insertNotificationBatch(
 	supabase: SupabaseClient,
