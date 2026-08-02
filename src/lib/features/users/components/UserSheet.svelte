@@ -1,10 +1,12 @@
 <script lang="ts">
 	import * as Sheet from '$lib/shadcn/components/ui/sheet';
 	import { Badge } from '$lib/shadcn/components/ui/badge';
+	import { Button } from '$lib/shadcn/components/ui/button';
 	import { Separator } from '$lib/shadcn/components/ui/separator';
 	import UserStatusBadge from './UserStatusBadge.svelte';
 	import { getUserDisplayName, type AdminUser } from '../types';
 	import { formatDate } from '$lib/utils/formatter';
+	import { IconArrowRight } from '@tabler/icons-svelte';
 
 	interface Props {
 		data: AdminUser | null;
@@ -106,6 +108,18 @@
 						</div>
 					</dl>
 				</section>
+
+				<Separator />
+
+				<Button
+					variant="outline"
+					size="sm"
+					href="/users/{data.user_id}"
+					class="w-full gap-2 text-xs font-medium"
+				>
+					Open Full Profile
+					<IconArrowRight class="size-3.5" />
+				</Button>
 			</div>
 		{/if}
 	</Sheet.Content>

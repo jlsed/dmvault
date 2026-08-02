@@ -25,6 +25,9 @@
 | 2026-08-01 | Complete DB table migration | Migrated remaining 7 tables (`application_tasks`, `company_settings`, `invoices`, `invoice_line_items`, `invoice_payments`, `notifications`, `backup_logs`) into `private` schema with `security_invoker` api views and RLS policies (22/22 legacy tables complete) |
 | 2026-08-01 | Dashboard RPCs & rules cleanup | `get_dashboard_application_stats()` & `get_dashboard_revenue_stats()` RPCs applied to `fudnknuvhfdspnlyqlgs`; dashboard frontend refactored with Zod schemas, companion state class, and live DB stats |
 | 2026-08-02 | `/setup` set-password page | Invite flow complete: `/auth/callback` routes `type=invite` → `/setup`; invited user's single password sets login AND derives the X25519 master key via WASM; recovery-key acknowledgment → `user_secret` insert with `recovery_confirmed_at`; audit + redirect to `/login/setup-2fa`. 9 unit tests; check/lint/test 0 errors |
+| 2026-08-02 | Users module — table, sheet, invite | `/users` list (search/role/status filters, sort, quick-view sheet) + `/users/add` invite form with role-permission cards + unsaved-changes guard; `api.list_users` + `api.list_roles_with_permissions` RPCs. 12 unit tests |
+| 2026-08-02 | `/users/[id]/permissions` Edit Access | Additive-only override matrix (locked inherited grants + source badges), role preset sheet, role compare drawer, review-before-commit dialog, create/delete custom roles; `api.get_user_access` RPC + `roles_delete` RLS. 14 unit tests |
+| 2026-08-02 | `/users/[id]` profile page (4 tabs) | Shared hero+tab layout (Overview / Permissions & Roles / Assigned Client Cases / Activity & Audit Log); `api.get_user_profile_detail` RPC with effective-permission provenance; edit-in-place with role guards, dirty-state guard, blur validation, archive/restore with audit; collapsible Effective Permissions Preview; Security Summary card. 31 unit tests; check/lint/test(184)/build/advisors 0 errors |
 
 
 ### What's Left to Build
@@ -68,7 +71,7 @@
 
 - [ ] Invoice generation + PDF export
 - [ ] Audit log viewer
-- [ ] User/permission management
+- [x] User/permission management (`/users` list + invite, `/users/[id]` 4-tab profile, `/users/[id]/permissions` Edit Access)
 - [ ] System health monitoring
 - [ ] Reports
 

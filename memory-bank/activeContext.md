@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), and the `/setup` set-password page (invite flow) are complete. Next: `/application/timeline`, then remaining admin modules (invoices, audit logs UI).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, and the `/users/[id]` **user profile page** (4-tab layout: Overview / Permissions & Roles / Assigned Client Cases / Activity & Audit Log) are complete. Next: `/application/timeline`, then remaining admin modules (invoices, audit logs UI).
 
 
 ## What Has Been Done
@@ -184,6 +184,87 @@
       (ponytail until `/reset-password` ships). 9 unit tests in `page.server.test.ts`.
       check/lint/test(125): **0 errors**.
 - [ ] **NOTE for next milestone**: seed grants `users.create` to NO role (only System Admin bypasses, same as novault). If User Admins should invite staff, add `SELECT private._seed_role_perm('User Admin', 'users.create')` — flagged to user, not applied silently.
+- [x] **Users module — Edit Access page** (2026-08-02): `/users/[id]/permissions` ported from filechain
+      and rebuilt to DMVault standards, with 4 user-requested UX enhancements.
+      `20260804000001_user_access_module.sql` — `api.get_user_access(p_user_id)` two-tier RPC
+      (lint-0029 pattern, guarded by `permissions.manage`): target profile + auth email + `has_secret`
+      + `override_ids` in one call (email requires auth.users → DEFINER impl); `roles_delete` RLS
+      policy with the system-role guard **in the policy** (`is_system = false AND has_permission(…,
+      'permissions.manage')`) + `GRANT DELETE ON api.roles` — enables custom-role deletion with FK
+      RESTRICT on `user_profiles.role` as the in-use backstop (`role_permissions` cascades).
+      **Key semantic (unchanged from users module)**: overrides are **additive-only** —
+      `has_permission()` = System Admin bypass → `user_permissions` direct grant → `role_permissions`
+      fallback. There is deliberately **no per-user deny** (user decision). So the matrix shows
+      inherited grants locked (🔵 Role Default badge) vs explicit overrides (🟣 Override badge).
+      **No preset copying / no user_permissions sync on preset save** — role fallback makes preset
+      changes instant; filechain's stale-grant sync loop was not ported (documented deviation).
+      **4 enhancements**: (1) search + category chip filter bar above the matrix (`AccessMatrixToolbar`,
+      shared by user matrix / preset sheet / compare drawer); (2) semantic source badges per row;
+      (3) `ReviewAccessChangesDialog` — review-before-commit with exact diff (+ Granted / − Revoked,
+      labels not UUIDs) + optional audit note (≤200 chars → audit `changes` jsonb); (4)
+      `RoleCompareSheet` — side-by-side role comparison drawer with "differences only" toggle.
+      All 4 actions (`saveOverrides`, `saveRolePreset`, `createRole`, `deleteRole`) are zod-validated,
+      `permissions.manage`-gated (load 403 + action re-check), RLS-enforced via `locals.supabase`
+      (no service client — fixes filechain's admin-client pattern), use **server-side diffs** (never
+      wipe-and-reinsert, preserving `granted_at`/`granted_by` on untouched rows), and audit-log
+      (`Edited Account`, notice/warning) with key lists + counts + note in `changes`.
+      Feature layer: shared `AccessMatrix.svelte` (tri-state category bulk toggles, locked inherited
+      rows), `AccessMatrixToolbar`, `RolePresetList` (sidebar + Compare/New Role), `RolePresetSheet`,
+      `RoleCompareSheet`, `ReviewAccessChangesDialog`, `CreateRoleDialog`, `DeleteRoleDialog` +
+      `UserAccessPageState` companion rune class (editable sets, filters, drawer/dialog state,
+      unsaved-changes guard). "Edit Access" item (key icon) added to `UserTableRow` dropdown, gated
+      on `permissions.manage`. Unsaved-changes guard reuses `DiscardChangesDialog` (beforeNavigate +
+      beforeunload). 14 unit tests in `features/users/access.test.ts`.
+      check/lint/test(148)/build/advisors: **0 errors, no new warnings** (3 pre-existing search_path
+      warnings from dashboard/audit RPCs unrelated).
+- [x] **Users module — `/users/[id]` profile page with 4-tab layout** (2026-08-02): Ported from
+      filechain's flat profile page and rebuilt as a tabbed detail surface with 4 user-approved UX
+      enhancements. `20260804000002_user_profile_detail.sql` — `api.get_user_profile_detail(p_user_id)`
+      two-tier RPC (lint-0029 pattern, guarded by `users.view` — NULL on missing target AND on
+      insufficient privilege, no existence leak): full profile + auth email + `has_secret` +
+      **`effective_permissions`** (each catalog grant with `source: 'system'|'role'|'override'`,
+      computed via `private.has_permission` so the catalog views stay `permissions.manage`-locked).
+      **Architecture**: shared `[id]/+layout.server.ts` (target + viewer role + capability flags) and
+      `+layout.svelte` (back button, `UserProfileHeader` hero card with 4 pills, `UserProfileTabs`
+      route-link tab bar — deep-linkable, `aria-current`, Permissions tab hidden without
+      `permissions.manage`) wrapping 4 tabs.
+      **Tab 1 Overview** (`/client/[id]` design language): ACTIONS toolbar (Edit Profile / Currently
+      Editing badge, Archive↔Restore button), two-column edit-in-place detail cards
+      (`UserDetailSections` — shadcn Selects, shared `PhoneInput`, no raw `<select>`), floating
+      `UserEditDock`, `EffectivePermissionsCard` (collapsible: 12-item capability spotlight with
+      ✓/✗ + source badges, grouped full matrix, "Manage in Permissions & Roles" link, System-Admin
+      full-access notice), `UserSecuritySummaryCard` (last login w/ IP, key-event count, vault
+      status, 5 latest operations, doc-ops counter; locked state without `audit_logs.view`).
+      **`saveUser` action**: `users.edit` gate, strict zod `UpdateUserSchema` (mass-assignment
+      guard), **server-computed audit diff** (filechain trusted the client's diff — fixed),
+      RLS write via `locals.supabase` only (filechain's role-change admin-client `user_permissions`
+      wipe-and-sync deliberately NOT ported — role fallback makes it instant). **Role rules (user
+      decision)**: only System Admins may change ANY user's role; a System Admin can never change
+      their OWN role (self-demotion lockout guard) — enforced server-side via `canEditTargetRole`
+      and mirrored in the UI (locked role field with explanation). **Dirty-state guard**:
+      `beforeNavigate` → `DiscardChangesDialog`, `beforeunload` for refresh/close; **inline
+      validation on blur** (required names; phone per-country digit count via phone_format.json
+      metadata — `isValidUserPhone`), Save disabled while invalid/unchanged. **Archive/restore**:
+      `setUserStatus` action (`users.archive` gate, **self-archive blocked**, `Archived Account` /
+      `Restored Account` audit entries — the legacy system archived silently).
+      **Tab 2 Permissions & Roles**: existing Edit Access page nested under the layout (redundant
+      header removed; matrix/preset/compare/review machinery untouched).
+      **Tab 3 Assigned Client Cases**: team-scoped (`team_assigned = target.role`, RLS-scoped to
+      the viewer, `applications.view` gate with locked state; explanatory empty state for
+      administrative roles via `isCaseBearingRole`) — table with client name, StatusBadge,
+      deadline, deep-link to `/application/[id]`.
+      **Tab 4 Activity & Audit Log**: the target's own audit trail (actor_id = target, newest
+      first, 100-row window) from the RLS-gated `api.audit_logs` view — event-type icon, severity
+      badges, IP, absolute + relative timestamps; locked state without `audit_logs.view`.
+      Feature layer: `types.ts` (+`UserProfileDetailSchema`, `EffectivePermissionSchema`,
+      `UpdateUserSchema`, `UserActivityEntrySchema`, `UserCaseSchema`, `CAPABILITY_SPOTLIGHT`),
+      pure helpers `profile.ts` (phone parse/combine/validate, edit-data snapshot/payload/diff/
+      dirty, `canEditTargetRole`, `groupUserActivity`, `isCaseBearingRole`, `formatRelativeTime`),
+      7 new components, `fetchUserProfileDetail`/`fetchUserActivity`/`fetchUserTeamCases` in
+      `$lib/server/queries/users.ts`. Entry points: UserTableRow dropdown gained "Open Profile",
+      UserSheet footer gained "Open Full Profile" button. 31 unit tests in
+      `features/users/profile.test.ts`. check/lint/test(184)/build/advisors: **0 errors, no new
+      warnings** (3 pre-existing search_path warnings unrelated).
 
 
 ## Immediate Next Steps

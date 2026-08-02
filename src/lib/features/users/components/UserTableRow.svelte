@@ -6,14 +6,17 @@
 	import UserStatusBadge from './UserStatusBadge.svelte';
 	import { getUserDisplayName, type AdminUser } from '../types';
 	import { formatDate } from '$lib/utils/formatter';
-	import { IconDotsVertical, IconEye } from '@tabler/icons-svelte';
+	import { goto } from '$app/navigation';
+	import { IconDotsVertical, IconEye, IconId, IconKey } from '@tabler/icons-svelte';
 
 	interface Props {
 		user: AdminUser;
 		onQuickView: (user: AdminUser) => void;
+		/** Caller holds permissions.manage → shows the Edit Access entry point. */
+		canManageAccess?: boolean;
 	}
 
-	let { user, onQuickView }: Props = $props();
+	let { user, onQuickView, canManageAccess = false }: Props = $props();
 </script>
 
 <Table.Row
@@ -55,8 +58,16 @@
 			<DropdownMenu.Content align="end" class="w-56">
 				<DropdownMenu.Group>
 					<DropdownMenu.Item onclick={() => onQuickView(user)}>
-						<IconEye /> View Details
+						<IconEye /> Quick View
 					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => goto(`/users/${user.user_id}`)}>
+						<IconId /> Open Profile
+					</DropdownMenu.Item>
+					{#if canManageAccess}
+						<DropdownMenu.Item onclick={() => goto(`/users/${user.user_id}/permissions`)}>
+							<IconKey /> Edit Access
+						</DropdownMenu.Item>
+					{/if}
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>

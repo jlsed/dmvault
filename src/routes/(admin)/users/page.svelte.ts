@@ -25,6 +25,11 @@ export class UsersPageState {
 		this.sheetOpen = true;
 	}
 
+	/** Row double-click alternative: jump straight to the full profile page. */
+	openProfile(user: AdminUser): void {
+		goto(`/users/${user.user_id}`);
+	}
+
 	/**
 	 * Pushes updated params onto the URL; the server load re-queries Supabase.
 	 * Any change resets to page 1 unless `page` is explicitly updated.

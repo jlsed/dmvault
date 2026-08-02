@@ -40,6 +40,7 @@
 
 	const permissions = $derived(data.permissions ?? []);
 	const canCreateUser = $derived(hasPermission(permissions, 'users.create'));
+	const canManageAccess = $derived(hasPermission(permissions, 'permissions.manage'));
 
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
 	// True only when leaving this route — search/sort/filter/pagination are
@@ -249,7 +250,7 @@
 					</Table.Row>
 				{:else}
 					{#each data.users as user (user.user_id)}
-						<UserTableRow {user} onQuickView={(u) => state.openQuickView(u)} />
+						<UserTableRow {user} {canManageAccess} onQuickView={(u) => state.openQuickView(u)} />
 					{/each}
 				{/if}
 			</Table.Body>
