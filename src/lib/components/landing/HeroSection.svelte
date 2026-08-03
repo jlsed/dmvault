@@ -272,10 +272,10 @@
 		<h1
 			class="text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl"
 		>
-			<span class="block text-foreground drop-shadow-xs sm:text-3xl md:text-4xl lg:text-5xl"
+			<span class="block text-foreground drop-shadow-xs sm:text-4xl md:text-5xl lg:text-6xl"
 				>Securing your digital</span
 			>
-			<span class="block text-foreground drop-shadow-xs sm:text-3xl md:text-4xl lg:text-5xl"
+			<span class="block text-foreground drop-shadow-xs sm:text-4xl md:text-5xl lg:text-6xl"
 				>assets,</span
 			>
 

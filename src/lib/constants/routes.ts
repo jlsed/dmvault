@@ -10,7 +10,8 @@ export const protectedRoutes = [
 	'/client',
 	'/new-filing',
 	'/forms',
-	'/users'
+	'/users',
+	'/invoices'
 ];
 
 /** Routes that authenticated (and MFA-complete) users are redirected away from. */

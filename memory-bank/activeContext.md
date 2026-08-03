@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, and the `/users/[id]` **user profile page** (4-tab layout: Overview / Permissions & Roles / Assigned Client Cases / Activity & Audit Log) are complete. Next: `/application/timeline`, then remaining admin modules (invoices, audit logs UI).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), and `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
 
 
 ## What Has Been Done
@@ -184,44 +184,44 @@
       (ponytail until `/reset-password` ships). 9 unit tests in `page.server.test.ts`.
       check/lint/test(125): **0 errors**.
 - [ ] **NOTE for next milestone**: seed grants `users.create` to NO role (only System Admin bypasses, same as novault). If User Admins should invite staff, add `SELECT private._seed_role_perm('User Admin', 'users.create')` — flagged to user, not applied silently.
-- [x] **Users module — Edit Access page** (2026-08-02): `/users/[id]/permissions` ported from filechain
-      and rebuilt to DMVault standards, with 4 user-requested UX enhancements.
-      `20260804000001_user_access_module.sql` — `api.get_user_access(p_user_id)` two-tier RPC
-      (lint-0029 pattern, guarded by `permissions.manage`): target profile + auth email + `has_secret`
-      + `override_ids` in one call (email requires auth.users → DEFINER impl); `roles_delete` RLS
-      policy with the system-role guard **in the policy** (`is_system = false AND has_permission(…,
-      'permissions.manage')`) + `GRANT DELETE ON api.roles` — enables custom-role deletion with FK
-      RESTRICT on `user_profiles.role` as the in-use backstop (`role_permissions` cascades).
-      **Key semantic (unchanged from users module)**: overrides are **additive-only** —
-      `has_permission()` = System Admin bypass → `user_permissions` direct grant → `role_permissions`
-      fallback. There is deliberately **no per-user deny** (user decision). So the matrix shows
-      inherited grants locked (🔵 Role Default badge) vs explicit overrides (🟣 Override badge).
-      **No preset copying / no user_permissions sync on preset save** — role fallback makes preset
-      changes instant; filechain's stale-grant sync loop was not ported (documented deviation).
-      **4 enhancements**: (1) search + category chip filter bar above the matrix (`AccessMatrixToolbar`,
-      shared by user matrix / preset sheet / compare drawer); (2) semantic source badges per row;
-      (3) `ReviewAccessChangesDialog` — review-before-commit with exact diff (+ Granted / − Revoked,
-      labels not UUIDs) + optional audit note (≤200 chars → audit `changes` jsonb); (4)
-      `RoleCompareSheet` — side-by-side role comparison drawer with "differences only" toggle.
-      All 4 actions (`saveOverrides`, `saveRolePreset`, `createRole`, `deleteRole`) are zod-validated,
-      `permissions.manage`-gated (load 403 + action re-check), RLS-enforced via `locals.supabase`
-      (no service client — fixes filechain's admin-client pattern), use **server-side diffs** (never
-      wipe-and-reinsert, preserving `granted_at`/`granted_by` on untouched rows), and audit-log
-      (`Edited Account`, notice/warning) with key lists + counts + note in `changes`.
-      Feature layer: shared `AccessMatrix.svelte` (tri-state category bulk toggles, locked inherited
-      rows), `AccessMatrixToolbar`, `RolePresetList` (sidebar + Compare/New Role), `RolePresetSheet`,
-      `RoleCompareSheet`, `ReviewAccessChangesDialog`, `CreateRoleDialog`, `DeleteRoleDialog` +
-      `UserAccessPageState` companion rune class (editable sets, filters, drawer/dialog state,
-      unsaved-changes guard). "Edit Access" item (key icon) added to `UserTableRow` dropdown, gated
-      on `permissions.manage`. Unsaved-changes guard reuses `DiscardChangesDialog` (beforeNavigate +
-      beforeunload). 14 unit tests in `features/users/access.test.ts`.
-      check/lint/test(148)/build/advisors: **0 errors, no new warnings** (3 pre-existing search_path
-      warnings from dashboard/audit RPCs unrelated).
-- [x] **Users module — `/users/[id]` profile page with 4-tab layout** (2026-08-02): Ported from
-      filechain's flat profile page and rebuilt as a tabbed detail surface with 4 user-approved UX
-      enhancements. `20260804000002_user_profile_detail.sql` — `api.get_user_profile_detail(p_user_id)`
-      two-tier RPC (lint-0029 pattern, guarded by `users.view` — NULL on missing target AND on
-      insufficient privilege, no existence leak): full profile + auth email + `has_secret` +
+- [x] **Invoices module — `/invoices/new` creation wizard + 42501 grant fix** (2026-08-03):
+      `20260803000004_invoice_base_grants_and_numbering.sql` — **root cause of the /invoices
+      42501 errors**: 20260801000001 granted SELECT on the api.* views but never on the
+      underlying private.* base tables (security_invoker views require BOTH — same bug class
+      as the notifications fix). Granted base-table + view DML privileges for ALL six tables
+      from that migration (invoices, invoice_line_items, invoice_payments, application_tasks,
+      company_settings, backup_logs). Also ported from novault (never migrated):
+      `invoice_number_seq`/`receipt_number_seq` + `trg_generate_invoice_number`
+      (`INV-YYYY-000001`) / `trg_generate_receipt_number` (`RCT-YYYY-000001`) triggers and
+      `private.update_invoice_on_payment()` (SECURITY DEFINER, pinned `search_path=''` — keeps
+      amount_paid/ewt/status in sync without RLS silently filtering its aggregate).
+      MCP-verified: grants audit, `SET ROLE authenticated` smoke test (no more 42501),
+      rolled-back insert returns `INV-2026-000001`, advisors: no new warnings.
+      **The 4 requested UX enhancements**: (1) **inline TIN modal** — the missing-TIN warning
+      gained an "Add TIN now" button opening `ClientTinDialog` (`?/updateClientTin` action,
+      `clients.edit`-gated, `UpdateClientTinSchema`, server-computed `Edited Client` audit
+      diff; local state updated in place — zero navigation/draft loss); (2) **searchable
+      comboboxes** — new shared `$lib/shared/components/EntityCombobox.svelte` (fuzzy search
+      via `$lib/utils/fuzzy.ts` token+subsequence scorer, full ↑/↓/Enter/Esc keyboard nav,
+      snippet-driven rich rows) powering `ClientCombobox` (name/TIN/email, inline TIN badges)
+      and `ApplicationCombobox` (title/app #, client-scoped); (3) **line-item drag-and-drop** —
+      `LineItemsTable.svelte` (shadcn Table per the application-page pattern): grip-handle
+      HTML5 DnD with drop indicator + keyboard-accessible hover/focus chevron move buttons +
+      per-row Duplicate button; (4) **localStorage draft auto-save** — `drafts.ts` (per-user
+      key, zod-validated snapshot, 800ms debounce, `draftReady` gate so the resume prompt
+      never gets overwritten), "Draft saved … ago" header pill, `InvoiceDraftDialog`
+      resume/discard prompt, cleared on successful create.
+      `create.ts` holds `CreateInvoiceSchema` (strict zod, mass-assignment guard),
+      `computeVatBreakdown` (VAT-inclusive semantics ported verbatim), picker-row schemas, and
+      pure `createLineItem`/`duplicateLineItem`/`moveLineItem` helpers. Server action
+      `createInvoice`: session + `invoices.create` re-check, application↔client ownership
+      verification, server-side VAT compute, RLS-enforced inserts via `locals.supabase` only,
+      `Created Invoice` audit entry (notice). Post-create redirects to `/invoices` with toast
+      (`/invoices/[id]` not built yet). `/invoices` list header gained a permission-gated
+      "New Invoice" button. `NewInvoicePageState` companion class in `page.svelte.ts`
+      (⚠️ instance must be named `form`, NOT `state` — a `state` variable collides with the
+      `$state` rune in the same file). 43 new unit tests (VAT breakdown, fuzzy matcher,
+      schemas, line-item helpers, drafts). check/lint/test(249)/build/advisors: **0 errors**.
       **`effective_permissions`** (each catalog grant with `source: 'system'|'role'|'override'`,
       computed via `private.has_permission` so the catalog views stay `permissions.manage`-locked).
       **Architecture**: shared `[id]/+layout.server.ts` (target + viewer role + capability flags) and
@@ -265,6 +265,43 @@
       UserSheet footer gained "Open Full Profile" button. 31 unit tests in
       `features/users/profile.test.ts`. check/lint/test(184)/build/advisors: **0 errors, no new
       warnings** (3 pre-existing search_path warnings unrelated).
+- [x] **Invoices module — `/invoices/[id]` detail page + 3 requested enhancements** (2026-08-03):
+      Ported from filechain and rebuilt to DMVault standards. `20260804000003_payment_proofs_bucket.sql`
+      — private `payment-proofs` storage bucket (signed-URL-only, storage RLS gated by
+      `invoices.view` SELECT / `invoices.edit` INSERT via `private.has_permission`, no
+      UPDATE/DELETE — immutable proofs, `{invoice_id}/{uuid}.{ext}` paths). **User decision:
+      proofs are NOT zero-knowledge encrypted** — operational receipts any authorized finance
+      staff must view/download instantly without a vault unlock.
+      **Load**: UUID-only routing (invalid id or RLS-invisible row → 404); `fetchInvoiceDetail`
+      (invoice + billing embed incl. TIN/address/business style, line items by sort_order,
+      payments w/ `user_profiles` embed, company settings singleton); `fetchInvoiceActivity`
+      only when viewer holds `audit_logs.view` (locked state otherwise — RLS would silently
+      return zero rows). **Actions** (all `invoices.edit`-gated + server re-read status
+      guards): `sendInvoice` (Draft→`Issued`, `Edited Invoice`/"Sent Invoice" audit, notice),
+      `cancelInvoice` (blocks Paid/Cancelled, proper `CancelInvoiceDialog` replaces legacy
+      `window.confirm`, warning audit), `recordPayment` (strict `RecordPaymentSchema`,
+      server-recomputed EWT, balance guard, proof path validated regex+invoice-prefix,
+      `Recorded Payment` audit w/ receipt number). Payment sync trigger (20260803000004)
+      auto-updates amount_paid/ewt/status.
+      **The 3 requested enhancements**: (1) **Aging Alert Indicator** — `AgingAlertBadge`
+      ("14 Days Overdue") next to the status badge; `getAgingAlertDays()` = receivable &&
+      past due, computed from `due_date` (never the stored `Overdue` flag — also catches the
+      Issued-past-due drift case); (2) **`ProofLightbox`** — full-screen interactive proof
+      viewer replacing the basic modal: zoom (buttons + wheel, 25–500%), drag-to-pan, 90°
+      rotation, reset, direct download (blob → `proof-{receipt}.{ext}`), keyboard shortcuts
+      (Esc/+/-/0/R), signed URL via browser client (300s); (3) **`InvoiceActivityCard`** —
+      collapsible audit timeline matched by invoice number in `details` + the 4 invoice
+      event types (no schema change, retroactive): event icons, severity badges, absolute +
+      relative timestamps, IP addresses; locked state without `audit_logs.view`.
+      Feature layer: `types.ts` (+line item/payment/company/activity schemas, aging helper),
+      `payments.ts` (PAYMENT_METHODS/EWT_RATES ported, `RecordPaymentSchema`, EWT math,
+      proof-path helpers), 9 components (preview, summary, history, payment dialog w/ shadcn
+      Selects — no raw `<select>` like legacy, lightbox, activity, cancel dialog, aging badge),
+      `InvoiceDetailPageState` companion class. Wiring: InvoiceSheet "Open Full Invoice"
+      footer button; `/invoices/new` post-create redirect now lands on `/invoices/[id]`.
+      20 unit tests in `payments.test.ts`. check/lint/test(271): **0 errors**; advisors:
+      no new warnings (3 pre-existing search_path + 1 auth leaked-password, unrelated).
+      Production build skipped per user request.
 
 
 ## Immediate Next Steps

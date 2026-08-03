@@ -61,6 +61,15 @@ export function formatBytes(bytes: number | null | undefined): string {
 }
 
 /**
+ * Formats a number as Philippine pesos, e.g. "₱11,200.00". Null-safe.
+ */
+export function formatCurrency(value: number | string | null | undefined): string {
+	const num = Number(value ?? 0);
+	const safe = Number.isFinite(num) ? num : 0;
+	return `₱${safe.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/**
  * Formats a person's name as "F. M. Last" — first/middle initials + surname.
  * Matches the display format used in audit log entries.
  */
