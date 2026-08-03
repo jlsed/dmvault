@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), and `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), and `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
 
 
 ## What Has Been Done
@@ -302,6 +302,45 @@
       20 unit tests in `payments.test.ts`. check/lint/test(271): **0 errors**; advisors:
       no new warnings (3 pre-existing search_path + 1 auth leaked-password, unrelated).
       Production build skipped per user request.
+- [x] **Settings module — `/settings` Company Details page + 3 requested enhancements** (2026-08-03):
+      Ported from filechain's `settings/company` and rebuilt to DMVault standards; nav renamed
+      "Settings" → **"Company Details"** (navigation.ts IconBuilding + AdminNavBar dropdown),
+      `/settings` added to `protectedRoutes`. `20260804000004_company_settings_history.sql` —
+      `private.company_settings_history` (append-only, 9-field snapshots + `changed_by` →
+      user_profiles + `valid_from`/`valid_to` effective windows), AFTER UPDATE trigger
+      `private.log_company_settings_change()` (SECURITY DEFINER, pinned `search_path=''`,
+      `changed_by = auth.uid()` — sole writer, same pattern as file_ledger), RLS SELECT gated
+      by `settings.view` (no write policies), `api.company_settings_history` security_invoker
+      view + base-table grant (20260803000004 bug class avoided). MCP-verified: rolled-back
+      update snapshots OLD values; a committed row with a real session UUID confirms
+      `auth.uid()` capture end-to-end; advisors: no new warnings.
+      **The 3 requested enhancements**: (1) **TIN auto-masking** — shared `TinInput.svelte` +
+      `$lib/utils/tin.ts` (`formatTin` groups 3-3-3-3 as you type, digit-strip, 12-digit cap,
+      `isValidTin` 9/12-digit check); used for company + printer TIN and retrofitted into
+      `ClientTinDialog`; (2) **ATP validity indicator** — `getAtpValidity()` (BIR 5-year
+      window, 180-day warning) + `AtpValidityBadge` (emerald valid-until / amber expires-in-N-days /
+      red expired) next to the ATP Date Issued field and in the preview footer; (3) **live
+      invoice preview** — `InvoicePreviewPane` mirrors `InvoicePreviewCard`'s BIR header/footer,
+      updating in real time (sticky right rail on xl, stacks below on mobile) with a
+      Saved/Unsaved indicator. **Bonus: Audit & Change History tab** — `buildSettingsTimeline()`
+      chains trigger snapshots into revision events (successor diffing: newest snapshot → live
+      row), `SettingsHistoryTimeline` shows the current registration (in-effect-since + setter)
+      and per-event changer, absolute+relative timestamps, effective ranges, and red/green
+      old → new field chips.
+      **Page design** (client/[id] edit-in-place pattern): read-only cards → "Edit Details"
+      (settings.company-gated — System Admin only, matching legacy) → floating `SettingsEditDock`
+      + dirty-state guard (`beforeNavigate` → `SettingsDiscardDialog`, `beforeunload`) + inline
+      TIN validation; shadcn Tabs (Company Details / Audit & Change History), shadcn Select for
+      VAT status + shared `DatePicker.svelte` (ported from applications' EditDatePicker, gained
+      `onValueChange`) replacing legacy raw `<select>`/`<input type="date">`. `updateSettings`
+      action: session + `settings.company` re-check, strict `UpdateCompanySettingsSchema`
+      (mass-assignment guard, TIN/date regex), **server-computed audit diff** (no-op short-circuit),
+      RLS write via `locals.supabase` only, `Edited Company Settings` audit (notice + changes + IP).
+      Feature layer `$lib/features/settings/` (types.ts — canonical `CompanySettingsSchema`,
+      re-exported by invoices/types.ts; helpers.ts — ATP validity, labeled diffs, timeline;
+      7 components), `$lib/server/queries/settings.ts` (zod-parsed fetches, history embeds
+      changer profile via `user_profiles!left`), `SettingsPageState` companion class.
+      30 unit tests (tin utils, ATP windows, diffs, timeline). check/lint/test(301): **0 errors**.
 
 
 ## Immediate Next Steps

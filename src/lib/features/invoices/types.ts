@@ -264,22 +264,10 @@ export const InvoicePaymentSchema = z.object({
 
 export type InvoicePayment = z.infer<typeof InvoicePaymentSchema>;
 
-/** Singleton row of `api.company_settings` (BIR invoice header/footer). */
-export const CompanySettingsSchema = z.object({
-	id: z.number().int(),
-	company_name: z.string(),
-	registered_address: z.string(),
-	tin: z.string(),
-	vat_status: z.string(),
-	contact_info: z.string(),
-	printer_name: z.string().nullable(),
-	printer_tin: z.string().nullable(),
-	atp_number: z.string().nullable(),
-	atp_date_issued: z.string().nullable(),
-	updated_at: z.string()
-});
-
-export type CompanySettings = z.infer<typeof CompanySettingsSchema>;
+/** Singleton row of `api.company_settings` (BIR invoice header/footer).
+ *  Canonical definition lives in the settings feature — re-exported here so
+ *  existing invoice imports keep working. */
+export { CompanySettingsSchema, type CompanySettings } from '$lib/features/settings/types';
 
 /** Audit event types that constitute an invoice's lifecycle trail. */
 export const INVOICE_AUDIT_EVENT_TYPES = [

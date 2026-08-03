@@ -87,7 +87,7 @@
 						{#snippet child({ props })}
 							<a href="/settings" {...props}>
 								<IconSettings />
-								Account Settings
+								Company Details
 							</a>
 						{/snippet}
 					</DropdownMenu.Item>

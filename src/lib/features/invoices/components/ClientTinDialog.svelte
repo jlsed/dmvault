@@ -1,12 +1,12 @@
 <script lang="ts">
 	import * as Dialog from '$lib/shadcn/components/ui/dialog';
 	import { Button } from '$lib/shadcn/components/ui/button';
-	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Label } from '$lib/shadcn/components/ui/label';
 	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import { enhance } from '$app/forms';
 	import { toast } from 'svelte-sonner';
 	import { getClientDisplayName } from '$lib/features/clients/types';
+	import TinInput from '$lib/shared/components/TinInput.svelte';
 	import type { InvoiceClientOption } from '../create';
 
 	/**
@@ -84,17 +84,16 @@
 
 			<div class="mt-2 flex flex-col gap-2">
 				<Label for="tin-input">Tax Identification Number (TIN)</Label>
-				<Input
+				<TinInput
 					id="tin-input"
 					name="tin"
 					bind:value={tin}
 					placeholder="e.g., 123-456-789-000"
 					disabled={submitting}
-					autocomplete="off"
-					maxlength={32}
 				/>
 				<p class="text-xs text-muted-foreground">
-					Saved to the client profile — visible on all future invoices for this client.
+					Auto-formatted as you type. Saved to the client profile — visible on all future invoices
+					for this client.
 				</p>
 			</div>
 

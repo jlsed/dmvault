@@ -1,4 +1,5 @@
 import {
+	IconBuilding,
 	IconChartBar,
 	IconClipboardList,
 	IconFileDescription,
@@ -7,7 +8,6 @@ import {
 	IconHeartbeat,
 	IconLayoutDashboard,
 	IconReceipt,
-	IconSettings,
 	IconUserCog,
 	IconUsers,
 	type Icon as TablerIcon
@@ -50,7 +50,7 @@ export const adminNav: NavGroup[] = [
 			{ title: 'Users', href: '/users', icon: IconUserCog },
 			{ title: 'Audit Logs', href: '/audit-logs', icon: IconClipboardList },
 			{ title: 'System Health', href: '/system-health', icon: IconHeartbeat },
-			{ title: 'Settings', href: '/settings', icon: IconSettings }
+			{ title: 'Company Details', href: '/settings', icon: IconBuilding }
 		]
 	}
 ];
