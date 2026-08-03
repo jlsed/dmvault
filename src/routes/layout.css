@@ -60,11 +60,11 @@
 	--border: oklch(1 0 0 / 10%);
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.547 0.021 43.1);
-	--chart-1: oklch(0.905 0.182 98.111);
-	--chart-2: oklch(0.795 0.184 86.047);
-	--chart-3: oklch(0.681 0.162 75.834);
-	--chart-4: oklch(0.554 0.135 66.442);
-	--chart-5: oklch(0.476 0.114 61.907);
+	--chart-1: oklch(0.7661 0.1386 63.54);
+	--chart-2: oklch(0.7404 0.1399 58.99);
+	--chart-3: oklch(0.7058 0.1414 53.82);
+	--chart-4: oklch(0.6734 0.1427 48.79);
+	--chart-5: oklch(0.6234 0.1439 42.01);
 	--sidebar: oklch(0.214 0.009 43.1);
 	--sidebar-foreground: oklch(0.986 0.002 67.8);
 	--sidebar-primary: oklch(0.79 0.02 201.92);
