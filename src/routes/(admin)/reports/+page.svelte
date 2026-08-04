@@ -1,0 +1,184 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { invalidate } from '$app/navigation';
+	import { navigating } from '$app/state';
+	import type { PageProps } from './$types';
+	import { ReportsPageState } from './page.svelte';
+	import { Button } from '$lib/shadcn/components/ui/button';
+	import * as Empty from '$lib/shadcn/components/ui/empty';
+	import AuditReportView from '$lib/features/reports/components/AuditReportView.svelte';
+	import ClientStatsReportView from '$lib/features/reports/components/ClientStatsReportView.svelte';
+	import ExportPdfButton from '$lib/features/reports/components/ExportPdfButton.svelte';
+	import FilingsReportView from '$lib/features/reports/components/FilingsReportView.svelte';
+	import ReportLockedCard from '$lib/features/reports/components/ReportLockedCard.svelte';
+	import ReportPeriodBar from '$lib/features/reports/components/ReportPeriodBar.svelte';
+	import ReportTypeSelector from '$lib/features/reports/components/ReportTypeSelector.svelte';
+	import { buildClientsPdf } from '$lib/features/reports/pdf/clients';
+	import { buildFilingsPdf } from '$lib/features/reports/pdf/filings';
+	import { buildIntegrityPdf } from '$lib/features/reports/pdf/integrity';
+	import { REPORT_TYPE_META, type ReportType } from '$lib/features/reports/types';
+	import { IconAlertCircle, IconReportAnalytics } from '@tabler/icons-svelte';
+
+	let { data }: PageProps = $props();
+
+	const pageState = new ReportsPageState();
+
+	// Same-route param changes keep the previous payload rendered — the dim +
+	// "Updating report…" pill is the optimistic indicator until data swaps in.
+	const isUpdating = $derived(navigating.to !== null);
+
+	const hasData = $derived(
+		(data.filters.report === 'filings' && data.filings !== null) ||
+			(data.filters.report === 'clients' && data.clientStats !== null) ||
+			(data.filters.report === 'integrity' && data.audit !== null)
+	);
+	const canExport = $derived(data.canGenerate && hasData && !data.error && !isUpdating);
+
+	const pdfFilename = $derived(
+		`${REPORT_TYPE_META[data.filters.report].pdfBaseName}_${data.periodLabel.replace(/[\s,–]/g, '_')}`
+	);
+
+	let exportForm = $state<HTMLFormElement | null>(null);
+
+	async function buildPdf(): Promise<void> {
+		const meta = {
+			periodLabel: data.periodLabel,
+			generatedAt: data.generatedAt,
+			filename: pdfFilename
+		};
+		if (data.filters.report === 'filings' && data.filings) {
+			await buildFilingsPdf(data.filings, meta);
+		} else if (data.filters.report === 'clients' && data.clientStats) {
+			await buildClientsPdf(data.clientStats, meta);
+		} else if (data.filters.report === 'integrity' && data.audit) {
+			await buildIntegrityPdf(data.audit, meta);
+		} else {
+			throw new Error('No report data available to export.');
+		}
+		// Audit trail (fire-and-forget; result intentionally unused)
+		exportForm?.requestSubmit();
+	}
+</script>
+
+<svelte:head>
+	<title>Reports | DMVault IP Consultancy</title>
+	<meta
+		name="description"
+		content="Generate filing, client statistics, and data integrity reports with configurable periods and PDF export."
+	/>
+</svelte:head>
+
+<div class="flex flex-col gap-4">
+	<!-- Header -->
+	<div class="flex flex-wrap items-end justify-between gap-3">
+		<div class="flex flex-col gap-1">
+			<h2 class="font-heading text-2xl font-bold tracking-tight">Reports</h2>
+			<p class="text-sm text-muted-foreground">
+				Business insights & compliance reporting — pick a report, tune the period, export to PDF
+			</p>
+		</div>
+		{#if data.canGenerate}
+			<ExportPdfButton {buildPdf} disabled={!canExport} />
+		{/if}
+	</div>
+
+	<!-- Report type cards -->
+	<ReportTypeSelector
+		selected={data.filters.report}
+		onselect={(type: ReportType) => pageState.selectReport(type)}
+	/>
+
+	<!-- Period presets + pickers -->
+	<ReportPeriodBar
+		preset={data.filters.preset}
+		month={data.filters.month}
+		from={data.filters.from}
+		to={data.filters.to}
+		monthOptions={data.monthOptions}
+		updating={isUpdating}
+		onSelectPreset={(preset) =>
+			pageState.selectPreset(preset, {
+				newestMonthKey: data.monthOptions[0]?.value ?? '',
+				range: data.range
+			})}
+		onSelectMonth={(key) => pageState.selectMonth(key)}
+		onCustomRange={(from, to) => pageState.setCustomRange(from, to)}
+	/>
+
+	<!-- Live preview -->
+	{#if data.error}
+		<div class="rounded-lg border border-border/80 bg-card">
+			<Empty.Root class="py-16">
+				<Empty.Header>
+					<Empty.Media variant="icon"><IconAlertCircle /></Empty.Media>
+					<Empty.Title>Failed to generate report</Empty.Title>
+					<Empty.Description>{data.error}</Empty.Description>
+				</Empty.Header>
+				<Empty.Content>
+					<Button variant="outline" size="sm" onclick={() => invalidate('db:reports')}>
+						Try Again
+					</Button>
+				</Empty.Content>
+			</Empty.Root>
+		</div>
+	{:else if data.filters.report === 'integrity' && data.auditLocked}
+		<ReportLockedCard
+			title="Restricted report"
+			description="The Data Integrity & Security report contains sensitive audit data and requires the audit_logs.view permission. Contact a System Administrator to request access."
+		/>
+	{:else}
+		<div
+			class="transition-opacity duration-200 {isUpdating ? 'pointer-events-none opacity-60' : ''}"
+			aria-busy={isUpdating}
+		>
+			{#if data.filters.report === 'filings' && data.filings}
+				<FilingsReportView
+					report={data.filings}
+					periodLabel={data.periodLabel}
+					generatedAt={data.generatedAt}
+					comparisonCaption={data.comparisonCaption}
+				/>
+			{:else if data.filters.report === 'clients' && data.clientStats}
+				<ClientStatsReportView
+					report={data.clientStats}
+					periodLabel={data.periodLabel}
+					generatedAt={data.generatedAt}
+				/>
+			{:else if data.filters.report === 'integrity' && data.audit}
+				<AuditReportView
+					report={data.audit}
+					periodLabel={data.periodLabel}
+					generatedAt={data.generatedAt}
+				/>
+			{:else}
+				<div class="rounded-lg border border-dashed bg-muted/20">
+					<Empty.Root class="py-16">
+						<Empty.Header>
+							<Empty.Media variant="icon"><IconReportAnalytics /></Empty.Media>
+							<Empty.Title>No report data</Empty.Title>
+							<Empty.Description>
+								Select a report type and period to generate the report.
+							</Empty.Description>
+						</Empty.Header>
+					</Empty.Root>
+				</div>
+			{/if}
+		</div>
+	{/if}
+</div>
+
+<!-- Hidden enhanced form: fires the Generated Report audit entry after PDF export -->
+<form
+	method="POST"
+	action="?/logExport"
+	use:enhance={() => {
+		// Audit ping only — no page update/invalidation needed.
+		return async () => {};
+	}}
+	bind:this={exportForm}
+	class="hidden"
+	aria-hidden="true"
+>
+	<input type="hidden" name="report" value={data.filters.report} />
+	<input type="hidden" name="period" value={data.periodLabel} />
+</form>

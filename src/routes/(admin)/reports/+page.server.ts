@@ -1,0 +1,145 @@
+import { error, fail } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { hasPermission } from '$lib/constants/permissions';
+import {
+	comparisonLabel,
+	formatPeriodLabel,
+	listRecentMonthKeys,
+	type ReportPreset
+} from '$lib/features/reports/presets';
+import {
+	REPORT_TYPE_META,
+	REPORT_TYPES,
+	type AuditReport,
+	type ClientStatsReport,
+	type FilingsReport,
+	type ReportType
+} from '$lib/features/reports/types';
+import {
+	fetchAuditReport,
+	fetchClientStatsReport,
+	fetchFilingsReport,
+	parseReportQuery
+} from '$lib/server/queries/reports';
+import { insertAuditLog } from '$lib/server/services/audit';
+import { formatName } from '$lib/utils/formatter';
+
+interface ReportsPageData {
+	filters: {
+		report: ReportType;
+		preset: ReportPreset;
+		month: string | null;
+		from: string | null;
+		to: string | null;
+	};
+	range: { from: string; to: string };
+	periodLabel: string;
+	comparisonCaption: string;
+	monthOptions: { value: string; label: string }[];
+	generatedAt: string;
+	/** True when the integrity report is selected but the viewer lacks audit_logs.view. */
+	auditLocked: boolean;
+	canGenerate: boolean;
+	filings: FilingsReport | null;
+	clientStats: ClientStatsReport | null;
+	audit: AuditReport | null;
+	error: string | null;
+}
+
+export const load = (async ({ url, depends, locals: { supabase, safeGetSession } }) => {
+	depends('db:reports');
+
+	const { session } = await safeGetSession();
+	if (!session) error(401, 'Unauthorized.');
+
+	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
+	const perms: string[] = permissions ?? [];
+	if (!hasPermission(perms, 'reports.view')) {
+		error(403, 'You do not have permission to view reports.');
+	}
+
+	const today = new Date();
+	const query = parseReportQuery(url.searchParams, today);
+	const auditLocked = query.report === 'integrity' && !hasPermission(perms, 'audit_logs.view');
+
+	const base: ReportsPageData = {
+		filters: {
+			report: query.report,
+			preset: query.preset,
+			month: query.month,
+			from: query.from,
+			to: query.to
+		},
+		range: query.range,
+		periodLabel: formatPeriodLabel(query.range, query.preset),
+		comparisonCaption: comparisonLabel(query.range),
+		monthOptions: listRecentMonthKeys(today),
+		generatedAt: today.toLocaleDateString('en-US', {
+			month: 'long',
+			day: 'numeric',
+			year: 'numeric'
+		}),
+		auditLocked,
+		canGenerate: hasPermission(perms, 'reports.generate'),
+		filings: null,
+		clientStats: null,
+		audit: null,
+		error: null
+	};
+
+	try {
+		if (query.report === 'filings') {
+			base.filings = await fetchFilingsReport(supabase, query.range);
+		} else if (query.report === 'clients') {
+			base.clientStats = await fetchClientStatsReport(supabase);
+		} else if (!auditLocked) {
+			base.audit = await fetchAuditReport(supabase, query.range);
+		}
+		return base;
+	} catch (err) {
+		console.error('Failed to load report:', err);
+		base.error =
+			'We encountered an error while generating the report. The server might be temporarily unavailable. Please try again.';
+		return base;
+	}
+}) satisfies PageServerLoad;
+
+export const actions = {
+	/** Audit trail entry for PDF exports (fire-and-forget from the client). */
+	logExport: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { message: 'Unauthorized.' });
+
+		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
+		if (!hasPermission(permissions ?? [], 'reports.generate')) {
+			return fail(403, { message: 'You do not have permission to generate reports.' });
+		}
+
+		const formData = await request.formData();
+		const rawReport = String(formData.get('report') ?? '');
+		const reportType = (REPORT_TYPES as readonly string[]).includes(rawReport)
+			? (rawReport as ReportType)
+			: null;
+		const period = String(formData.get('period') ?? '').slice(0, 100);
+		if (!reportType || !period) return fail(400, { message: 'Invalid export payload.' });
+
+		const { data: profile } = await supabase.schema('api').rpc('get_my_profile');
+		const actor = Array.isArray(profile) ? profile[0] : profile;
+		const actorName = actor
+			? formatName(actor.first_name ?? '', actor.middle_name, actor.last_name ?? '')
+			: (session.user.email ?? 'Unknown');
+
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actorName} exported the ${REPORT_TYPE_META[reportType].title} (${period}) as PDF`,
+			severityLevel: 'notice',
+			ipAddress,
+			eventType: 'Generated Report'
+		});
+
+		return { ok: true };
+	}
+} satisfies Actions;

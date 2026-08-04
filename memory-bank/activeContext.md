@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), and `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), and `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
 
 
 ## What Has Been Done
@@ -341,6 +341,39 @@
       7 components), `$lib/server/queries/settings.ts` (zod-parsed fetches, history embeds
       changer profile via `user_profiles!left`), `SettingsPageState` companion class.
       30 unit tests (tin utils, ATP windows, diffs, timeline). check/lint/test(301): **0 errors**.
+- [x] **Reports module — `/reports` hub + preset chips & optimistic live preview** (2026-08-04):
+      Ported from filechain and rebuilt to DMVault standards. `20260804000005_reports_module.sql`
+      — three two-tier aggregate RPCs (dashboard/lint-0029 pattern): `api.get_report_filings(p_from,
+      p_to)` (Monthly Filing: by-type filings, current+prev revenue, 6-month trend, company header),
+      `api.get_report_client_stats()` (client type totals, nationality ranking, top-10 clients by
+      filings, filing split — all-time), `api.get_report_audit(p_from, p_to)` (severity counts,
+      event breakdown, top users, top-10 security alerts, 6-month trend). **Key design decision
+      (user-confirmed)**: RLS gap — a Finance Officer holds `reports.view` but can't read
+      ip_applications/client_profiles/audit_logs directly, so RPCs return AGGREGATES ONLY across
+      the boundary (base-table RLS untouched). Guards: `reports.view` (all) + `audit_logs.view`
+      (integrity — defense in depth; Finance Officer sees a `ReportLockedCard`). `SET search_path=''`
+      on impls AND wrappers (`20260804000006` — cleared all 3 lint-0011 warnings; advisors: no new
+      warnings). MCP-verified: unauthenticated → access denied; System Admin JWT → valid payloads.
+      **Prev-window fix**: calendar-month ranges compare to the previous calendar month; other
+      ranges to the equal-length preceding window (legacy anchored prev to the selected month even
+      in custom mode — inconsistent). **The 2 requested enhancements**: (1) **preset chips** —
+      This Month / Last Month / This Quarter / YTD / Last 30 / Last 90 + Specific Month (shadcn
+      Select, no raw `<select>`) + Custom (shared `DateRangePicker`); (2) **optimistic live
+      preview** — no Generate button; report auto-loads and re-fetches on any config change via
+      same-route `goto(keepFocus, noScroll)` with URL params as source of truth (deep-linkable);
+      previous payload stays rendered dimmed + "Updating report…" pill while `navigating` is
+      in-flight (no full page state transition). **Design**: charts hand-rolled (SVG donut, CSS
+      bar rows, SVG line chart) matching the dashboard's no-chart-lib language; 3 document-style
+      previews (doc header/footer + key highlights) mirroring the PDF. **PDF export**: ported
+      `PdfReportBuilder` + 3 narrative builders to `$lib/features/reports/pdf/` (jsPDF, logo
+      base64 asset ported); gated by `reports.generate`; `?/logExport` action writes a
+      `Generated Report` audit entry (legacy exported silently). Feature layer:
+      `$lib/features/reports/` (types.ts — zod payload schemas + formatters; presets.ts — UTC
+      date math; analysis.ts — shared highlight/breakdown computations for preview AND PDF;
+      pdf/; 12 components), `$lib/server/queries/reports.ts` (parseReportQuery + 3 RPC fetches),
+      `ReportsPageState` companion. `/reports` added to `protectedRoutes`. 40 unit tests
+      (presets, analysis, query parsing). check/lint/test(339): **0 errors**; advisors: no new
+      warnings.
 
 
 ## Immediate Next Steps

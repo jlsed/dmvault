@@ -12,6 +12,7 @@ export const protectedRoutes = [
 	'/forms',
 	'/users',
 	'/invoices',
+	'/reports',
 	'/settings'
 ];
 
