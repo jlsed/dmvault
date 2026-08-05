@@ -5,7 +5,7 @@ name: Health Sample Cron
 # with the CRON_SECRET Bearer token, same as Vercel's cron would.
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch: # manual trigger from the Actions tab
 
 jobs:
