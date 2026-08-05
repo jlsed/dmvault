@@ -75,6 +75,7 @@
 		"@supabase/ssr": "^0.8.0",
 		"@supabase/supabase-js": "^2.95.3",
 		"@vercel/analytics": "^2.0.1",
+		"@vercel/speed-insights": "^2.0.0",
 		"jspdf": "^4.2.1",
 		"qrcode": "^1.5.4"
 	},

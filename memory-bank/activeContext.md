@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), and `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), and `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
 
 
 ## What Has Been Done
@@ -417,6 +417,51 @@
       `syncItems` re-sync on invalidation). 27 unit tests in `helpers.test.ts`.
       check/lint/test(368)/build/advisors: **0 errors, no new warnings**. MCP-verified:
       seed landed (System Admin only), unauthenticated RPC call → access denied.
+- [x] **System Health module — `/system/health` rebuild + 4 gap fixes + Vercel Analytics** (2026-08-05):
+      Ported from filechain's `system-health` and rebuilt to DMVault standards; **rerouted
+      `/system-health` → `/system/health`** (navigation.ts + protectedRoutes `/system`),
+      **removed the manual API Latency Test card** (per request — its semantic lives on as the
+      automated API Ping trend + live ping overlay). Page gated by new **`system.health`**
+      permission (seeded to System Admin only; load 403s otherwise).
+      `20260805000002_system_health_module.sql` — `private.health_samples` (15-min cron
+      snapshots: query_latency_ms / active_connections / api_ping_ms / storage_ok; RLS SELECT
+      by system.health; 8-day rolling retention inside the writer); two-tier RPCs
+      `api.get_system_metrics()` (novault port + storage_size_bytes/total_files_count merged
+      in — old page called two RPCs) and `api.get_health_trends()` (24h + 7d windows), both
+      guarded by system.health OR service_role; trivial `api.health_ping()` probe;
+      `api.record_health_sample()` single-tier SECURITY DEFINER service_role-only (same
+      pattern as `api.log_failed_login`). MCP-verified: permission-less call → access denied,
+      service_role round-trip + sample write → trends reflect the row; advisors: no new warnings.
+      **The 4 requested gap fixes**: (1) **auto-poll** — `SystemHealthPageState` 1s ticker
+      revalidates `depends('app:system-health')` at 15s/30s/60s (shadcn Select), live pulse
+      dot toggle (Live/Paused pill) + countdown progress bar on the header border, mono
+      "Updated" timestamp; each poll also measures browser → `/api/ping` RTT (new public
+      liveness endpoint) as a live trend overlay; (2) **trend sparklines** — 24h/7d toggle over
+      hand-rolled SVG sparklines for Query Latency, Active DB Connections, API Ping RTT
+      (bucketed averages, gap-breaking nulls, min/avg/max footer) fed by cron samples + the
+      live overlay (`buildTrendSeries`); (3) **uptime + incidents** — sample-based uptime
+      badges (7d shown; null until samples accumulate) and an expandable **Recent Platform
+      Incidents** log per platform (Atlassian Statuspage `incidents.json`, newest 5, status/
+      impact/resolved badges) alongside the ported core-component status lists; (4) **storage
+      thresholds** — limit raised to **100 GB** (file-storage only; DB size is its own stat,
+      no % meter per user decision) with amber@80%/red@95% tick marks on the meter, alert
+      banners, and deduped-per-day cron notifications to System Admins via
+      `/api/cron/health-sample` (CRON_SECRET, `*/15 * * * *` in vercel.json).
+      **Vercel Analytics + Speed Insights**: `injectAnalytics()` (was already a dependency but
+      never wired) + `injectSpeedInsights()` (new `@vercel/speed-insights` package) in the root
+      layout; **Site Analytics section** on the page — visitors/pageviews totals, daily
+      visitors sparkline, Speed Insights web-vitals p75 cards (LCP/INP/CLS/FCP/TTFB with
+      web.dev rating colors + good/NI/poor distribution bars), and bar-row breakdowns for Top
+      Pages, Referrers, Countries, Devices, Operating Systems — all via the Vercel REST API
+      (`/v1/query/web-analytics/visits/*`, `/v1/query/speed-insights`) in
+      `$lib/server/services/vercel-analytics.ts` with defensive normalizers; guided
+      **Connect Vercel** setup card when VERCEL_TOKEN/VERCEL_PROJECT_ID(/VERCEL_TEAM_ID) are
+      absent, in-card error state on API failure. Feature layer `$lib/features/system/`
+      (types.ts — zod RPC/statuspage/payload schemas; helpers.ts — thresholds, latency
+      grading, bucketize/sparkline geometry, trend assembly, uptime, statuspage + vitals
+      mappings; status-styles.ts — central level palettes; 7 components),
+      `$lib/server/queries/system-health.ts`, `$lib/server/services/statuspage.ts`.
+      21 unit tests in `helpers.test.ts`. check/lint/test(389)/build: **0 errors**.
 
 
 ## Immediate Next Steps
@@ -428,6 +473,10 @@
 4. **Set up CI/CD** (GitHub Actions → Vercel)
 5. **Port agent rules/skills** from `.agents/` and `.github/instructions/`
 6. **Optional**: grant `users.create` to User Admin role if non-System-Admins should invite (see note in Users module entry)
+7. **MANUAL (user)**: Add `VERCEL_TOKEN` / `VERCEL_PROJECT_ID` (+ optional `VERCEL_TEAM_ID`)
+   to `.env` and Vercel project env vars to light up the `/system/health` Site Analytics
+   section; enable Web Analytics + Speed Insights in the Vercel dashboard (scripts already
+   injected app-wide); grant `system.health` to other roles via Permissions & Roles if needed
 
 
 ## Active Decisions

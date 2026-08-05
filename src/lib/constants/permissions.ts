@@ -34,7 +34,8 @@ export const PERMISSION_KEYS = [
 	'settings.view',
 	'settings.company',
 	'permissions.manage',
-	'archive.purge'
+	'archive.purge',
+	'system.health'
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];

@@ -50,7 +50,7 @@ export const adminNav: NavGroup[] = [
 		items: [
 			{ title: 'Users', href: '/users', icon: IconUserCog },
 			{ title: 'Audit Logs', href: '/audit-logs', icon: IconClipboardList },
-			{ title: 'System Health', href: '/system-health', icon: IconHeartbeat },
+			{ title: 'System Health', href: '/system/health', icon: IconHeartbeat },
 			{ title: 'Company Details', href: '/settings', icon: IconBuilding },
 			{ title: 'Archive', href: '/archive', icon: IconArchive }
 		]
