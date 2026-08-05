@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export interface NotificationInput {
-	actorId: string;
+	/** Null for system-generated notifications (e.g. the archive purge cron). */
+	actorId: string | null;
 	title: string;
 	message: string;
 	link?: string | null;

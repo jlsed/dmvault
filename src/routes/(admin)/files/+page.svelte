@@ -17,7 +17,7 @@
 	import { navigating, page } from '$app/state';
 	import { invalidate } from '$app/navigation';
 	import { untrack } from 'svelte';
-	import { IconAlertCircle, IconFolderOff } from '@tabler/icons-svelte';
+	import { IconAlertCircle, IconArchive, IconFolderOff } from '@tabler/icons-svelte';
 
 	const SKELETON_ROWS = [1, 2, 3, 4, 5] as const;
 	let { data }: PageProps = $props();
@@ -60,6 +60,11 @@
 				{data.pagination.totalCount === 1 ? 'folder' : 'folders'} on record
 			</p>
 		</div>
+		{#if hasPermission(data.permissions ?? [], 'files.archive')}
+			<Button variant="outline" href="/archive?type=files">
+				<IconArchive data-icon="inline-start" /> View Archived
+			</Button>
+		{/if}
 	</div>
 
 	{#if data.error}

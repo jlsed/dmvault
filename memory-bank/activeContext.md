@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), and `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), and `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
 
 
 ## What Has Been Done
@@ -374,6 +374,49 @@
       `ReportsPageState` companion. `/reports` added to `protectedRoutes`. 40 unit tests
       (presets, analysis, query parsing). check/lint/test(339): **0 errors**; advisors: no new
       warnings.
+- [x] **Archive module — `/archive` hub + 5 requested enhancements** (2026-08-05): Ported from
+      filechain's `settings/archived` and rebuilt to DMVault standards. **User decision: unified
+      top-level `/archive` hub** (System nav group, IconArchive) over per-entity tabs or the old
+      settings sub-page; entity pages gained permission-gated "View Archived" deep links
+      (`/archive?type=clients|applications|files`).
+      `20260805000001_archive_module.sql` — 3 `security_invoker` archived views
+      (`api.archived_client_profiles` / `archived_ip_applications` / `archived_file_metadata`)
+      with `SELECT, DELETE` granted to **service_role only** (hard-delete surface — PostgREST
+      can't reach `private` tables, authenticated gets no DELETE anywhere); two two-tier RPCs
+      (lint-0029 pattern): `api.list_archived_items()` (permission-filtered by
+      clients/applications/files.archive; returns **relational context** — file → application
+      title + client name, app → client name + linked archived file ids, client → linked
+      archived application ids — fixing the "which application is this file from?" gap) and
+      `api.restore_archived_items(p_items jsonb)` (single-transaction batch restore,
+      topological clients→apps→files, per-item outcomes: restored / not_found / no_permission /
+      parent_archived; idempotent with the app→files cascade trigger); `archive.purge`
+      permission seeded to System Admin only (user decision over a hard role check).
+      **The 5 requested enhancements**: (1) **toolbar** — live fuzzy search across all sections
+      (existing `fuzzyFilter` over name/context/parent/children), category chips with counts
+      (All / Expiring < 7 Days / Clients / Applications / Files), multi-column priority sort
+      (Days Remaining / Archive Date / Name / Type); (2) **`ExpiringAlertCard`** —
+      high-visibility amber card spotlighting ≤7-day items with per-type breakdown + top-4
+      urgent preview + Review shortcut (chip + sort); (3) **Delete Permanently** —
+      `archive.purge`-gated, single-item only (user decision), typed `DELETE` confirmation,
+      cascade-scope disclosure, `danger`-severity `Permanently Deleted …` audit entry; (4)
+      **multi-select checkboxes + floating `BatchRestoreBar`** ("Restore Selected (N)") →
+      `BatchRestoreDialog` (auto-includes archived parents recursively, disclosed) →
+      `RestoreResultDialog` (per-item restored/skipped-with-reason); (5) **dependency-aware
+      `RestoreItemDialog`** — archived parent shown ("will be restored too") + pre-checked
+      1-click cascade ("Also restore N linked archived files").
+      **Cron**: `/api/cron/purge-archived` (`CRON_SECRET` Bearer, daily `0 0 * * *` via new
+      `vercel.json`) → shared `$lib/server/services/archive-purge.ts` — RESTRICT-safe order
+      files→apps→clients, skips parents with remaining children, removes `application-files`
+      blobs (`{file_id}/{version}`), `Purged Archived Items` system audit (null actor_id), and
+      deduped-per-day in-app digests to System Admins (7-day warning → `/archive?type=expiring`
+      + post-purge summary). `NotificationInput.actorId` widened to `string | null` for system
+      actors. Feature layer `$lib/features/archive/` (types.ts — zod payload schemas,
+      `ArchivedItem` union, retention constants; helpers.ts — flatten/retention-math/sort/
+      restore+purge scope; 9 components), `$lib/server/queries/archive.ts`,
+      `ArchivePageState` companion (client-side filter/sort/paginate over the single payload;
+      `syncItems` re-sync on invalidation). 27 unit tests in `helpers.test.ts`.
+      check/lint/test(368)/build/advisors: **0 errors, no new warnings**. MCP-verified:
+      seed landed (System Admin only), unauthenticated RPC call → access denied.
 
 
 ## Immediate Next Steps

@@ -26,6 +26,7 @@
 	import { untrack } from 'svelte';
 	import {
 		IconAlertCircle,
+		IconArchive,
 		IconFileDescription,
 		IconPlus,
 		IconRefresh,
@@ -106,6 +107,11 @@
 			</p>
 		</div>
 		<div class="flex items-center gap-2">
+			{#if canArchive}
+				<Button variant="outline" href="/archive?type=applications">
+					<IconArchive data-icon="inline-start" /> View Archived
+				</Button>
+			{/if}
 			<Button variant="outline" href="/application/timeline">
 				<IconTimeline data-icon="inline-start" /> Timeline
 			</Button>

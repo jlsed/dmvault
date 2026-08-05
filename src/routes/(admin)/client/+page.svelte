@@ -23,7 +23,14 @@
 	import { invalidate } from '$app/navigation';
 	import { slide } from 'svelte/transition';
 	import { untrack } from 'svelte';
-	import { IconAlertCircle, IconRefresh, IconSearch, IconUsers, IconX } from '@tabler/icons-svelte';
+	import {
+		IconAlertCircle,
+		IconArchive,
+		IconRefresh,
+		IconSearch,
+		IconUsers,
+		IconX
+	} from '@tabler/icons-svelte';
 
 	const SKELETON_ROWS = [1, 2, 3, 4, 5] as const;
 
@@ -80,6 +87,11 @@
 				{data.pagination.totalCount} client information on record
 			</p>
 		</div>
+		{#if canArchive}
+			<Button variant="outline" href="/archive?type=clients">
+				<IconArchive data-icon="inline-start" /> View Archived
+			</Button>
+		{/if}
 	</div>
 
 	<Card.Root class="gap-0 overflow-hidden py-0">

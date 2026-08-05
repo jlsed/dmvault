@@ -33,7 +33,8 @@ export const PERMISSION_KEYS = [
 	'audit_logs.view',
 	'settings.view',
 	'settings.company',
-	'permissions.manage'
+	'permissions.manage',
+	'archive.purge'
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
