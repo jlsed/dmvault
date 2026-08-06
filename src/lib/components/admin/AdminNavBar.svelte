@@ -15,7 +15,8 @@
 		IconLogout,
 		IconMoon,
 		IconSettings,
-		IconSun
+		IconSun,
+		IconUserCog
 	} from '@tabler/icons-svelte';
 	import { mode, toggleMode } from 'mode-watcher';
 	import { lockVault } from '$lib/features/files/crypto/vault';
@@ -82,6 +83,14 @@
 							<IconMoon />
 							Dark Mode
 						{/if}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item>
+						{#snippet child({ props })}
+							<a href="/account/settings" {...props}>
+								<IconUserCog />
+								Account Settings
+							</a>
+						{/snippet}
 					</DropdownMenu.Item>
 					<DropdownMenu.Item>
 						{#snippet child({ props })}

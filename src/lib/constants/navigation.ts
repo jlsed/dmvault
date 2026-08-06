@@ -60,6 +60,15 @@ export const adminNav: NavGroup[] = [
 /** Flat list of all admin nav items (page-title lookup, active-state checks). */
 export const adminNavItems: NavItem[] = adminNav.flatMap((group) => group.items);
 
+/**
+ * Titles for routes that intentionally have no sidebar entry (e.g. personal
+ * account pages, reachable from the navbar user dropdown). Longest-prefix
+ * matched like sidebar items.
+ */
+export const routeTitles: Record<string, string> = {
+	'/account/settings': 'Account Settings'
+};
+
 /** True when `pathname` is exactly `href` or a nested route under it. */
 export function isNavItemActive(pathname: string, href: string): boolean {
 	return pathname === href || pathname.startsWith(href + '/');
@@ -70,5 +79,10 @@ export function getNavTitle(pathname: string): string {
 	const match = adminNavItems
 		.filter((item) => isNavItemActive(pathname, item.href))
 		.sort((a, b) => b.href.length - a.href.length)[0];
-	return match?.title ?? 'Dashboard';
+	if (match) return match.title;
+
+	const fallback = Object.keys(routeTitles)
+		.filter((route) => isNavItemActive(pathname, route))
+		.sort((a, b) => b.length - a.length)[0];
+	return fallback ? routeTitles[fallback] : 'Dashboard';
 }

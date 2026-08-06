@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), and `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), and `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
 
 
 ## What Has Been Done
@@ -462,6 +462,52 @@
       mappings; status-styles.ts — central level palettes; 7 components),
       `$lib/server/queries/system-health.ts`, `$lib/server/services/statuspage.ts`.
       21 unit tests in `helpers.test.ts`. check/lint/test(389)/build: **0 errors**.
+- [x] **Account Settings module — `/account/settings` + Active Sessions & personal audit log** (2026-08-06):
+      Ported filechain's root `settings/` account page (ChangePasswordForm / ManageMfaCard /
+      GenerateRecoveryKeyCard) and rebuilt to DMVault standards with the requested additions.
+      Route lives in `(admin)/account/settings/` — deliberately OUT of the sidebar (user
+      decision); reachable from the AdminNavBar user dropdown ("Account Settings" above
+      "Company Details"); `navigation.ts` gained a `routeTitles` fallback map so
+      `getNavTitle` resolves non-sidebar routes; `/account` added to `protectedRoutes`.
+      `20260806000001_account_settings.sql` — two-tier `api.list_my_sessions()` RPC
+      (caller-scoped DEFINER impl reads `auth.sessions` — user_agent/ip/aal/activity
+      timestamps, expired rows dropped; documented lint-0029 exception class like
+      `get_my_permissions`; both tiers `search_path=''`) + **`audit_logs_select_own`
+      policy** (`actor_id = auth.uid()` SELECT — every user can now read their OWN audit
+      trail through the existing security_invoker `api.audit_logs` view; user decision
+      over a dedicated RPC). MCP-verified: prosecdef/search_path inspection, `SET ROLE
+      authenticated` smoke test, advisors: **no new warnings**.
+      **Page design**: two shadcn Tabs (user decision) — **Security**: `ProfileCard`
+      (edit-in-place name + shared PhoneInput contact number, email/role read-only),
+      `ChangePasswordCard`, `MfaCard`, `RecoveryKeyCard`; **Sessions & Activity**:
+      `ActiveSessionsCard`, `SecurityActivityCard`. **6 actions**: `updateProfile`
+      (strict `UpdateProfileSchema` allowlist — role/is_active can never self-escalate;
+      server-computed `Edited Account` diff via `computeProfileChanges`; RLS own-row
+      update — `user_profiles_update` already allowed it), `changePassword`
+      (superforms + WASM `re_encrypt_private_key` onSubmit intercept proves the current
+      password client-side; server re-verifies via `signInWithPassword`, updates auth
+      password + re-wrapped `user_secret`, then **`signOut({scope:'others'})` — modern
+      flow, current device stays signed in** (user decision over legacy forced logout);
+      `Changed Password` warning audit), `enrollMfa`/`verifyMfa` (stale-factor cleanup,
+      QR via `qrcode` pkg, InputOTP, unenroll superseded factors, `Changed 2FA Device`),
+      `regenerateRecoveryKey` (WASM `generate_recovery_key_for_existing`, one-time key
+      display w/ copy + saved-checkbox, `Regenerated Recovery Key` — legacy never
+      audited this), `revokeOtherSessions` (Dialog-confirmed, `Revoked Other Sessions`).
+      **Sessions & Device Management** (the requested addition): `enrichSessions()`
+      flags the current session via the access-token `session_id` JWT claim
+      (`getSessionIdFromJwt`) and resolves approximate locations server-side via
+      **ipwho.is** (user-approved third party; 2s `AbortSignal.timeout`, private-IP
+      short-circuit "Private network", graceful "Location unavailable"); rows show
+      device-type icon, parsed browser·OS (regex `parseUserAgent`, no dep), "This
+      device" + 2FA badges, mono IP, relative last-active + absolute signed-in.
+      `SecurityActivityCard` = mini personal audit log (newest 25 own rows, All/Security
+      filter chips, event icons, severity badges, IP, relative+absolute time).
+      Feature layer `$lib/features/account/` (types.ts, helpers.ts — UA parser/geo
+      label/private-IP/security-event filter/profile diff, 6 components),
+      `$lib/server/queries/account.ts` (fetchMySessions/fetchMyActivity/JWT decode/
+      enrichSessions), `AccountSettingsPageState` companion (tab + filter + feed
+      re-sync on invalidation). 33 unit tests (helpers + JWT decode).
+      check/lint/test(421)/build/advisors: **0 errors, no new warnings**.
 
 
 ## Immediate Next Steps

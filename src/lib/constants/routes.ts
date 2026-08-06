@@ -15,7 +15,8 @@ export const protectedRoutes = [
 	'/reports',
 	'/settings',
 	'/archive',
-	'/system'
+	'/system',
+	'/account'
 ];
 
 /** Routes that authenticated (and MFA-complete) users are redirected away from. */
