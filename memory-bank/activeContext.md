@@ -567,8 +567,9 @@
       nights no-op in seconds; manual dispatches bypass the gate. Workflows ported to DMVault
       infra (postgres.fudnknuvhfdspnlyqlgs via pooler secret, `private.backup_logs` writes,
       pg_dump `-n private -n api -n storage` — storage schema metadata included for full DR,
-      rclone ap-northeast-2 endpoint, exclude `public-data/**`) + new 31-day R2 retention pass
-      (`rclone delete --min-age 31d`, post-success only, non-fatal). `restore.yml` gains an
+      rclone ap-northeast-2 endpoint, per-bucket sync of non-public buckets discovered live from
+      `storage.buckets` — fixes the legacy `supabase:storage` bucket assumption) + new 31-day R2
+      retention pass (`rclone delete --min-age 31d`, post-success only, non-fatal). `restore.yml` gains an
       `include_storage` choice input (default true) + recreates `on_auth_user_created` →
       `private.handle_new_user()` + private/api re-grants. Server layer:
       `$lib/server/queries/backups.ts` (logs limit 50 + schedule), NEW

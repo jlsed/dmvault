@@ -127,15 +127,22 @@ jobs:
           no_check_bucket = true
           EOF
 
+          # Each subfolder of the snapshot is one bucket (created by backup.yml).
           echo "Syncing storage objects from R2 backup back to Supabase..."
-          if ! rclone sync "r2:${{ secrets.R2_STORAGE_BUCKET }}/$BACKUP_FOLDER/" supabase:storage \
-            --verbose \
-            --s3-disable-checksum \
-            --s3-no-check-bucket \
-            --no-update-modtime \
-            --exclude "public-data/**"; then
-            echo "Error: rclone storage sync failed."
-            exit 1
-          fi
+          BUCKET_DIRS=$(rclone lsf --dirs-only "r2:${{ secrets.R2_STORAGE_BUCKET }}/$BACKUP_FOLDER/")
+
+          while IFS= read -r DIR; do
+            BUCKET="${DIR%/}"
+            [ -z "$BUCKET" ] && continue
+            echo "Restoring bucket: $BUCKET"
+            if ! rclone sync "r2:${{ secrets.R2_STORAGE_BUCKET }}/$BACKUP_FOLDER/$BUCKET" "supabase:$BUCKET" \
+              --verbose \
+              --s3-disable-checksum \
+              --s3-no-check-bucket \
+              --no-update-modtime; then
+              echo "Error: rclone storage sync failed for bucket: $BUCKET"
+              exit 1
+            fi
+          done <<< "$BUCKET_DIRS"
           echo "Storage objects successfully restored."
           echo "System recovery completed successfully."

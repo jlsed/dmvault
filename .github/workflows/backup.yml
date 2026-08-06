@@ -141,14 +141,28 @@ jobs:
           no_check_bucket = true
           EOF
 
+          # Sync every NON-PUBLIC bucket, discovered live from storage.buckets —
+          # new private buckets are picked up automatically; public-data is excluded.
           echo "Running rclone sync from Supabase to R2..."
-          if ! rclone sync supabase:storage "r2:${{ secrets.R2_STORAGE_BUCKET }}/$FOLDER_NAME/" \
-            --verbose \
-            --s3-disable-checksum \
-            --s3-no-check-bucket \
-            --no-update-modtime \
-            --exclude "public-data/**"; then
-            ERROR_MSG="rclone storage sync failed"
+          BUCKETS=$(psql -h "$DB_HOST" -U "$DB_USER" -d postgres -p 5432 -t -A \
+            -c "SELECT name FROM storage.buckets WHERE public = false ORDER BY name;")
+
+          SYNC_FAILED=""
+          while IFS= read -r BUCKET; do
+            [ -z "$BUCKET" ] && continue
+            echo "Syncing bucket: $BUCKET"
+            if ! rclone sync "supabase:$BUCKET" "r2:${{ secrets.R2_STORAGE_BUCKET }}/$FOLDER_NAME/$BUCKET/" \
+              --verbose \
+              --s3-disable-checksum \
+              --s3-no-check-bucket \
+              --no-update-modtime; then
+              SYNC_FAILED="$BUCKET"
+              break
+            fi
+          done <<< "$BUCKETS"
+
+          if [ -n "$SYNC_FAILED" ]; then
+            ERROR_MSG="rclone storage sync failed for bucket: $SYNC_FAILED"
             echo "Error: $ERROR_MSG"
             psql -h "$DB_HOST" -U "$DB_USER" -d postgres -p 5432 -c "UPDATE private.backup_logs SET status = 'failed', error_message = '$ERROR_MSG', completed_at = now() WHERE id = '$LOG_ID';"
             exit 1
