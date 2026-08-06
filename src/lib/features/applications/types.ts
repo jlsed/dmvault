@@ -108,6 +108,8 @@ export const IpApplicationSchema = z.object({
 	archived_at: z.string().nullable(),
 	created_at: z.string(),
 	updated_at: z.string(),
+	/** Set by the set_last_modified_by trigger; null for pre-feature rows. */
+	last_modified_by: z.uuid().nullable().optional(),
 	// Embedded relations (present when fetched with joins)
 	type_of_invention: LookupRelationSchema,
 	pre_protection_status: LookupRelationSchema,

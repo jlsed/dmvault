@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), and `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log) are complete. Next: `/application/timeline`, then remaining admin modules (audit logs UI).
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log), and `/application/timeline` (**Application Timeline** — filter/search/sort toolbar with status pills + team filter, List ⇄ Calendar deadline view toggle, task assignees + due dates with automated notifications, last-modified micro-history) are complete. Next: remaining admin modules (audit logs UI exists at `/audit-logs` — verify scope), then forgot/reset password pages.
 
 
 ## What Has Been Done
@@ -508,6 +508,53 @@
       enrichSessions), `AccountSettingsPageState` companion (tab + filter + feed
       re-sync on invalidation). 33 unit tests (helpers + JWT decode).
       check/lint/test(421)/build/advisors: **0 errors, no new warnings**.
+- [x] **Timeline module — `/application/timeline` rebuild + the 4 requested improvements** (2026-08-06):
+      Ported from filechain's `application/timeline` (stack of ApplicationCards with status
+      pipelines, inline remarks, raw-browser status updates + client-side spoofable audit logs,
+      client-side team fan-out, zero filtering) and rebuilt to DMVault standards. shadcn
+      `collapsible` added. Prompt mixup resolved via clarification: target was the timeline,
+      NOT `/account/settings` (already complete).
+      `20260806000002_timeline_module.sql` — `application_tasks` + `assigned_to` (FK →
+      user_profiles, SET NULL) + `due_date` (date) with partial indexes; `ip_applications` +
+      `last_modified_by` + `private.set_last_modified_by()` BEFORE UPDATE trigger
+      (`coalesce(auth.uid(), OLD)` — service-role writes keep the previous actor); `api.ip_applications`
+      recreated via CREATE OR REPLACE (column appended — grants persist); two-tier
+      `api.list_user_names(p_ids)` RPC (applications.view-guarded DEFINER impl + INVOKER wrapper,
+      both `search_path=''` — names/roles for collaboration UI without users.view; EXECUTE granted
+      on BOTH tiers since the wrapper calls the impl AS the caller). MCP-verified: anonymous
+      call → 42501 guard fires, trigger enabled, advisors: **no new warnings**.
+      **All 5 mutations are server actions** (old page wrote via the browser client): `updateStatus`,
+      `saveRemarks`, `addTask`, `toggleTask` (one-way completion), `deleteTask` — shared
+      `requireTimelineEditor` gate (session + applications.edit re-check), strict zod schemas
+      (`AddTaskSchema` etc.), RLS reads-before-writes for server-computed audit diffs, audits
+      (`Updated Status`/`Edited Remarks` notice, `Added/Completed Task` neutral, `Deleted Task`
+      warning), notification fan-out (assignee personal + team via `fetchUserIdsByRoles`,
+      assignee excluded from the team copy).
+      **The 4 requested improvements**: (1) **toolbar** — debounced live search (title/app #/client
+      via sanitized OR-clause + client-id resolution), quick-filter pills (All / **Overdue (N)**
+      with live count badge — computed `deadline < today AND status ≠ Completed`, not a DB status /
+      7 statuses), team filter Select (System Admin only — RLS scopes everyone else), multi-column
+      sort popover (Deadline default asc nulls-last / Created / Title / Client / Status), active-filter
+      chips, pagination (10/page, server-side); (2) **List ⇄ Calendar toggle** — `DeadlineCalendar`
+      month grid (fixed 6×7, Sunday start): application deadlines as status-HSL chips (deep-links)
+      + task due dates as dashed chips, urgency-colored, "+N items" day popover, month nav + Today,
+      legend; server fetches lean rows + tasks due within the grid range (app-set scoping — task RLS
+      is permission-wide, not team-scoped); (3) **task assignees + due dates** — AddTaskDialog with
+      team-first grouped assignee Select + shared DatePicker; assignee/urgency badges on task rows;
+      **automated notifications**: on-assignment (server action) + daily cron
+      `/api/cron/task-reminders` (CRON_SECRET, service client; buckets overdue/today/tomorrow;
+      per-day dedup via user+title+created-today; `Sent Task Reminders` system audit) driven by
+      **GitHub Actions** `.github/workflows/task-reminders.yml` (`0 1 * * *` = 9am PHT, user
+      decision over vercel.json); (4) **`LastModifiedChip`** — "Last modified by F. Last · 3h ago"
+      + micro-history popover (full name, role, absolute+relative time, pre-tracking fallback
+      note) fed by the trigger column, zero audit-log reads for non-privileged viewers.
+      Feature layer `$lib/features/timeline/` (types.ts — task/user/sort/calendar schemas +
+      strict action schemas; helpers.ts — urgency math, calendar grid, user map, assignee
+      grouping; form.ts — shared `timelineEnhance` toast+revalidate flow; 11 components),
+      `$lib/server/queries/timeline.ts` (parse/fetch page, tasks, calendar, user names),
+      `TimelinePageState` companion; `navigation.ts` routeTitles now take precedence over
+      sidebar matches (timeline keeps its own title). 27 unit tests (helpers + query parsing).
+      check/lint/test(448)/build/advisors: **0 errors, no new warnings**.
 
 
 ## Immediate Next Steps

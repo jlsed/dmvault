@@ -66,7 +66,8 @@ export const adminNavItems: NavItem[] = adminNav.flatMap((group) => group.items)
  * matched like sidebar items.
  */
 export const routeTitles: Record<string, string> = {
-	'/account/settings': 'Account Settings'
+	'/account/settings': 'Account Settings',
+	'/application/timeline': 'Application Timeline'
 };
 
 /** True when `pathname` is exactly `href` or a nested route under it. */
@@ -74,15 +75,19 @@ export function isNavItemActive(pathname: string, href: string): boolean {
 	return pathname === href || pathname.startsWith(href + '/');
 }
 
-/** Resolves the navbar page title from the pathname (longest prefix match). */
+/**
+ * Resolves the navbar page title from the pathname (longest prefix match).
+ * Explicit routeTitles win over sidebar items — a nested page like
+ * /application/timeline keeps its own title instead of inheriting "Applications".
+ */
 export function getNavTitle(pathname: string): string {
+	const explicit = Object.keys(routeTitles)
+		.filter((route) => isNavItemActive(pathname, route))
+		.sort((a, b) => b.length - a.length)[0];
+	if (explicit) return routeTitles[explicit];
+
 	const match = adminNavItems
 		.filter((item) => isNavItemActive(pathname, item.href))
 		.sort((a, b) => b.href.length - a.href.length)[0];
-	if (match) return match.title;
-
-	const fallback = Object.keys(routeTitles)
-		.filter((route) => isNavItemActive(pathname, route))
-		.sort((a, b) => b.length - a.length)[0];
-	return fallback ? routeTitles[fallback] : 'Dashboard';
+	return match ? match.title : 'Dashboard';
 }
