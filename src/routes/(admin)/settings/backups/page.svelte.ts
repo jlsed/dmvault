@@ -1,0 +1,66 @@
+import { isScheduleDirty } from '$lib/features/backups/helpers';
+import type {
+	BackupFrequency,
+	BackupSchedule,
+	BackupScheduleFields
+} from '$lib/features/backups/types';
+
+/**
+ * Companion state for /settings/backups — the schedule draft with dirty
+ * tracking (re-baselined after every accepted save) plus the restore
+ * confirmation dialog target.
+ */
+export class BackupsPageState {
+	/** Last-saved schedule (dirty-tracking baseline; re-seeded by the constructor). */
+	private saved: BackupScheduleFields = {
+		frequency: 'daily',
+		day_of_week: 1,
+		day_of_month: 1,
+		enabled: true
+	};
+
+	frequency = $state<BackupFrequency>('daily');
+	dayOfWeek = $state(1);
+	dayOfMonth = $state(1);
+	enabled = $state(true);
+
+	restoreOpen = $state(false);
+	restoreTarget = $state('');
+
+	constructor(schedule: BackupSchedule) {
+		this.saved = {
+			frequency: schedule.frequency,
+			day_of_week: schedule.day_of_week,
+			day_of_month: schedule.day_of_month,
+			enabled: schedule.enabled
+		};
+		this.frequency = schedule.frequency;
+		this.dayOfWeek = schedule.day_of_week;
+		this.dayOfMonth = schedule.day_of_month;
+		this.enabled = schedule.enabled;
+	}
+
+	/** Live draft — the next-run preview reacts to every edit before saving. */
+	draft = $derived<BackupScheduleFields>({
+		frequency: this.frequency,
+		day_of_week: this.dayOfWeek,
+		day_of_month: this.dayOfMonth,
+		enabled: this.enabled
+	});
+
+	scheduleDirty = $derived(isScheduleDirty(this.saved, this.draft));
+
+	/** Re-baselines the saved snapshot after the server accepts the form. */
+	markScheduleSaved(): void {
+		this.saved = { ...this.draft };
+	}
+
+	requestRestore(folder: string): void {
+		this.restoreTarget = folder;
+		this.restoreOpen = true;
+	}
+
+	closeRestore(): void {
+		this.restoreOpen = false;
+	}
+}

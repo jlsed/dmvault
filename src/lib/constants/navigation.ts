@@ -3,6 +3,7 @@ import {
 	IconBuilding,
 	IconChartBar,
 	IconClipboardList,
+	IconDatabaseExport,
 	IconFileDescription,
 	IconFolder,
 	IconForms,
@@ -52,6 +53,7 @@ export const adminNav: NavGroup[] = [
 			{ title: 'Audit Logs', href: '/audit-logs', icon: IconClipboardList },
 			{ title: 'System Health', href: '/system/health', icon: IconHeartbeat },
 			{ title: 'Company Details', href: '/settings', icon: IconBuilding },
+			{ title: 'Backups', href: '/settings/backups', icon: IconDatabaseExport },
 			{ title: 'Archive', href: '/archive', icon: IconArchive }
 		]
 	}

@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log), and `/application/timeline` (**Application Timeline** — filter/search/sort toolbar with status pills + team filter, List ⇄ Calendar deadline view toggle, task assignees + due dates with automated notifications, last-modified micro-history) are complete. Next: remaining admin modules (audit logs UI exists at `/audit-logs` — verify scope), then forgot/reset password pages.
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log), and `/application/timeline` (**Application Timeline** — filter/search/sort toolbar with status pills + team filter, List ⇄ Calendar deadline view toggle, task assignees + due dates with automated notifications, last-modified micro-history), and `/settings/backups` (**Backup & Recovery Center** — DB-gated automated schedule (daily/weekly/monthly/paused), manual snapshots, point-in-time disaster recovery, live-polling history) are complete. Next: remaining admin modules (audit logs UI exists at `/audit-logs` — verify scope), then forgot/reset password pages.
 
 
 ## What Has Been Done
@@ -555,6 +555,41 @@
       `TimelinePageState` companion; `navigation.ts` routeTitles now take precedence over
       sidebar matches (timeline keeps its own title). 27 unit tests (helpers + query parsing).
       check/lint/test(448)/build/advisors: **0 errors, no new warnings**.
+- [x] **Backups module — `/settings/backups` Backup & Recovery Center** (2026-08-06):
+      Ported from filechain's `settings/backups` (status banner, manual trigger, restore modal,
+      log table) and rebuilt to DMVault standards + the requested schedule-control feature.
+      `20260806000003_backup_schedule.sql` — singleton `private.backup_schedule` (frequency
+      daily/weekly/monthly, ISO day_of_week 1–7, day_of_month 1–28 capped, enabled flag,
+      updated_by/updated_at; seeded row; security_invoker api view; SELECT settings.view /
+      UPDATE settings.company; no INSERT/DELETE policies). **DB-gated schedule design** (user
+      decision over workflow-YAML rewrites): `backup.yml` keeps a FIXED nightly cron
+      (`0 2 * * *` = 10am PHT) and its Step 0 psql-reads the schedule row — off-schedule
+      nights no-op in seconds; manual dispatches bypass the gate. Workflows ported to DMVault
+      infra (postgres.fudnknuvhfdspnlyqlgs via pooler secret, `private.backup_logs` writes,
+      pg_dump `-n private -n api -n storage` — storage schema metadata included for full DR,
+      rclone ap-northeast-2 endpoint, exclude `public-data/**`) + new 31-day R2 retention pass
+      (`rclone delete --min-age 31d`, post-success only, non-fatal). `restore.yml` gains an
+      `include_storage` choice input (default true) + recreates `on_auth_user_created` →
+      `private.handle_new_user()` + private/api re-grants. Server layer:
+      `$lib/server/queries/backups.ts` (logs limit 50 + schedule), NEW
+      `$lib/server/services/github-actions.ts` `dispatchWorkflow()` (fine-grained PAT,
+      Actions:write only). Actions: `triggerBackup` (15-min rate limit, pending-log then
+      dispatch, failure reverts log), `triggerRecovery` (folder regex-validated, danger audit),
+      `updateSchedule` (strict zod, server-computed diff, `Updated Backup Schedule` audit) —
+      all settings.company-gated with `get_my_permissions` re-check. UI overhaul:
+      `BackupScheduleCard` (frequency Tabs segmented control + conditional day Selects +
+      pause/resume + live next-run preview from `computeNextRun`), `ManualBackupCard`,
+      `RestoreCard` + `RestoreConfirmDialog` (shadcn Dialog replaces the hand-rolled modal;
+      storage-metadata choice), `BackupStatusBanner` (tone-aware last-run health),
+      `BackupHistoryTable` (shadcn Table + tone badges + spinner on active, Empty state);
+      `BackupsPageState` companion (schedule draft + dirty tracking + dialog state), 30s
+      `invalidate('app:backups')` polling while jobs active; sidebar gains "Backups"
+      (IconDatabaseExport) under System. 29 unit tests (next-run math incl. weekly/monthly/
+      year-rollover edges, due-gates, dirty/diff, snapshot options).
+      check/lint/test(477)/build/advisors: **0 errors, no new warnings**.
+      MANUAL setup still required: `GITHUB_PAT` (+OWNER/NAME) in `.env`/Vercel; 9 repo secrets
+      (SUPABASE_DB_PASSWORD/DB_HOST/S3 key pair, R2 account/key pair/bucket names); R2 buckets
+      `dmvault-db-backups` + `dmvault-storage-backups`.
 
 
 ## Immediate Next Steps
@@ -570,6 +605,10 @@
    to `.env` and Vercel project env vars to light up the `/system/health` Site Analytics
    section; enable Web Analytics + Speed Insights in the Vercel dashboard (scripts already
    injected app-wide); grant `system.health` to other roles via Permissions & Roles if needed
+8. **MANUAL (user)**: Wire up the backup pipeline — Cloudflare R2 buckets + API token, Supabase
+   DB password / pooler host / storage S3 key pair, fine-grained GitHub PAT (Actions: R&W on
+   JLSed/dmvault) → `.env` + Vercel `GITHUB_*`; 9 repo secrets for the workflows (see Backups
+   module entry above)
 
 
 ## Active Decisions
