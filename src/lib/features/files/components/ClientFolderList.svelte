@@ -28,7 +28,7 @@
 		if (target.closest('[data-dropdown-trigger]') || target.closest('[role="menu"]')) {
 			return;
 		}
-		goto(`/client/${clientId}`);
+		goto(`/files/${clientId}`);
 	}
 </script>
 
@@ -144,11 +144,11 @@
 										<span>View Client Details</span>
 									</DropdownMenu.Item>
 									<DropdownMenu.Item
-										onclick={() => goto(`/client/${client.client_id}`)}
+										onclick={() => goto(`/files/${client.client_id}`)}
 										class="cursor-pointer gap-2"
 									>
 										<Layers class="size-4 text-muted-foreground" />
-										<span>View Applications</span>
+										<span>Open Vault</span>
 									</DropdownMenu.Item>
 									{#if canArchive}
 										<DropdownMenu.Separator />

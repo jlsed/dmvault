@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log), and `/application/timeline` (**Application Timeline** — filter/search/sort toolbar with status pills + team filter, List ⇄ Calendar deadline view toggle, task assignees + due dates with automated notifications, last-modified micro-history), and `/settings/backups` (**Backup & Recovery Center** — DB-gated automated schedule (daily/weekly/monthly/paused), manual snapshots, point-in-time disaster recovery, live-polling history), and the **password recovery flow** (`/forgot-password` + `/reset-password` + `/auth/confirm`) are complete. Next: remaining admin modules (audit logs UI exists at `/audit-logs` — verify scope), then CI/CD.
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log), and `/application/timeline` (**Application Timeline** — filter/search/sort toolbar with status pills + team filter, List ⇄ Calendar deadline view toggle, task assignees + due dates with automated notifications, last-modified micro-history), and `/settings/backups` (**Backup & Recovery Center** — DB-gated automated schedule (daily/weekly/monthly/paused), manual snapshots, point-in-time disaster recovery, live-polling history), and the **password recovery flow** (`/forgot-password` + `/reset-password` + `/auth/confirm`), and `/files/[id]` (**Client Vault** — per-client application sections with encrypted files, document toolbar, drag-and-drop uploads, batch actions, version lineage graph) are complete. Next: remaining admin modules (audit logs UI exists at `/audit-logs` — verify scope), then CI/CD.
 
 
 ## What Has Been Done
@@ -636,6 +636,37 @@
       uses new `createEphemeralClient()` (stateless, no cookies) from `server/supabase/server.ts`.
       UI: verify-2fa-style InputOTP gate on the reset page. 8 new unit tests (18 reset total);
       check/lint/test(499)/prettier: **0 errors**.
+- [x] **Client Vault — `/files/[id]`** (2026-08-07): Rebuilt filechain's per-client files page
+      with the requested UX overhaul, fixing both stated pain points (manual expand-and-scroll
+      file hunting + one-at-a-time dropdown sharing; context-menu revisions + flat revision
+      list). Route: UUID guard → lean client profile + `fetchClientVaultApplications` (new —
+      adds `team_assigned`/`type_of_invention`) + `fetchFilesForApplications` (new single
+      `.in()` query; shared `enrichWithUploaderNames` refactor) + `fetchMyFileDeks`;
+      `depends('db:client-vault')`; actions `archiveFile` / `archiveFiles` (batch, zod-validated
+      1–100 uuids, RLS-enforced, count-reporting audit) / `updateFileMetadata`. **Fix:** `/files`
+      was missing from `protectedRoutes` (whole module unguarded) — added. UX: (1) sticky
+      **document toolbar** (`VaultDocumentsToolbar`) — debounced real-time search (file names +
+      application titles/numbers; matching an app reveals its files), multi-select category
+      chips with live counts, sort popover, expand/collapse-all; search+categories mirror to
+      URL (`replaceState`). (2) Multi-select checkboxes on rows + section select-all → floating
+      **BatchActionsDock** (BatchRestoreBar pattern): batch Share (reused `ShareAllFilesDialog`
+      + new `title`/`scopeLabel` props; `shareAllFilesWithUser` already accepted subsets),
+      batch Download (sequential decrypt+save), batch Archive (new `BatchArchiveDialog` →
+      `?/archiveFiles`). (3) Per-section **FileDropzone** — instant multi-file encrypted
+      uploads, recipients auto-resolved via new pure `resolveTeamRecipients` (uploader +
+      `team_assigned` role + System Admins from `list_key_directory`; user decision, matches
+      legacy revision recipients), serialized upload queue + `VaultUploadTray` progress;
+      dropping a file onto a row pre-fills Add Revision (new `initialFile` prop). (4)
+      **VersionLineageSheet** replaces the old text-list drawer: vertical node graph over
+      `file_ledger` (version badge, copyable truncated block/file hashes, timestamps, uploader
+      names, per-link ✓/✗ from vault-free `verifyLedgerChain`, genesis/current markers) +
+      integrity banner + select-two **side-by-side metadata diff** (version, time gap, uploader,
+      blob size via best-effort storage list, hashes, chain-link check) — content stays
+      ciphertext so the diff is provenance/integrity metadata. 4 mutation dialogs gained an
+      `invalidateKey` prop (default `db:application-detail`); folder cards/list now navigate to
+      `/files/[id]` ("View Client Details" keeps `/client/[id]`). New: `vault.ts` pure helpers
+      (+16 unit tests), `ClientVaultState` companion, 9 components. check/lint/test(515)/build:
+      **0 errors**.
 
 
 ## Immediate Next Steps

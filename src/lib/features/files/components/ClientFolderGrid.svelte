@@ -30,7 +30,7 @@
 		if (target.closest('[data-dropdown-trigger]') || target.closest('[role="menu"]')) {
 			return;
 		}
-		goto(`/client/${clientId}`);
+		goto(`/files/${clientId}`);
 	}
 </script>
 
@@ -43,7 +43,7 @@
 		<!-- Folder Card Container -->
 		<div
 			onclick={(e) => handleCardClick(client.client_id, e)}
-			onkeydown={(e) => e.key === 'Enter' && goto(`/client/${client.client_id}`)}
+			onkeydown={(e) => e.key === 'Enter' && goto(`/files/${client.client_id}`)}
 			role="button"
 			tabindex="0"
 			class="group relative flex cursor-pointer flex-col justify-between rounded-2xl border border-border/60 bg-card p-5 shadow-xs transition-all hover:border-border hover:shadow-md"
@@ -102,11 +102,11 @@
 								<span>View Client Details</span>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item
-								onclick={() => goto(`/client/${client.client_id}`)}
+								onclick={() => goto(`/files/${client.client_id}`)}
 								class="cursor-pointer gap-2"
 							>
 								<Layers class="size-4 text-muted-foreground" />
-								<span>View Applications</span>
+								<span>Open Vault</span>
 							</DropdownMenu.Item>
 							{#if canArchive}
 								<DropdownMenu.Separator />

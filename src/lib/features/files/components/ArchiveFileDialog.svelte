@@ -11,10 +11,17 @@
 	interface Props {
 		open: boolean;
 		file: ApplicationFile | null;
+		/** Route invalidation key owning the surrounding file list. */
+		invalidateKey?: string;
 		onClose: () => void;
 	}
 
-	let { open = $bindable(false), file, onClose }: Props = $props();
+	let {
+		open = $bindable(false),
+		file,
+		invalidateKey = 'db:application-detail',
+		onClose
+	}: Props = $props();
 
 	let submitting = $state(false);
 	let errorMessage = $state<string | null>(null);
@@ -43,7 +50,7 @@
 							description: `"${file?.file_name}" was moved to the archive.`
 						});
 						handleOpenChange(false);
-						await invalidate('db:application-detail');
+						await invalidate(invalidateKey);
 					} else if (result.type === 'failure') {
 						errorMessage =
 							(result.data?.fileError as string | undefined) ?? 'Failed to archive the file.';

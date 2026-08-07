@@ -1,0 +1,245 @@
+/**
+ * Pure helpers for the client vault page (`/files/[id]`): keyword search,
+ * category filtering, row ordering, hash display, and version-lineage diffs.
+ * Everything here is side-effect free so it stays unit-testable without
+ * Svelte, Supabase, or WASM.
+ */
+import { formatBytes } from '$lib/utils/formatter';
+import type {
+	ApplicationFile,
+	ClientVaultApplication,
+	FileCategory,
+	FileLedger,
+	KeyDirectoryEntry,
+	VaultFileSort
+} from './types';
+
+/** Normalizes a search term: trimmed, case-folded, single-spaced. */
+export function normalizeVaultQuery(query: string): string {
+	return query.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** An application matches when its title or application number contains the query. */
+export function applicationMatchesQuery(app: ClientVaultApplication, query: string): boolean {
+	const q = normalizeVaultQuery(query);
+	if (!q) return false;
+	return (
+		app.title_of_invention.toLowerCase().includes(q) ||
+		(app.application_number ?? '').toLowerCase().includes(q)
+	);
+}
+
+/**
+ * A file is visible when its category passes the chip filter AND the query is
+ * empty, matched by the file name, or matched by the owning application
+ * (searching an application title reveals all of that application's files).
+ */
+export function filePassesVaultFilters(
+	file: ApplicationFile,
+	query: string,
+	applicationMatched: boolean,
+	categories: ReadonlySet<FileCategory>
+): boolean {
+	if (categories.size > 0 && !categories.has(file.category)) return false;
+	const q = normalizeVaultQuery(query);
+	if (!q) return true;
+	return applicationMatched || file.file_name.toLowerCase().includes(q);
+}
+
+export interface VaultFilter {
+	query: string;
+	categories: ReadonlySet<FileCategory>;
+	sort: VaultFileSort;
+}
+
+/** Filters one application's files and orders them per the vault sort. */
+export function filterAndSortVaultFiles(
+	files: ApplicationFile[],
+	app: ClientVaultApplication,
+	filter: VaultFilter
+): ApplicationFile[] {
+	const appMatched = applicationMatchesQuery(app, filter.query);
+	const visible = files.filter((file) =>
+		filePassesVaultFilters(file, filter.query, appMatched, filter.categories)
+	);
+	return sortVaultFiles(visible, filter.sort);
+}
+
+/** Orders files by the vault sort column; ties break on name then id (always
+ * ascending — the direction applies to the primary key only). */
+export function sortVaultFiles(files: ApplicationFile[], sort: VaultFileSort): ApplicationFile[] {
+	const direction = sort.dir === 'asc' ? 1 : -1;
+	return [...files].sort((a, b) => {
+		let primary = 0;
+		switch (sort.column) {
+			case 'name':
+				primary = a.file_name.localeCompare(b.file_name);
+				break;
+			case 'created_at':
+				primary = a.created_at.localeCompare(b.created_at);
+				break;
+			case 'size':
+				primary = a.size - b.size;
+				break;
+			case 'current_version':
+				primary = a.current_version - b.current_version;
+				break;
+		}
+		if (primary !== 0) return primary * direction;
+		const byName = a.file_name.localeCompare(b.file_name);
+		if (byName !== 0) return byName;
+		return a.file_id.localeCompare(b.file_id);
+	});
+}
+
+/** Counts files per category across the whole vault (drives chip counts). */
+export function countFilesByCategory(
+	files: ApplicationFile[]
+): Partial<Record<FileCategory, number>> {
+	const counts: Partial<Record<FileCategory, number>> = {};
+	for (const file of files) {
+		counts[file.category] = (counts[file.category] ?? 0) + 1;
+	}
+	return counts;
+}
+
+/** Categories present in the vault, ordered by frequency (desc) then name. */
+export function activeCategoriesOf(files: ApplicationFile[]): FileCategory[] {
+	const counts = countFilesByCategory(files);
+	return (Object.keys(counts) as FileCategory[]).sort((a, b) => {
+		const byCount = (counts[b] ?? 0) - (counts[a] ?? 0);
+		return byCount !== 0 ? byCount : a.localeCompare(b);
+	});
+}
+
+/** Truncates a ledger hash to `head…tail` for display; short hashes pass through. */
+export function truncateHash(hash: string | null | undefined, head = 10, tail = 6): string {
+	if (!hash) return '—';
+	if (hash.length <= head + tail + 1) return hash;
+	return `${hash.slice(0, head)}…${hash.slice(-tail)}`;
+}
+
+/** Formats a ledger millisecond timestamp as "Mar 15, 2026 · 10:15 AM". */
+export function formatLedgerTimestamp(timestampMs: number): string {
+	const date = new Date(timestampMs);
+	if (Number.isNaN(date.getTime())) return '—';
+	const day = date.toLocaleDateString('en-US', {
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric'
+	});
+	const time = date.toLocaleTimeString('en-US', {
+		hour: 'numeric',
+		minute: '2-digit',
+		hour12: true
+	});
+	return `${day} · ${time}`;
+}
+
+/** Human-readable elapsed time between two versions, e.g. "3 days later". */
+export function formatVersionGap(laterMs: number, earlierMs: number): string {
+	const delta = Math.max(0, laterMs - earlierMs);
+	const minutes = Math.floor(delta / 60_000);
+	if (minutes < 1) return 'moments later';
+	if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} later`;
+	const hours = Math.floor(minutes / 60);
+	if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} later`;
+	const days = Math.floor(hours / 24);
+	return `${days} day${days === 1 ? '' : 's'} later`;
+}
+
+/**
+ * Resolves dropzone upload recipients: the uploader always, plus the
+ * application's assigned team and System Admins (key-directory role match).
+ * Applications without a team share with the uploader only — mirroring the
+ * legacy revision behavior.
+ */
+export function resolveTeamRecipients(
+	directory: KeyDirectoryEntry[],
+	teamAssigned: string | null,
+	currentUserId: string
+): KeyDirectoryEntry[] {
+	const self = directory.find((entry) => entry.user_id === currentUserId);
+	const others = teamAssigned
+		? directory.filter(
+				(entry) =>
+					entry.user_id !== currentUserId &&
+					(entry.role === teamAssigned || entry.role === 'System Admin')
+			)
+		: [];
+	return self ? [self, ...others] : others;
+}
+
+/** One row of the side-by-side version metadata diff. */
+export interface VersionDiffRow {
+	label: string;
+	a: string;
+	b: string;
+	/** True when the two versions differ on this row. */
+	changed: boolean;
+}
+
+/**
+ * Builds the side-by-side diff between two ledger blocks (a = older,
+ * b = newer). Metadata-only by design: the content is ciphertext, so the
+ * diff surfaces provenance (who/when) and integrity (hashes, chain links).
+ */
+export function buildVersionDiffRows(
+	older: FileLedger,
+	newer: FileLedger,
+	uploaderNames: ReadonlyMap<string, string>,
+	sizes?: ReadonlyMap<number, number>
+): VersionDiffRow[] {
+	const olderName = uploaderNames.get(older.uploader_id) ?? 'Unknown';
+	const newerName = uploaderNames.get(newer.uploader_id) ?? 'Unknown';
+	const olderSize = sizes?.get(older.sequence);
+	const newerSize = sizes?.get(newer.sequence);
+	const linksToOlder = newer.previous_block === older.hash;
+
+	return [
+		{
+			label: 'Version',
+			a: `v${older.sequence}`,
+			b: `v${newer.sequence}`,
+			changed: true
+		},
+		{
+			label: 'Uploaded',
+			a: formatLedgerTimestamp(older.timestamp_ms),
+			b: `${formatLedgerTimestamp(newer.timestamp_ms)} (${formatVersionGap(newer.timestamp_ms, older.timestamp_ms)})`,
+			changed: older.timestamp_ms !== newer.timestamp_ms
+		},
+		{
+			label: 'Uploaded By',
+			a: olderName,
+			b: newerName,
+			changed: older.uploader_id !== newer.uploader_id
+		},
+		{
+			label: 'Blob Size',
+			a: olderSize === undefined ? '—' : formatBytes(olderSize),
+			b: newerSize === undefined ? '—' : formatBytes(newerSize),
+			changed: olderSize !== undefined && newerSize !== undefined && olderSize !== newerSize
+		},
+		{
+			label: 'File Hash (SHA-256)',
+			a: older.file_hash,
+			b: newer.file_hash,
+			changed: older.file_hash !== newer.file_hash
+		},
+		{
+			label: 'Block Hash',
+			a: older.hash,
+			b: newer.hash,
+			changed: older.hash !== newer.hash
+		},
+		{
+			label: 'Chain Link',
+			a: '—',
+			b: linksToOlder
+				? `Links to v${older.sequence}`
+				: `Forked (expects ${truncateHash(older.hash)})`,
+			changed: !linksToOlder
+		}
+	];
+}

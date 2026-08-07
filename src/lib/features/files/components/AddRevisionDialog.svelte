@@ -17,14 +17,30 @@
 		open: boolean;
 		file: ApplicationFile | null;
 		dek: FileDek | undefined;
+		/** Pre-fills the new version (drop-on-row revision shortcut). */
+		initialFile?: File | null;
+		/** Route invalidation key owning the surrounding file list. */
+		invalidateKey?: string;
 		onClose: () => void;
 	}
 
-	let { open = $bindable(false), file, dek, onClose }: Props = $props();
+	let {
+		open = $bindable(false),
+		file,
+		dek,
+		initialFile = null,
+		invalidateKey = 'db:application-detail',
+		onClose
+	}: Props = $props();
 
 	let newFile = $state<File | null>(null);
 	let uploading = $state(false);
 	let errorMessage = $state<string | null>(null);
+
+	// A dropped file becomes the pending revision as the dialog opens.
+	$effect(() => {
+		if (open && initialFile && !newFile) newFile = initialFile;
+	});
 
 	function handleOpenChange(isOpen: boolean): void {
 		open = isOpen;
@@ -56,7 +72,7 @@
 		uploading = false;
 		if (result.success) {
 			toast.success(`Revision uploaded — "${file.file_name}" is now at v${result.data}.`);
-			await invalidate('db:application-detail');
+			await invalidate(invalidateKey);
 			handleOpenChange(false);
 		} else {
 			errorMessage = result.error;

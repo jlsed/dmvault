@@ -8,6 +8,7 @@ export const protectedRoutes = [
 	'/dashboard',
 	'/application',
 	'/client',
+	'/files',
 	'/new-filing',
 	'/forms',
 	'/users',

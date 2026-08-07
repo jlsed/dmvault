@@ -18,10 +18,17 @@
 	interface Props {
 		open: boolean;
 		applicationId: string;
+		/** Route invalidation key owning the surrounding file list. */
+		invalidateKey?: string;
 		onClose: () => void;
 	}
 
-	let { open = $bindable(false), applicationId, onClose }: Props = $props();
+	let {
+		open = $bindable(false),
+		applicationId,
+		invalidateKey = 'db:application-detail',
+		onClose
+	}: Props = $props();
 
 	let selectedFiles = $state<File[]>([]);
 	let directory = $state<KeyDirectoryEntry[] | null>(null);
@@ -96,7 +103,7 @@
 				uploaded === 1 ? 'File uploaded.' : `${uploaded} files uploaded.`,
 				failures.length > 0 ? { description: `${failures.length} failed.` } : undefined
 			);
-			await invalidate('db:application-detail');
+			await invalidate(invalidateKey);
 		}
 		if (failures.length > 0) {
 			errorMessage = failures.join('\n');

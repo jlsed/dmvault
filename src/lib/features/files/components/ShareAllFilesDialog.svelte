@@ -15,10 +15,21 @@
 		open: boolean;
 		files: ApplicationFile[];
 		myDeks: Map<string, FileDek>;
+		/** Dialog title — "Share All Files" on the application page. */
+		title?: string;
+		/** Description scope phrase — "every file of this application" by default. */
+		scopeLabel?: string;
 		onClose: () => void;
 	}
 
-	let { open = $bindable(false), files, myDeks, onClose }: Props = $props();
+	let {
+		open = $bindable(false),
+		files,
+		myDeks,
+		title = 'Share All Files',
+		scopeLabel = 'every file of this application',
+		onClose
+	}: Props = $props();
 
 	let directory = $state<KeyDirectoryEntry[] | null>(null);
 	let targetId = $state('');
@@ -80,10 +91,10 @@
 		<Dialog.Header>
 			<Dialog.Title class="flex items-center gap-2">
 				<IconShare class="size-5" />
-				Share All Files
+				{title}
 			</Dialog.Title>
 			<Dialog.Description>
-				Grant access to every file of this application you hold a key for ({shareableCount}
+				Grant access to {scopeLabel} you hold a key for ({shareableCount}
 				of {files.length}). Each key is re-wrapped for the recipient inside your browser.
 			</Dialog.Description>
 		</Dialog.Header>

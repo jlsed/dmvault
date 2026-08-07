@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
 	ClientFolderStatsSchema,
 	ClientProfileWithAppsSchema,
+	ClientVaultApplicationSchema,
 	FileDekSchema,
 	FileMetadataSchema,
 	KeyDirectoryEntrySchema,
@@ -14,7 +15,9 @@ import {
 	type TypeFilter,
 	type ApplicationFile,
 	type ClientProfileWithApps,
+	type ClientVaultApplication,
 	type FileDek,
+	type FileMetadata,
 	type StorageMetrics
 } from '$lib/features/files/types';
 import { formatName } from '$lib/utils/formatter';
@@ -68,6 +71,40 @@ function sanitizeSearchTerm(term: string): string {
 		.trim();
 }
 
+/** Parses raw file_metadata rows, dropping corrupt ones. */
+function parseFileRows(rows: unknown[]): FileMetadata[] {
+	return rows
+		.map((row) => FileMetadataSchema.safeParse(row))
+		.filter((r) => r.success)
+		.map((r) => r.data);
+}
+
+/**
+ * Enriches file rows with uploader display names from the key directory
+ * (covers all key-holding staff — uploaders are key-holders by construction).
+ */
+async function enrichWithUploaderNames(
+	supabase: SupabaseClient,
+	files: FileMetadata[]
+): Promise<ApplicationFile[]> {
+	if (files.length === 0) return [];
+	const { data: directory } = await supabase.schema('api').rpc('list_key_directory');
+	const names = new Map<string, string>();
+	for (const row of directory ?? []) {
+		const parsed = KeyDirectoryEntrySchema.safeParse(row);
+		if (!parsed.success) continue;
+		const entry = parsed.data;
+		names.set(
+			entry.user_id,
+			formatName(entry.first_name ?? '', entry.middle_name, entry.last_name ?? '') || 'Unknown'
+		);
+	}
+	return files.map((file) => ({
+		...file,
+		uploader_name: names.get(file.uploader_id) ?? 'Unknown'
+	}));
+}
+
 /**
  * Fetches the (unarchived) files of one application with uploader display
  * names. RLS scopes rows to files the caller can access (uploader / team /
@@ -90,29 +127,67 @@ export async function fetchApplicationFiles(
 		return [];
 	}
 
-	const files = (data ?? [])
-		.map((row) => FileMetadataSchema.safeParse(row))
-		.filter((r) => r.success)
-		.map((r) => r.data);
-	if (files.length === 0) return [];
+	return enrichWithUploaderNames(supabase, parseFileRows(data ?? []));
+}
 
-	// Uploader names via the key directory (covers all key-holding staff)
-	const { data: directory } = await supabase.schema('api').rpc('list_key_directory');
-	const names = new Map<string, string>();
-	for (const row of directory ?? []) {
-		const parsed = KeyDirectoryEntrySchema.safeParse(row);
-		if (!parsed.success) continue;
-		const entry = parsed.data;
-		names.set(
-			entry.user_id,
-			formatName(entry.first_name ?? '', entry.middle_name, entry.last_name ?? '') || 'Unknown'
-		);
+/**
+ * Fetches the (unarchived) files across many applications in one round-trip —
+ * the client vault page (`/files/[id]`) needs every file of every application
+ * of one client. Same RLS scoping and name enrichment as the single-app query.
+ */
+export async function fetchFilesForApplications(
+	supabase: SupabaseClient,
+	applicationIds: string[]
+): Promise<ApplicationFile[]> {
+	if (applicationIds.length === 0) return [];
+	const { data, error } = await supabase
+		.schema('api')
+		.from('file_metadata')
+		.select('*')
+		.in('application_id', applicationIds)
+		.order('created_at', { ascending: false });
+
+	if (error) {
+		console.error('Failed to fetch files for applications:', error);
+		return [];
 	}
 
-	return files.map((file) => ({
-		...file,
-		uploader_name: names.get(file.uploader_id) ?? 'Unknown'
-	}));
+	return enrichWithUploaderNames(supabase, parseFileRows(data ?? []));
+}
+
+/**
+ * Fetches the applications backing the client vault sections. Leaner than the
+ * full `IpApplication` row but carries `team_assigned` — the dropzone resolves
+ * its auto-share recipients (team role + System Admins) from it.
+ */
+export async function fetchClientVaultApplications(
+	supabase: SupabaseClient,
+	clientId: string
+): Promise<ClientVaultApplication[]> {
+	const { data, error } = await supabase
+		.schema('api')
+		.from('ip_applications')
+		.select(
+			`application_id, application_number, title_of_invention, status, filling_date,
+			team_assigned, created_at, type_of_invention!left (id, name)`
+		)
+		.eq('client_id', clientId)
+		.order('created_at', { ascending: false });
+
+	if (error) {
+		console.error('Failed to fetch client vault applications:', error);
+		throw new Error('client_vault_applications.fetch_failed', { cause: error });
+	}
+
+	return (data ?? []).flatMap((row) => {
+		const parsed = ClientVaultApplicationSchema.safeParse(row);
+		if (parsed.success) return [parsed.data];
+		console.warn(
+			'Skipping malformed vault application row:',
+			JSON.stringify(parsed.error.issues[0] ?? {})
+		);
+		return [];
+	});
 }
 
 /**

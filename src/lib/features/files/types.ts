@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APPLICATION_STATUS } from '$lib/features/applications/types';
 
 /** Mirrors `private.file_category` (document classification per file). */
 export const FILE_CATEGORIES = [
@@ -235,4 +236,74 @@ export function parseFolderSorts(raw: string | null): FolderSort[] {
 		}
 	}
 	return items;
+}
+
+// ─── Client vault page (/files/[id]) ─────────────────────────────────────────
+
+/**
+ * Lean client profile row for the vault header. Field selection mirrors the
+ * columns `getClientDisplayName` needs plus the contact stats the hero shows.
+ */
+export const ClientVaultProfileSchema = z.object({
+	client_id: z.uuid(),
+	is_individual: z.boolean(),
+	first_name: z.string(),
+	middle_name: z.string().nullable(),
+	last_name: z.string(),
+	email: z.string().nullable(),
+	mobile_number: z.string().nullable(),
+	nationality: z.string().nullable(),
+	company_name: z.string().nullable(),
+	company_address: z.string().nullable(),
+	created_at: z.string(),
+	updated_at: z.string()
+});
+
+export type ClientVaultProfile = z.infer<typeof ClientVaultProfileSchema>;
+
+/**
+ * Application row backing one vault section. Richer than `ClientFiling` —
+ * the dropzone needs `team_assigned` to resolve auto-share recipients.
+ */
+export const ClientVaultApplicationSchema = z.object({
+	application_id: z.uuid(),
+	application_number: z.string().nullable(),
+	title_of_invention: z.string(),
+	status: z.enum(APPLICATION_STATUS),
+	filling_date: z.string().nullable(),
+	team_assigned: z.string().nullable(),
+	created_at: z.string(),
+	type_of_invention: z.object({ id: z.number().int(), name: z.string() }).nullable().optional()
+});
+
+export type ClientVaultApplication = z.infer<typeof ClientVaultApplicationSchema>;
+
+/** Sortable file columns inside vault sections (client-side ordering). */
+export const VAULT_SORTABLE_COLUMNS = ['name', 'created_at', 'size', 'current_version'] as const;
+
+export type VaultSortColumn = (typeof VAULT_SORTABLE_COLUMNS)[number];
+
+export interface VaultFileSort {
+	column: VaultSortColumn;
+	dir: SortDirection;
+}
+
+export const VAULT_SORT_COLUMN_LABELS: Record<VaultSortColumn, string> = {
+	name: 'File Name',
+	created_at: 'Date Uploaded',
+	size: 'File Size',
+	current_version: 'Version'
+};
+
+export const DEFAULT_VAULT_SORT: VaultFileSort = { column: 'created_at', dir: 'desc' };
+
+/** One in-flight dropzone upload, shown in the upload tray. */
+export interface VaultUploadTask {
+	id: string;
+	applicationId: string;
+	applicationTitle: string;
+	fileName: string;
+	size: number;
+	status: 'encrypting' | 'done' | 'error';
+	error?: string;
 }

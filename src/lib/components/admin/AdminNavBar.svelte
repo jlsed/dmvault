@@ -14,7 +14,6 @@
 		IconChevronDown,
 		IconLogout,
 		IconMoon,
-		IconSettings,
 		IconSun,
 		IconUserCog
 	} from '@tabler/icons-svelte';
