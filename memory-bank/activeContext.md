@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log), and `/application/timeline` (**Application Timeline** — filter/search/sort toolbar with status pills + team filter, List ⇄ Calendar deadline view toggle, task assignees + due dates with automated notifications, last-modified micro-history), and `/settings/backups` (**Backup & Recovery Center** — DB-gated automated schedule (daily/weekly/monthly/paused), manual snapshots, point-in-time disaster recovery, live-polling history) are complete. Next: remaining admin modules (audit logs UI exists at `/audit-logs` — verify scope), then forgot/reset password pages.
+**Feature Rebuild** — Login module, admin layout, dashboard page (backend RPCs & UI), the `/application` list page, the `/application/[id]` detail page, zero-knowledge **Application Files** section, `/client` registry page, `/client/[id]` detail page, `/files` page, `/forms` intake wizard, real-time notifications, the `/users` module (table + view-details sheet + invite form at `/users/add`), the `/setup` set-password page (invite flow), the `/users/[id]/permissions` Edit Access page, the `/users/[id]` **user profile page** (4-tab layout), the `/invoices` **list page** (AR aging breakdown + rich filter bar), `/invoices/new` (invoice creation wizard), `/invoices/[id]` (invoice detail page + aging alert, proof lightbox, activity log), `/settings` (**Company Details** — BIR credentials with TIN masking, ATP validity tracking, live invoice preview, and change history), `/reports` (**Reports hub** — 3 report types with aggregate RPCs, preset chips + optimistic live preview, PDF export), `/archive` (**Archive hub** — unified retention page with fuzzy search/chips/sort, expiring-alert card, dependency-aware batch restore, role-gated permanent delete, daily purge cron), `/system/health` (**System Health** — live infra metrics with auto-poll, 24h/7d trend sparklines, platform uptime + incidents, 100 GB storage thresholds, Vercel Analytics + Speed Insights), `/account/settings` (**Account Settings** — personal profile edit, password change with WASM key re-wrap, 2FA device swap, recovery-key regeneration, Active Sessions & Device Management with GeoIP + Revoke-All-Others, personal security audit log), and `/application/timeline` (**Application Timeline** — filter/search/sort toolbar with status pills + team filter, List ⇄ Calendar deadline view toggle, task assignees + due dates with automated notifications, last-modified micro-history), and `/settings/backups` (**Backup & Recovery Center** — DB-gated automated schedule (daily/weekly/monthly/paused), manual snapshots, point-in-time disaster recovery, live-polling history), and the **password recovery flow** (`/forgot-password` + `/reset-password` + `/auth/confirm`) are complete. Next: remaining admin modules (audit logs UI exists at `/audit-logs` — verify scope), then CI/CD.
 
 
 ## What Has Been Done
@@ -591,6 +591,35 @@
       MANUAL setup still required: `GITHUB_PAT` (+OWNER/NAME) in `.env`/Vercel; 9 repo secrets
       (SUPABASE_DB_PASSWORD/DB_HOST/S3 key pair, R2 account/key pair/bucket names); R2 buckets
       `dmvault-db-backups` + `dmvault-storage-backups`.
+- [x] **Password recovery flow — `/forgot-password` + `/reset-password`** (2026-08-07): Ported
+      from filechain and rebuilt to DMVault standards, fixing the legacy error-handling bug
+      (raw `fetch('?/action')` + `html.match(/"message":"..."/)` regex scraping never surfaced
+      server errors — devalue-serialized action results don't match; every failure showed a
+      generic fallback). The rebuild follows the `/setup` pattern: superforms `onSubmit` runs
+      the WASM key op, hidden `$form` fields carry the payload, and `$message` renders server
+      errors — no manual fetch. `/forgot-password`: enumeration-safe action,
+      `resetPasswordForEmail(redirectTo: /auth/confirm?type=recovery)`; success state echoes the
+      submitted email. `/reset-password`: self-guarded load (safeGetSession, absent from
+      protectedRoutes/authRoutes like `/setup`) fetches own-row recovery material →
+      `hasRecoveryKey`; single `resetPasswordSchema` (mode enum `fresh`/`recovery`, passwords-
+      match + fresh-requires-public_key refines) + one action branching on mode. UI: shadcn
+      Tabs (Recovery Key ⇄ Fresh Start, recovery default + disabled when no material), green
+      "File Access Preserved" vs amber "New Encryption Keys" notices, shared extracted
+      `RecoveryKeyAck` component (copy + confirm-checkbox acknowledgment; `SetupAccountForm`
+      keeps its inline copy — future consolidation candidate). Recovery mode re-wraps the
+      EXISTING master key via WASM `recover_and_reencrypt_private_key` (public_key untouched,
+      recovery key rotated; the recovery key input is client-only, never posted). Fresh mode
+      `generateUserSecret` → RLS own-row UPSERT (no legacy delete+insert window) + service-client
+      `file_dek` purge (new `20260807000001_file_dek_service_delete.sql` — GRANT DELETE ON
+      api.file_dek TO service_role, mirrors archived_* pattern). Both modes: `same_password`
+      friendly mapping, `signOut({scope:'others'})` revocation (user decision — recovery implies
+      compromise; matches changePassword), `Changed Password` warning audit ("via recovery
+      link"), redirect /dashboard (hooks bounce MFA-enrolled users to verify-2fa). NEW
+      `/auth/confirm/+server.ts` ported (server-side PKCE `?code` exchange — verifier lives in
+      SSR cookies — + token_hash flow; hash-only links bounce to `/auth/callback` via 3xx
+      fragment inheritance); `/auth/callback` `routeByType` now sends `recovery` →
+      `/reset-password` (ponytail note resolved). 14 unit tests (4 forgot + 10 reset);
+      check/lint/test(491): **0 errors, no new advisor warnings**.
 
 
 ## Immediate Next Steps
@@ -598,8 +627,7 @@
 1. **MANUAL (user)**: Add `api` to Supabase Dashboard → Settings → Data API → Exposed schemas
 2. **MANUAL (user)**: Create first user in Dashboard → Auth, then set `role = 'System Admin'`
    in `private.user_profiles` (profile row auto-created by `handle_new_user` trigger)
-3. **Forgot/reset password pages** (login form links to `/forgot-password` — route-less; `/auth/callback` recovery links land on `/login` — add `/forgot-password` + `/reset-password` and re-point the callback's `type=recovery` branch)
-4. **Set up CI/CD** (GitHub Actions → Vercel)
+3. **Set up CI/CD** (GitHub Actions → Vercel)
 5. **Port agent rules/skills** from `.agents/` and `.github/instructions/`
 6. **Optional**: grant `users.create` to User Admin role if non-System-Admins should invite (see note in Users module entry)
 7. **MANUAL (user)**: Add `VERCEL_TOKEN` / `VERCEL_PROJECT_ID` (+ optional `VERCEL_TEAM_ID`)

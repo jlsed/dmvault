@@ -13,14 +13,15 @@
 	 *
 	 * Tokens arrive either in the URL hash fragment (implicit flow — only
 	 * readable client-side) or as a PKCE `?code=` param. Both are exchanged
-	 * for a session here, then the user is routed by link type.
-	 *
-	 * ponytail: recovery links land on /login for now — route them to
-	 * /reset-password once that page ships with the password milestone.
+	 * for a session here, then the user is routed by link type. Server-side
+	 * PKCE exchanges (e.g. `resetPasswordForEmail`) land on `/auth/confirm`
+	 * instead, which redirects here only for hash-fragment links.
 	 */
 	function routeByType(type: string | null): void {
 		if (type === 'invite') {
 			goto('/setup', { replaceState: true });
+		} else if (type === 'recovery') {
+			goto('/reset-password', { replaceState: true });
 		} else {
 			goto('/login', { replaceState: true });
 		}
