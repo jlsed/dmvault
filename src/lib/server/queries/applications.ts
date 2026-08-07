@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
 	APPLICATION_STATUS,
+	ClientFilingSchema,
 	DEFAULT_SORTS,
 	IpApplicationSchema,
 	LookupEntrySchema,
@@ -8,6 +9,7 @@ import {
 	type ApplicationSort,
 	type ApplicationSortColumn,
 	type ApplicationStatus,
+	type ClientFiling,
 	type IpApplication,
 	type LookupEntry
 } from '$lib/features/applications/types';
@@ -235,6 +237,42 @@ export async function fetchApplicationById(
 		throw new Error('application.malformed', { cause: parsed.error });
 	}
 	return parsed.data;
+}
+
+/**
+ * Fetches one client's filings for the client detail page "Application
+ * Filings" card, newest first. Archived rows are excluded by the
+ * api.ip_applications view; team visibility stays RLS-enforced.
+ */
+export async function fetchClientApplications(
+	supabase: SupabaseClient,
+	clientId: string
+): Promise<ClientFiling[]> {
+	const { data, error } = await supabase
+		.schema('api')
+		.from('ip_applications')
+		.select(
+			`application_id, application_number, title_of_invention, status, filling_date, created_at,
+			type_of_invention!left (id, name)`
+		)
+		.eq('client_id', clientId)
+		.order('created_at', { ascending: false });
+
+	if (error) {
+		console.error('Failed to fetch client applications:', error);
+		throw new Error('client_applications.fetch_failed', { cause: error });
+	}
+
+	// Resilient row-by-row parsing (same rule as parseApplicationRows)
+	return (data ?? []).flatMap((row) => {
+		const parsed = ClientFilingSchema.safeParse(row);
+		if (parsed.success) return [parsed.data];
+		console.warn(
+			'Skipping malformed ip_applications row:',
+			JSON.stringify(parsed.error.issues[0] ?? {})
+		);
+		return [];
+	});
 }
 
 type LookupTable = 'type_of_invention' | 'pre_protection_status' | 'type_of_office_action';

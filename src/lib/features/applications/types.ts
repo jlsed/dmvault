@@ -119,6 +119,25 @@ export const IpApplicationSchema = z.object({
 
 export type IpApplication = z.infer<typeof IpApplicationSchema>;
 
+// ─── Client detail page: filings card ────────────────────────────────────────
+
+/**
+ * Lean row shape for the client detail page "Application Filings" card.
+ * Only the columns the card renders — avoids pulling full row payloads
+ * (inventor names, contact details, remarks, …) for a summary list.
+ */
+export const ClientFilingSchema = z.object({
+	application_id: z.uuid(),
+	application_number: z.string().nullable(),
+	title_of_invention: z.string(),
+	status: z.enum(APPLICATION_STATUS),
+	filling_date: z.string().nullable(),
+	created_at: z.string(),
+	type_of_invention: LookupRelationSchema
+});
+
+export type ClientFiling = z.infer<typeof ClientFilingSchema>;
+
 // ─── Detail page: edit / update ──────────────────────────────────────────────
 
 /** old → new diff per changed field, recorded in the audit log. */

@@ -13,6 +13,7 @@ import {
 } from '$lib/features/clients/utils';
 import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
+import { fetchClientApplications } from '$lib/server/queries/applications';
 import { formatName } from '$lib/utils/formatter';
 
 export const load = (async ({ params, depends, locals: { supabase, safeGetSession } }) => {
@@ -27,14 +28,22 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 	}
 	const clientId = parsedId.data;
 
-	const { data, error: dbError } = await supabase
-		.schema('api')
-		.from('client_profiles')
-		.select(
-			'client_id, is_individual, first_name, last_name, middle_name, email, mobile_number, nationality, company_name, company_address, tin, business_style, registered_address, is_archived, archived_at, created_at, updated_at'
-		)
-		.eq('client_id', clientId)
-		.single();
+	const [{ data, error: dbError }, applications] = await Promise.all([
+		supabase
+			.schema('api')
+			.from('client_profiles')
+			.select(
+				'client_id, is_individual, first_name, last_name, middle_name, email, mobile_number, nationality, company_name, company_address, tin, business_style, registered_address, is_archived, archived_at, created_at, updated_at'
+			)
+			.eq('client_id', clientId)
+			.single(),
+		// The filings card is supplementary — degrade to an empty list instead
+		// of failing the whole profile page when this query errors.
+		fetchClientApplications(supabase, clientId).catch((err: unknown) => {
+			console.error('Failed to load client application filings:', err);
+			return [];
+		})
+	]);
 
 	if (dbError || !data) {
 		throw error(404, 'Client profile not found.');
@@ -47,7 +56,8 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 	}
 
 	return {
-		client: parsed.data
+		client: parsed.data,
+		applications
 	};
 }) satisfies PageServerLoad;
 

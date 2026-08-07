@@ -13,6 +13,7 @@
 
 	import ClientHeader from '$lib/features/clients/components/ClientHeader.svelte';
 	import ClientActionsToolbar from '$lib/features/clients/components/ClientActionsToolbar.svelte';
+	import ClientApplicationFilings from '$lib/features/clients/components/ClientApplicationFilings.svelte';
 	import ClientDetailSections from '$lib/features/clients/components/ClientDetailSections.svelte';
 	import ClientEditDock from '$lib/features/clients/components/ClientEditDock.svelte';
 
@@ -20,6 +21,7 @@
 
 	const permissions = $derived((page.data.permissions as string[]) ?? []);
 	const canEditClient = $derived(hasPermission(permissions, 'clients.edit'));
+	const canViewApplications = $derived(hasPermission(permissions, 'applications.view'));
 
 	const client = $derived(data.client);
 	const clientName = $derived(getClientDisplayName(client));
@@ -97,4 +99,9 @@
 			<ClientEditDock {clientName} {saving} onCancel={handleCancelEdit} />
 		{/if}
 	</form>
+
+	<!-- Application Filings Card -->
+	{#if canViewApplications}
+		<ClientApplicationFilings applications={data.applications} />
+	{/if}
 </div>
