@@ -43,6 +43,11 @@ const freshPayload = { ...recoveryPayload, mode: 'fresh', public_key: 'new-pub-k
 const makeSupabase = () => {
 	const updateUser = vi.fn().mockResolvedValue({ error: null });
 	const signOut = vi.fn().mockResolvedValue({ error: null });
+	// Default: no MFA factors — the AAL gate stays open (aal1 → aal1).
+	const getAal = vi.fn().mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' } });
+	const listFactors = vi.fn().mockResolvedValue({ data: { totp: [] } });
+	const challenge = vi.fn().mockResolvedValue({ data: { id: 'challenge-1' }, error: null });
+	const verifyMfa = vi.fn().mockResolvedValue({ error: null });
 	const maybeSingleSecret = vi.fn().mockResolvedValue({ data: null });
 	const updateSecretEq = vi.fn().mockResolvedValue({ error: null });
 	const updateSecret = vi.fn<(payload: Record<string, unknown>) => { eq: typeof updateSecretEq }>(
@@ -55,7 +60,11 @@ const makeSupabase = () => {
 	const insertAudit = vi.fn().mockResolvedValue({ error: null });
 
 	const supabase = {
-		auth: { updateUser, signOut },
+		auth: {
+			updateUser,
+			signOut,
+			mfa: { getAuthenticatorAssuranceLevel: getAal, listFactors, challenge, verify: verifyMfa }
+		},
 		schema: vi.fn(() => ({
 			from: (table: string) => {
 				if (table === 'user_secret') {
@@ -80,6 +89,10 @@ const makeSupabase = () => {
 		supabase,
 		updateUser,
 		signOut,
+		getAal,
+		listFactors,
+		challenge,
+		verifyMfa,
 		maybeSingleSecret,
 		updateSecret,
 		upsertSecret,
@@ -140,8 +153,31 @@ describe('reset-password load', () => {
 		maybeSingleSecret.mockResolvedValue({ data: recoveryMaterial });
 		const result = await load(makeLoadContext(supabase) as never);
 
+		expect(result.mfaRequired).toBe(false);
 		expect(result.hasRecoveryKey).toBe(true);
 		expect(result.recoveryData).toEqual(recoveryMaterial);
+	});
+
+	it('requires MFA when the recovery session is not yet AAL2', async () => {
+		const { supabase, getAal, maybeSingleSecret } = makeSupabase();
+		getAal.mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal2' } });
+
+		const result = await load(makeLoadContext(supabase) as never);
+
+		expect(result.mfaRequired).toBe(true);
+		expect(result.hasRecoveryKey).toBe(false);
+		expect(result.recoveryData).toBeNull();
+		// Key material stays hidden until the session is elevated.
+		expect(maybeSingleSecret).not.toHaveBeenCalled();
+	});
+
+	it('skips the MFA gate once the session is AAL2', async () => {
+		const { supabase, getAal } = makeSupabase();
+		getAal.mockResolvedValue({ data: { currentLevel: 'aal2', nextLevel: 'aal2' } });
+
+		const result = await load(makeLoadContext(supabase) as never);
+
+		expect(result.mfaRequired).toBe(false);
 	});
 });
 
@@ -190,6 +226,19 @@ describe('resetPassword action', () => {
 		expect(result.status).toBe(422);
 		expect(result.data.form.message).toContain('different from your current password');
 		expect(updateSecret).not.toHaveBeenCalled();
+	});
+
+	it('refuses to update the password while the session still needs AAL2', async () => {
+		const { supabase, updateUser, getAal } = makeSupabase();
+		getAal.mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal2' } });
+
+		const result = (await actions.resetPassword(
+			makeActionContext(makeRequest(recoveryPayload), supabase) as never
+		)) as unknown as { status: number; data: { form: { message?: string } } };
+
+		expect(result.status).toBe(403);
+		expect(result.data.form.message).toContain('Two-factor verification');
+		expect(updateUser).not.toHaveBeenCalled();
 	});
 
 	it('recovery mode re-wraps without touching public_key, revokes others, audits, redirects', async () => {
@@ -257,5 +306,73 @@ describe('resetPassword action', () => {
 		expect(result.data.form.message).toContain('Password was reset but key setup failed');
 		expect(deleteFileDekEq).not.toHaveBeenCalled();
 		expect(insertAudit).not.toHaveBeenCalled();
+	});
+});
+
+describe('verifyMfa action', () => {
+	it('returns 401 without a session', async () => {
+		const { supabase, challenge } = makeSupabase();
+		const result = await actions.verifyMfa(
+			makeActionContext(makeRequest({ code: '123456' }), supabase, null) as never
+		);
+
+		expect(result).toMatchObject({ status: 401 });
+		expect(challenge).not.toHaveBeenCalled();
+	});
+
+	it('rejects a malformed code before any Supabase call', async () => {
+		const { supabase, challenge, listFactors } = makeSupabase();
+		const result = await actions.verifyMfa(
+			makeActionContext(makeRequest({ code: '12ab' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(listFactors).not.toHaveBeenCalled();
+		expect(challenge).not.toHaveBeenCalled();
+	});
+
+	it('rejects when no verified TOTP factor exists', async () => {
+		const { supabase, challenge } = makeSupabase(); // listFactors default: no factors
+		const result = await actions.verifyMfa(
+			makeActionContext(makeRequest({ code: '123456' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({
+			status: 400,
+			data: { mfaError: expect.stringContaining('No verified authenticator') }
+		});
+		expect(challenge).not.toHaveBeenCalled();
+	});
+
+	it('maps an invalid TOTP code to a friendly error', async () => {
+		const { supabase, listFactors, verifyMfa } = makeSupabase();
+		listFactors.mockResolvedValue({ data: { totp: [{ id: 'factor-1', status: 'verified' }] } });
+		verifyMfa.mockResolvedValue({ error: { message: 'invalid totp' } });
+
+		const result = await actions.verifyMfa(
+			makeActionContext(makeRequest({ code: '123456' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({
+			status: 400,
+			data: { mfaError: expect.stringContaining('Invalid code') }
+		});
+	});
+
+	it('elevates the session on a valid code', async () => {
+		const { supabase, listFactors, challenge, verifyMfa } = makeSupabase();
+		listFactors.mockResolvedValue({ data: { totp: [{ id: 'factor-1', status: 'verified' }] } });
+
+		const result = await actions.verifyMfa(
+			makeActionContext(makeRequest({ code: '123456' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ mfaVerified: true });
+		expect(challenge).toHaveBeenCalledWith({ factorId: 'factor-1' });
+		expect(verifyMfa).toHaveBeenCalledWith({
+			factorId: 'factor-1',
+			challengeId: 'challenge-1',
+			code: '123456'
+		});
 	});
 });

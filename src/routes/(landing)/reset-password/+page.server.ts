@@ -11,11 +11,23 @@ import type { Actions, PageServerLoad } from './$types';
  * Password reset via emailed recovery link. Self-guarded like /setup: the
  * recovery link grants a session, so this page is intentionally absent from
  * both protectedRoutes (MFA is not yet verified for recovery sessions) and
- * authRoutes (a session exists).
+ * authRoutes (a session exists). MFA-enrolled accounts instead pass a local
+ * TOTP gate (verifyMfa) that elevates the AAL1 recovery session to AAL2 —
+ * a Supabase requirement before the password may be updated.
  */
 export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 	const { session } = await safeGetSession();
 	if (!session) redirect(303, '/login');
+
+	const form = await superValidate(zod(resetPasswordSchema));
+
+	// Recovery-link sessions are AAL1, but Supabase requires AAL2 before an
+	// MFA-enrolled account may update its password. Gate on a TOTP challenge
+	// (verifyMfa action) first; key material is only loaded once elevated.
+	const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+	if (aalData && aalData.nextLevel === 'aal2' && aalData.currentLevel !== 'aal2') {
+		return { form, mfaRequired: true, hasRecoveryKey: false, recoveryData: null };
+	}
 
 	// Recovery material decides whether the master key can be re-wrapped
 	// (preserving file access) or a fresh keypair is the only path.
@@ -33,7 +45,8 @@ export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 	);
 
 	return {
-		form: await superValidate(zod(resetPasswordSchema)),
+		form,
+		mfaRequired: false,
 		hasRecoveryKey,
 		recoveryData: hasRecoveryKey
 			? {
@@ -50,10 +63,59 @@ function getPasswordErrorMessage(error: { code?: string; message: string }): str
 	if (error.code === 'same_password') {
 		return 'New password must be different from your current password.';
 	}
+	if (error.message.includes('AAL2')) {
+		return 'Two-factor verification is required before resetting your password. Please verify and try again.';
+	}
 	return `Failed to set password: ${error.message}`;
 }
 
 export const actions = {
+	/**
+	 * Elevates the AAL1 recovery session to AAL2 (TOTP challenge + verify).
+	 * Supabase requires AAL2 before an MFA-enrolled account may update its
+	 * password — without this gate the resetPassword action fails with
+	 * "AAL2 session is required to update email or password". On success the
+	 * SSR client persists the refreshed AAL2 token and the page reloads into
+	 * the password form.
+	 */
+	verifyMfa: async ({ request, locals: { supabase, safeGetSession } }) => {
+		const { session } = await safeGetSession();
+		if (!session) {
+			return fail(401, { mfaError: 'Session expired. Please use the reset link again.' });
+		}
+
+		const formData = await request.formData();
+		const code = formData.get('code')?.toString().trim() ?? '';
+		if (!/^\d{6}$/.test(code)) {
+			return fail(400, { mfaError: 'Please enter a valid 6-digit code.' });
+		}
+
+		const { data: factorsData } = await supabase.auth.mfa.listFactors();
+		const factor = factorsData?.totp?.find((f) => f.status === 'verified');
+		if (!factor) {
+			return fail(400, { mfaError: 'No verified authenticator found for this account.' });
+		}
+
+		const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({
+			factorId: factor.id
+		});
+		if (challengeError || !challengeData) {
+			console.error('MFA challenge error during password reset:', challengeError);
+			return fail(500, { mfaError: 'Failed to start two-factor verification. Please try again.' });
+		}
+
+		const { error: verifyError } = await supabase.auth.mfa.verify({
+			factorId: factor.id,
+			challengeId: challengeData.id,
+			code
+		});
+		if (verifyError) {
+			return fail(400, { mfaError: 'Invalid code. Please check and try again.' });
+		}
+
+		return { mfaVerified: true };
+	},
+
 	resetPassword: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const form = await superValidate(request, zod(resetPasswordSchema));
 		if (!form.valid) return fail(400, { form });
@@ -62,6 +124,16 @@ export const actions = {
 		if (!session) {
 			return message(form, 'Your session has expired. Please use the reset link again.', {
 				status: 401
+			});
+		}
+
+		// Defense in depth: never attempt the password update while the
+		// session still needs AAL2 elevation (the page's verifyMfa gate
+		// handles the normal flow).
+		const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+		if (aalData && aalData.nextLevel === 'aal2' && aalData.currentLevel !== 'aal2') {
+			return message(form, 'Two-factor verification is required before resetting your password.', {
+				status: 403
 			});
 		}
 

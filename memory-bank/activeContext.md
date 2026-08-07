@@ -620,6 +620,22 @@
       fragment inheritance); `/auth/callback` `routeByType` now sends `recovery` →
       `/reset-password` (ponytail note resolved). 14 unit tests (4 forgot + 10 reset);
       check/lint/test(491): **0 errors, no new advisor warnings**.
+- [x] **AAL2 password-update fix — `/reset-password` + account settings** (2026-08-07): GoTrue
+      rejects `updateUser` for MFA-enrolled users unless the session is AAL2 ("AAL2 session is
+      required to update email or password when MFA is enabled") — and this app mandates TOTP,
+      so BOTH password paths were broken. Two root causes: (1) recovery-link sessions are AAL1;
+      `/reset-password` now gates MFA-enrolled users behind a TOTP step first — load checks
+      `mfa.getAuthenticatorAssuranceLevel()` (nextLevel aal2 && currentLevel ≠ aal2 →
+      `mfaRequired`, key material withheld until elevated), new `verifyMfa` action derives the
+      verified factor server-side (never trusts a posted factorId) + challenge/verify elevates
+      the session (SSR persists the AAL2 token; page reloads into the form — same pattern
+      Supabase Studio uses for forgot-password), `resetPassword` action re-checks AAL
+      (defense-in-depth 403) + AAL2-message mapping in `getPasswordErrorMessage`. (2) Settings
+      `changePassword` re-verified the current password via `signInWithPassword` on the
+      cookie-wired client, which minted a fresh AAL1 session and CLOBBERED the AAL2 one — now
+      uses new `createEphemeralClient()` (stateless, no cookies) from `server/supabase/server.ts`.
+      UI: verify-2fa-style InputOTP gate on the reset page. 8 new unit tests (18 reset total);
+      check/lint/test(499)/prettier: **0 errors**.
 
 
 ## Immediate Next Steps

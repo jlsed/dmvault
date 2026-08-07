@@ -16,6 +16,7 @@ import {
 	getSessionIdFromJwt
 } from '$lib/server/queries/account';
 import { insertAuditLog } from '$lib/server/services/audit';
+import { createEphemeralClient } from '$lib/server/supabase/server';
 import { formatName } from '$lib/utils/formatter';
 
 /** Display name for audit trails — profile name, falling back to email. */
@@ -176,7 +177,11 @@ export const actions = {
 			});
 		}
 
-		const { error: verifyError } = await supabase.auth.signInWithPassword({
+		// Re-verify the current password through a stateless client. On the
+		// cookie-wired client this sign-in would mint a fresh AAL1 session and
+		// overwrite the elevated AAL2 one — the updateUser below would then
+		// fail for MFA-enrolled accounts ("AAL2 session is required...").
+		const { error: verifyError } = await createEphemeralClient().auth.signInWithPassword({
 			email: session.user.email,
 			password: form.data.current_password
 		});
