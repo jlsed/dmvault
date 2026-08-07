@@ -8,7 +8,7 @@
 </script>
 
 <header
-	class="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b border-border/40 bg-background/40 px-4 backdrop-blur-xl sm:px-6 lg:px-8"
+	class="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 bg-background/20 px-4 backdrop-blur-xl sm:px-6 lg:px-8"
 >
 	<!-- Logo -->
 	<a href="/" class="flex items-center gap-2 transition-opacity hover:opacity-80">

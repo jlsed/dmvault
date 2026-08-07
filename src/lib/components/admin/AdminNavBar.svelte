@@ -92,14 +92,6 @@
 							</a>
 						{/snippet}
 					</DropdownMenu.Item>
-					<DropdownMenu.Item>
-						{#snippet child({ props })}
-							<a href="/settings" {...props}>
-								<IconSettings />
-								Company Details
-							</a>
-						{/snippet}
-					</DropdownMenu.Item>
 					<DropdownMenu.Item variant="destructive" class="p-0">
 						<form
 							method="POST"

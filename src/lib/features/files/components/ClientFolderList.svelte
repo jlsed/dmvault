@@ -103,7 +103,7 @@
 								class="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:text-blue-300"
 							>
 								<Building2 class="size-3 text-blue-600 dark:text-blue-400" />
-								Company/Org
+								Company / Org
 							</span>
 						{/if}
 					</Table.Cell>

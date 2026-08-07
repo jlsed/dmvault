@@ -12,6 +12,7 @@ import {
 	IconReceipt,
 	IconUserCog,
 	IconUsers,
+	IconTimeline,
 	type Icon as TablerIcon
 } from '@tabler/icons-svelte';
 
@@ -34,7 +35,10 @@ export const adminNav: NavGroup[] = [
 	},
 	{
 		label: 'Quick Actions',
-		items: [{ title: 'New Filing', href: '/new-filing', icon: IconForms }]
+		items: [
+			{ title: 'New Filing', href: '/new-filing', icon: IconForms },
+			{ title: 'Case Timeline', href: '/application/timeline', icon: IconTimeline }
+		]
 	},
 	{
 		label: 'Management',
@@ -53,8 +57,8 @@ export const adminNav: NavGroup[] = [
 			{ title: 'Audit Logs', href: '/audit-logs', icon: IconClipboardList },
 			{ title: 'System Health', href: '/system/health', icon: IconHeartbeat },
 			{ title: 'Company Details', href: '/settings', icon: IconBuilding },
-			{ title: 'Backups', href: '/settings/backups', icon: IconDatabaseExport },
-			{ title: 'Archive', href: '/archive', icon: IconArchive }
+			{ title: 'Backups & Recovery', href: '/settings/backups', icon: IconDatabaseExport },
+			{ title: 'Archives', href: '/archive', icon: IconArchive }
 		]
 	}
 ];
