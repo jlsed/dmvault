@@ -3,6 +3,7 @@ import {
 	buildCalendarGrid,
 	buildTimelineUserMap,
 	daysBetween,
+	getCountdownLabel,
 	getDeadlineLabel,
 	getDeadlineUrgency,
 	getTaskUrgency,
@@ -71,6 +72,19 @@ describe('getDeadlineLabel', () => {
 		expect(getDeadlineLabel('soon', '2026-08-07', TODAY)).toBe('1 day left');
 		expect(getDeadlineLabel('later', '2026-08-20', TODAY)).toBe('14 days left');
 		expect(getDeadlineLabel('none', null, TODAY)).toBe('');
+	});
+});
+
+describe('getCountdownLabel', () => {
+	it('uses detail-page phrasing per urgency', () => {
+		expect(getCountdownLabel('overdue', '2026-08-05', TODAY)).toBe('Overdue by 1 day');
+		expect(getCountdownLabel('overdue', '2026-08-01', TODAY)).toBe('Overdue by 5 days');
+		expect(getCountdownLabel('today', TODAY, TODAY)).toBe('Due today');
+		expect(getCountdownLabel('soon', '2026-08-07', TODAY)).toBe('Due in 1 day');
+		expect(getCountdownLabel('soon', '2026-08-09', TODAY)).toBe('Due in 3 days');
+		expect(getCountdownLabel('later', '2026-08-20', TODAY)).toBe('Due in 14 days');
+		expect(getCountdownLabel('none', null, TODAY)).toBe('');
+		expect(getCountdownLabel('none', '2026-08-01', TODAY)).toBe('');
 	});
 });
 

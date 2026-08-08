@@ -77,6 +77,29 @@ export function getDeadlineLabel(
 	}
 }
 
+/**
+ * Countdown phrasing for the application detail page badge: "Due in 3 days",
+ * "Due today", "Overdue by 2 days". Companion to `getDeadlineLabel` (which
+ * keeps the timeline page's shorter "N days left" wording).
+ */
+export function getCountdownLabel(
+	urgency: DeadlineUrgency,
+	deadline: string | null,
+	todayISO: string
+): string {
+	if (!deadline || urgency === 'none') return '';
+	const days = daysBetween(todayISO, deadline);
+	switch (urgency) {
+		case 'overdue':
+			return `Overdue by ${days === -1 ? '1 day' : `${-days} days`}`;
+		case 'today':
+			return 'Due today';
+		case 'soon':
+		case 'later':
+			return days === 1 ? 'Due in 1 day' : `Due in ${days} days`;
+	}
+}
+
 /** Task due-date urgency. Completed tasks are never urgent. */
 export function getTaskUrgency(
 	task: { due_date: string | null; is_completed: boolean },

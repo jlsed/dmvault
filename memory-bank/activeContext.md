@@ -689,6 +689,33 @@
       navigation). `AppSidebar.svelte` renders the filtered nav. No System Admin bypass needed
       (seeded with all keys, unlike filechain's hardcoded superuser). No DB changes.
       18 unit tests; check/lint/test(549): **0 errors**.
+- [x] **`/application/[id]` design overhaul + shared VaultWorkspace** (2026-08-08): detail page
+      rebuilt in the `/client/[id]` idiom — nav row (Back to Applications / View Client
+      Profile), `ApplicationHeroCard` (icon block, title + StatusBadge + Editing badge,
+      client link, recorded/updated dates, 4 stat pills: application #, client email,
+      filing date, statutory deadline), `ApplicationActionsToolbar` + floating
+      `ApplicationEditDock` (opens the preserved `ReviewChangesDialog` gate;
+      `ApplicationActionPanel` deleted), detail sections re-carded. New
+      `ProsecutionTimeline` card (Recorded → Filed → Office Action → Published → Statutory
+      Deadline → Grant/Completed; date-driven with status back-fill for Filed/Published;
+      pure `buildProsecutionMilestones` + `getUpcomingTasks` in `prosecution.ts`; upcoming
+      task chips via existing `fetchTimelineTasks` in the load). `DeadlineBadge` countdown
+      ("Due in 3 days" / "Due today" / "Overdue by N days" via new `getCountdownLabel` in
+      timeline helpers; amber ≤7d, destructive overdue; 60s tick). Shared
+      `$lib/shared/components/CopyButton.svelte` (clipboard + sonner toast + tooltip) on
+      app number / client email / contact details / IPOPHL link. **Files body extracted**:
+      `ClientVaultState` generalized into `$lib/features/files/vault-state.svelte.ts`
+      (`VaultWorkspaceState` — config invalidateKey, optional URL mirroring, `uploadCategory`)
+      + new `VaultWorkspace.svelte` (toolbar + sections + BatchActionsDock + VaultUploadTray
+      + 12 dialogs) consumed by BOTH `/files/[id]` (page slimmed to header + workspace;
+      page.svelte.ts deleted) and `/application/[id]` (single "Documents" section via new
+      `ApplicationVaultSection` props `showViewLink`/`titleOverride`; new "Upload as"
+      category Select threads `p_category` through dropzone uploads). Batch `archiveFiles`
+      action added to the application server (vault parity). `ApplicationFiles.svelte`,
+      `AddFileDialog.svelte`, `files/state.svelte.ts` deleted. DB:
+      `20260808000001_extend_file_category_enum.sql` — `private.file_category` gained
+      'Formality' / 'Official Action' / 'Client Correspondence' (applied via MCP).
+      18 unit tests added; check/lint/test(569 server + 2 client)/build: **0 errors**.
 
 
 ## Immediate Next Steps

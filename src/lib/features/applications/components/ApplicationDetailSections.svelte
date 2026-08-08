@@ -8,6 +8,8 @@
 	import { IconExternalLink } from '@tabler/icons-svelte';
 	import { formatDate } from '$lib/utils/formatter';
 	import StatusBadge from './StatusBadge.svelte';
+	import DeadlineBadge from './DeadlineBadge.svelte';
+	import CopyButton from '$lib/shared/components/CopyButton.svelte';
 	import EditDatePicker from './EditDatePicker.svelte';
 	import type { ApplicationEditData, IpApplication, LookupEntry } from '../types';
 
@@ -78,7 +80,10 @@
 				{:else}
 					<dd class="font-medium">
 						{#if app.application_number}
-							<Badge variant="outline" class="font-mono text-xs">{app.application_number}</Badge>
+							<span class="inline-flex items-center gap-1.5">
+								<Badge variant="outline" class="font-mono text-xs">{app.application_number}</Badge>
+								<CopyButton value={app.application_number} label="Application number" />
+							</span>
 						{:else}
 							<Tooltip.Root>
 								<Tooltip.Trigger>
@@ -260,7 +265,16 @@
 			</div>
 			<div>
 				<dt class="mb-1 text-xs text-muted-foreground">Email</dt>
-				<dd class="font-medium">{app.client_profiles?.email ?? 'N/A'}</dd>
+				<dd class="font-medium">
+					{#if app.client_profiles?.email}
+						<span class="inline-flex items-center gap-1.5">
+							{app.client_profiles.email}
+							<CopyButton value={app.client_profiles.email} label="Client email" />
+						</span>
+					{:else}
+						N/A
+					{/if}
+				</dd>
 			</div>
 			<div class="sm:col-span-2">
 				<dt class="mb-1 text-xs text-muted-foreground">Contact Details</dt>
@@ -273,7 +287,10 @@
 				{:else}
 					<dd class="font-medium">
 						{#if app.contact_details.length > 0}
-							{app.contact_details.join(', ')}
+							<span class="inline-flex flex-wrap items-center gap-1.5">
+								{app.contact_details.join(', ')}
+								<CopyButton value={app.contact_details.join(', ')} label="Contact details" />
+							</span>
 						{:else}
 							N/A
 						{/if}
@@ -304,7 +321,10 @@
 				{#if isEditing}
 					<EditDatePicker bind:value={editData.deadline} />
 				{:else}
-					<dd class="font-medium">{formatDate(app.deadline)}</dd>
+					<dd class="flex flex-wrap items-center gap-2 font-medium">
+						{formatDate(app.deadline)}
+						<DeadlineBadge deadline={app.deadline} status={app.status} />
+					</dd>
 				{/if}
 			</div>
 			<div>
@@ -345,15 +365,18 @@
 				{:else}
 					<dd class="font-medium">
 						{#if app.ipophil_link}
-							<a
-								href={app.ipophil_link}
-								target="_blank"
-								rel="noopener noreferrer"
-								class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-							>
-								Open IPOPHL Link
-								<IconExternalLink class="size-3.5" />
-							</a>
+							<span class="inline-flex items-center gap-1.5">
+								<a
+									href={app.ipophil_link}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+								>
+									Open IPOPHL Link
+									<IconExternalLink class="size-3.5" />
+								</a>
+								<CopyButton value={app.ipophil_link} label="IPOPHL link" />
+							</span>
 						{:else}
 							<span class="text-muted-foreground italic">N/A</span>
 						{/if}

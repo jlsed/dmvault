@@ -5,24 +5,23 @@
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
-	import { Badge } from '$lib/shadcn/components/ui/badge';
 	import { Button } from '$lib/shadcn/components/ui/button';
-	import * as Tooltip from '$lib/shadcn/components/ui/tooltip';
-	import { IconArrowLeft } from '@tabler/icons-svelte';
+	import { IconArrowLeft, IconUser } from '@tabler/icons-svelte';
+	import ApplicationHeroCard from '$lib/features/applications/components/ApplicationHeroCard.svelte';
+	import ProsecutionTimeline from '$lib/features/applications/components/ProsecutionTimeline.svelte';
 	import ApplicationDetailSections from '$lib/features/applications/components/ApplicationDetailSections.svelte';
-	import ApplicationActionPanel from '$lib/features/applications/components/ApplicationActionPanel.svelte';
+	import ApplicationActionsToolbar from '$lib/features/applications/components/ApplicationActionsToolbar.svelte';
+	import ApplicationEditDock from '$lib/features/applications/components/ApplicationEditDock.svelte';
 	import ReviewChangesDialog from '$lib/features/applications/components/ReviewChangesDialog.svelte';
-	import StatusBadge from '$lib/features/applications/components/StatusBadge.svelte';
-	import ApplicationFiles from '$lib/features/files/components/ApplicationFiles.svelte';
+	import VaultWorkspace from '$lib/features/files/components/VaultWorkspace.svelte';
 
-	import { getClientName } from '$lib/features/applications/utils';
 	import { hasPermission } from '$lib/constants/permissions';
+	import type { ClientVaultApplication } from '$lib/features/files/types';
 	import { ApplicationDetailState } from './page.svelte.js';
 
 	let { data }: PageProps = $props();
 
 	const app = $derived(data.application);
-	const clientName = $derived(getClientName(app));
 	const canEdit = $derived(hasPermission(page.data.permissions ?? [], 'applications.edit'));
 	const canReassignTeam = $derived(page.data.profile?.role === 'System Admin');
 
@@ -43,6 +42,18 @@
 		untrack(() => {
 			if (!state.isEditing) state.syncFrom(current);
 		});
+	});
+
+	/** The shared vault workspace renders one section per application. */
+	const vaultApp = $derived<ClientVaultApplication>({
+		application_id: app.application_id,
+		application_number: app.application_number,
+		title_of_invention: app.title_of_invention,
+		status: app.status,
+		filling_date: app.filling_date,
+		team_assigned: app.team_assigned,
+		created_at: app.created_at,
+		type_of_invention: app.type_of_invention ?? null
 	});
 
 	// Plain let - bind:this needs no rune (and $state would clash with `state`)
@@ -67,48 +78,26 @@
 
 <svelte:window onkeydown={preventImplicitSubmit} />
 
-<div class="mx-auto w-full max-w-7xl space-y-6">
-	<!-- Header -->
-	<div class="flex items-center gap-3">
-		<Button variant="outline" size="icon" aria-label="Go back" onclick={() => history.back()}>
-			<IconArrowLeft />
+<svelte:head><title>{app.title_of_invention} - Application | DMVault</title></svelte:head>
+
+<div class="mx-auto w-full max-w-7xl space-y-6 pb-24">
+	<!-- Top navigation bar (the hero card carries the h1) -->
+	<div class="flex items-center justify-between">
+		<Button variant="outline" size="sm" href="/application" class="gap-2 text-xs">
+			<IconArrowLeft class="size-4" />
+			Back to Applications
 		</Button>
-		<div class="min-w-0 flex-1">
-			<div class="flex flex-wrap items-center gap-2.5">
-				<h1 class="min-w-0 truncate text-lg font-semibold">{app.title_of_invention}</h1>
-				<StatusBadge status={app.status} />
-				{#if state.isEditing}
-					<Badge variant="secondary" class="text-xs">Editing</Badge>
-				{/if}
-			</div>
-			<div class="mt-0.5 flex items-center gap-2">
-				<span class="text-sm text-muted-foreground">{clientName}</span>
-				<span class="text-muted-foreground/40">·</span>
-				{#if app.application_number}
-					<Badge variant="outline" class="font-mono text-xs">{app.application_number}</Badge>
-				{:else}
-					<Tooltip.Root>
-						<Tooltip.Trigger>
-							{#snippet child({ props })}
-								<span
-									{...props}
-									class="cursor-help text-xs text-muted-foreground italic underline decoration-muted-foreground/50 decoration-dotted"
-								>
-									No Application Number
-								</span>
-							{/snippet}
-						</Tooltip.Trigger>
-						<Tooltip.Content
-							side="bottom"
-							class="border bg-popover p-2 text-xs text-popover-foreground shadow-md"
-						>
-							<p>Check the IPOPHL for application update</p>
-						</Tooltip.Content>
-					</Tooltip.Root>
-				{/if}
-			</div>
-		</div>
+		<Button variant="outline" size="sm" href="/client/{app.client_id}" class="gap-2 text-xs">
+			<IconUser class="size-4" />
+			View Client Profile
+		</Button>
 	</div>
+
+	<!-- Hero: identity + key stats (deadline carries the countdown badge) -->
+	<ApplicationHeroCard {app} isEditing={state.isEditing} />
+
+	<!-- Lifecycle milestones + upcoming task deadlines -->
+	<ProsecutionTimeline {app} tasks={data.tasks} />
 
 	<form
 		method="POST"
@@ -141,45 +130,55 @@
 				}
 			};
 		}}
+		class="space-y-6"
 	>
 		<input type="hidden" name="application_id" value={app.application_id} />
 
-		<!-- Main layout: content + action panel -->
-		<div class="flex flex-col gap-6 lg:flex-row lg:items-start">
-			<div class="min-w-0 flex-1">
-				<div class="rounded-lg border bg-background p-6">
-					<ApplicationDetailSections
-						{app}
-						isEditing={state.isEditing}
-						inventionTypes={data.inventionTypes}
-						protectionStatuses={data.protectionStatuses}
-						officeActions={data.officeActions}
-						teamRoles={data.teamRoles}
-						{canReassignTeam}
-						bind:editData={state.editData}
-					/>
-				</div>
-			</div>
+		<!-- Actions bar -->
+		<ApplicationActionsToolbar
+			isEditing={state.isEditing}
+			{canEdit}
+			onToggleEdit={() => (state.isEditing ? state.cancelEditing() : state.startEditing(app))}
+		/>
 
-			<ApplicationActionPanel
+		<!-- Detail card -->
+		<div class="rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
+			<ApplicationDetailSections
+				{app}
 				isEditing={state.isEditing}
+				inventionTypes={data.inventionTypes}
+				protectionStatuses={data.protectionStatuses}
+				officeActions={data.officeActions}
+				teamRoles={data.teamRoles}
+				{canReassignTeam}
+				bind:editData={state.editData}
+			/>
+		</div>
+
+		<!-- Floating sticky bottom edit dock -->
+		{#if state.isEditing}
+			<ApplicationEditDock
+				appTitle={app.title_of_invention}
 				saving={state.saving}
-				{canEdit}
 				hasChanges={state.hasChanges}
-				ontoggleedit={() => (state.isEditing ? state.cancelEditing() : state.startEditing(app))}
-				onreview={() => {
+				onCancel={() => state.cancelEditing()}
+				onReview={() => {
 					if (state.hasChanges) state.reviewOpen = true;
 				}}
 			/>
-		</div>
+		{/if}
 	</form>
 
-	<!-- Zero-knowledge files section (own forms - must stay outside the save form) -->
+	<!-- Shared vault workspace (own forms - must stay outside the save form) -->
 	{#if hasPermission(page.data.permissions ?? [], 'files.view')}
-		<ApplicationFiles
-			applicationId={app.application_id}
+		<VaultWorkspace
+			applications={[vaultApp]}
 			files={data.files}
 			deks={data.myFileDeks}
+			invalidateKey="db:application-detail"
+			showSectionLinks={false}
+			sectionTitle="Documents"
+			dockVisible={!state.isEditing}
 		/>
 	{/if}
 </div>

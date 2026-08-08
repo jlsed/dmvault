@@ -1,4 +1,5 @@
 import type { Actions, PageServerLoad } from './$types';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { error, fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import {
@@ -9,6 +10,7 @@ import {
 	fetchTeamRoles
 } from '$lib/server/queries/applications';
 import { fetchApplicationFiles, fetchMyFileDeks } from '$lib/server/queries/files';
+import { fetchTimelineTasks } from '$lib/server/queries/timeline';
 import { UpdateApplicationSchema } from '$lib/features/applications/types';
 import { FILE_AUDIT_EVENTS, UpdateFileMetadataSchema } from '$lib/features/files/types';
 
@@ -31,13 +33,16 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 	if (!parsedId.success) error(404, 'Application not found.');
 	const applicationId = parsedId.data;
 
-	const [application, inventionTypes, protectionStatuses, officeActions, teamRoles] =
+	const [application, inventionTypes, protectionStatuses, officeActions, teamRoles, tasks] =
 		await Promise.all([
 			fetchApplicationById(supabase, applicationId),
 			fetchInventionTypes(supabase),
 			fetchProtectionStatuses(supabase),
 			fetchOfficeActions(supabase),
-			fetchTeamRoles(supabase)
+			fetchTeamRoles(supabase),
+			// Prosecution-timeline tasks (open items with due dates); degrades to []
+			// on error inside the query, so the page never fails on tasks alone.
+			fetchTimelineTasks(supabase, [applicationId])
 		]);
 
 	// Null means the row does not exist OR is hidden by team-scoped RLS - both
@@ -64,9 +69,22 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 		officeActions,
 		teamRoles,
 		files,
-		myFileDeks
+		myFileDeks,
+		tasks
 	};
 }) satisfies PageServerLoad;
+
+/** Resolves the actor's display name for audit entries (email fallback). */
+async function resolveActorName(
+	supabase: SupabaseClient,
+	fallbackEmail: string | undefined
+): Promise<string> {
+	const { data: currentProfile } = await supabase.schema('api').rpc('get_my_profile');
+	const profile = Array.isArray(currentProfile) ? currentProfile[0] : currentProfile;
+	return profile
+		? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
+		: (fallbackEmail ?? 'Unknown');
+}
 
 export const actions = {
 	saveApplication: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
@@ -263,6 +281,61 @@ export const actions = {
 		});
 
 		return { success: true, archived: true };
+	},
+
+	archiveFiles: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { fileError: 'Unauthorized.' });
+
+		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
+		if (!hasPermission(permissions ?? [], 'files.archive')) {
+			return fail(403, { fileError: 'You do not have permission to archive files.' });
+		}
+
+		const formData = await request.formData();
+		let rawIds: unknown;
+		try {
+			rawIds = JSON.parse(String(formData.get('file_ids') ?? ''));
+		} catch {
+			return fail(400, { fileError: 'Invalid file selection.' });
+		}
+		const parsedIds = z.array(z.uuid()).min(1).max(100).safeParse(rawIds);
+		if (!parsedIds.success) {
+			return fail(400, { fileError: 'A valid selection of 1-100 files is required.' });
+		}
+		const fileIds = [...new Set(parsedIds.data)];
+
+		// One RLS-enforced batch write - rows outside the caller's scope are
+		// skipped by the update policy, so the response reports the true count.
+		const { data: updated, error: updateError } = await supabase
+			.schema('api')
+			.from('file_metadata')
+			.update({ is_archived: true, archived_at: new Date().toISOString() })
+			.in('file_id', fileIds)
+			.select('file_id, file_name');
+
+		if (updateError) {
+			console.error('Batch archive files error:', updateError);
+			return fail(500, { fileError: 'Failed to archive the selected files.' });
+		}
+		if (!updated || updated.length === 0) {
+			return fail(404, { fileError: 'None of the selected files were found or accessible.' });
+		}
+
+		const actorName = await resolveActorName(supabase, session.user.email);
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		const names = updated.map((row) => `"${row.file_name}"`).join(', ');
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actorName} batch archived ${updated.length} file(s): ${names}`,
+			severityLevel: 'warning',
+			ipAddress,
+			eventType: FILE_AUDIT_EVENTS.archive
+		});
+
+		return { success: true, archivedCount: updated.length };
 	},
 
 	updateFileMetadata: async ({

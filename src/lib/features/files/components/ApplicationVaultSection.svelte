@@ -1,12 +1,20 @@
 <script lang="ts">
-	import type { ApplicationFile, ClientVaultApplication, FileDek } from '../types';
+	import type { ApplicationFile, ClientVaultApplication, FileCategory, FileDek } from '../types';
+	import { FILE_CATEGORIES } from '../types';
 	import * as Collapsible from '$lib/shadcn/components/ui/collapsible';
+	import * as Select from '$lib/shadcn/components/ui/select';
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import StatusBadge from '$lib/features/applications/components/StatusBadge.svelte';
 	import FileDropzone from './FileDropzone.svelte';
 	import VaultFileRow from './VaultFileRow.svelte';
 	import { formatBytes } from '$lib/utils/formatter';
-	import { IconArrowRight, IconChevronDown, IconFilterOff, IconUsers } from '@tabler/icons-svelte';
+	import {
+		IconArrowRight,
+		IconChevronDown,
+		IconFilterOff,
+		IconTag,
+		IconUsers
+	} from '@tabler/icons-svelte';
 
 	/** Action handlers shared by every row of the section (wired by the page). */
 	export interface VaultRowHandlers {
@@ -42,6 +50,16 @@
 		downloadingId: string | null;
 		dekFor: (fileId: string) => FileDek | undefined;
 		handlers: VaultRowHandlers;
+		/** Category applied to each dropped batch (workspace-level, bindable). */
+		uploadCategory: FileCategory;
+		/** Show the "View Application" link (hidden on the application's own page). */
+		showViewLink?: boolean;
+		/**
+		 * Replaces the application title/number/status block with a plain section
+		 * heading - used when the section already lives on that application's
+		 * detail page, where repeating the title would be redundant.
+		 */
+		titleOverride?: string;
 		onToggleCollapse: () => void;
 		onSelectAll: (fileIds: string[], on: boolean) => void;
 		onFilesDropped: (files: File[]) => void;
@@ -65,6 +83,9 @@
 		downloadingId,
 		dekFor,
 		handlers,
+		uploadCategory = $bindable(),
+		showViewLink = true,
+		titleOverride,
 		onToggleCollapse,
 		onSelectAll,
 		onFilesDropped
@@ -123,24 +144,26 @@
 			>
 				<div class="flex flex-wrap items-center gap-2">
 					<h2 class="truncate text-sm font-semibold text-foreground">
-						{app.title_of_invention}
+						{titleOverride ?? app.title_of_invention}
 					</h2>
-					{#if app.application_number}
+					{#if !titleOverride && app.application_number}
 						<span
 							class="rounded-md border border-border/70 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
 						>
 							{app.application_number}
 						</span>
 					{/if}
-					<StatusBadge status={app.status} />
+					{#if !titleOverride}
+						<StatusBadge status={app.status} />
+					{/if}
 				</div>
 				<div
 					class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground"
 				>
-					{#if app.type_of_invention?.name}
+					{#if !titleOverride && app.type_of_invention?.name}
 						<span>{app.type_of_invention.name}</span>
 					{/if}
-					{#if app.team_assigned}
+					{#if !titleOverride && app.team_assigned}
 						<span class="inline-flex items-center gap-1">
 							<IconUsers class="size-3" />
 							{app.team_assigned}
@@ -162,21 +185,45 @@
 				</div>
 			</div>
 
-			<Button
-				variant="ghost"
-				size="sm"
-				href="/application/{app.application_id}"
-				class="h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-			>
-				View Application
-				<IconArrowRight class="size-3.5" />
-			</Button>
+			{#if showViewLink}
+				<Button
+					variant="ghost"
+					size="sm"
+					href="/application/{app.application_id}"
+					class="h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+				>
+					View Application
+					<IconArrowRight class="size-3.5" />
+				</Button>
+			{/if}
 		</div>
 
 		<Collapsible.Content>
 			<div class="space-y-3 border-t px-3 py-3">
 				{#if canUpload}
-					<FileDropzone onFiles={onFilesDropped} expanded={totalFileCount === 0} />
+					<div class="flex flex-col gap-2">
+						<div class="flex items-center justify-end gap-2">
+							<IconTag class="size-3.5 shrink-0 text-muted-foreground" />
+							<span class="text-xs text-muted-foreground">Upload as</span>
+							<Select.Root
+								type="single"
+								value={uploadCategory}
+								onValueChange={(value: string) => (uploadCategory = value as FileCategory)}
+							>
+								<Select.Trigger class="h-8 w-44 text-xs" aria-label="Upload category">
+									{uploadCategory}
+								</Select.Trigger>
+								<Select.Content>
+									<Select.Group>
+										{#each FILE_CATEGORIES as category (category)}
+											<Select.Item value={category} label={category} />
+										{/each}
+									</Select.Group>
+								</Select.Content>
+							</Select.Root>
+						</div>
+						<FileDropzone onFiles={onFilesDropped} expanded={totalFileCount === 0} />
+					</div>
 				{/if}
 
 				{#if files.length > 0}

@@ -11,6 +11,9 @@ export const FILE_CATEGORIES = [
 	'Assignment',
 	'Power of Attorney',
 	'Priority Document',
+	'Formality',
+	'Official Action',
+	'Client Correspondence',
 	'Other'
 ] as const;
 
