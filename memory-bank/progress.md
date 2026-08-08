@@ -42,6 +42,7 @@
 
 
 | 2026-08-07 | `/files/[id]` Client Vault + UX overhaul | Rebuilt filechain's per-client files page: per-application collapsible sections with integrated encrypted drag-and-drop dropzones (auto team+admin recipients), sticky document toolbar (real-time search across files+apps, category chips with counts, sort, expand/collapse-all), row multi-select + floating BatchActionsDock (batch share/download/archive), VersionLineageSheet node graph (hash-chained ledger blocks, per-link verification, side-by-side metadata diff). New queries `fetchClientVaultApplications`/`fetchFilesForApplications`; batch `archiveFiles` action; `/files` added to protectedRoutes (was unguarded); folder cards now open the vault. 16 unit tests; check/lint/test(515)/build 0 errors |
+| 2026-08-08 | View-permission sidebar filtering + route guard | Ported filechain's UX gate: `NavItem.permission` drives `filterNavByPermissions()` (sidebar hides unpermitted items + empty groups) and `canAccessRoute()` in the `(admin)/+layout.server.ts` guard (redirects denied users to first permitted page, `/account/settings` fallback). Strict `.view` semantics (user decision) with narrower overrides for `/users/add`, `/invoices/new`, `/users/[id]/permissions`; existing per-page 403 gates stay as defense-in-depth. 18 unit tests; check/lint/test(549) 0 errors |
 
 ### What's Left to Build
 

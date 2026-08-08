@@ -2,11 +2,14 @@
 	import { page } from '$app/state';
 	import dmvLogoDark from '$lib/assets/dmv-logo.svg';
 	import dmvLogoLight from '$lib/assets/dmv-logo-light.svg';
-	import { adminNav, isNavItemActive } from '$lib/constants/navigation';
+	import { adminNav, filterNavByPermissions, isNavItemActive } from '$lib/constants/navigation';
 	import { initWasm, isVaultUnlocked } from '$lib/features/files/crypto/vault';
 	import { vaultSession } from '$lib/features/files/crypto/vault-session.svelte';
 	import * as Sidebar from '$lib/shadcn/components/ui/sidebar';
 	import { IconShieldLock } from '@tabler/icons-svelte';
+
+	// Hide pages the user has no view permission for; groups left empty vanish.
+	const visibleNav = $derived(filterNavByPermissions(adminNav, page.data.permissions ?? []));
 
 	// Pre-initialize WASM so the card mirrors the real vault session — the
 	// unlocked key survives client-side navigation in WASM linear memory.
@@ -44,7 +47,7 @@
 	</Sidebar.Header>
 
 	<Sidebar.Content>
-		{#each adminNav as group (group.label)}
+		{#each visibleNav as group (group.label)}
 			<Sidebar.Group>
 				<Sidebar.GroupLabel>{group.label}</Sidebar.GroupLabel>
 				<Sidebar.GroupContent>

@@ -15,11 +15,18 @@ import {
 	IconTimeline,
 	type Icon as TablerIcon
 } from '@tabler/icons-svelte';
+import type { PermissionKey } from './permissions';
 
 export interface NavItem {
 	title: string;
 	href: string;
 	icon: TablerIcon;
+	/**
+	 * Permission key(s) required to see this item and visit its route subtree.
+	 * An array means ANY one key is sufficient (e.g. Archives). The same rule
+	 * drives sidebar filtering and the (admin) layout route guard.
+	 */
+	permission: PermissionKey | PermissionKey[];
 }
 
 export interface NavGroup {
@@ -27,38 +34,84 @@ export interface NavGroup {
 	items: NavItem[];
 }
 
-/** Admin sidebar navigation. Routes are built out over later milestones. */
+/**
+ * Admin sidebar navigation. Each item's `permission` is the strict `.view` key
+ * for its section — it drives BOTH sidebar visibility (`filterNavByPermissions`)
+ * and route access (`canAccessRoute` in the (admin) layout guard).
+ */
 export const adminNav: NavGroup[] = [
 	{
 		label: 'Overview',
-		items: [{ title: 'Dashboard', href: '/dashboard', icon: IconLayoutDashboard }]
+		items: [
+			{
+				title: 'Dashboard',
+				href: '/dashboard',
+				icon: IconLayoutDashboard,
+				permission: 'dashboard.view'
+			}
+		]
 	},
 	{
 		label: 'Quick Actions',
 		items: [
-			{ title: 'New Filing', href: '/new-filing', icon: IconForms },
-			{ title: 'Case Timeline', href: '/application/timeline', icon: IconTimeline }
+			{ title: 'New Filing', href: '/new-filing', icon: IconForms, permission: 'forms.view' },
+			{
+				title: 'Case Timeline',
+				href: '/application/timeline',
+				icon: IconTimeline,
+				permission: 'applications.view'
+			}
 		]
 	},
 	{
 		label: 'Management',
 		items: [
-			{ title: 'Clients', href: '/client', icon: IconUsers },
-			{ title: 'Applications', href: '/application', icon: IconFileDescription },
-			{ title: 'Files', href: '/files', icon: IconFolder },
-			{ title: 'Invoices', href: '/invoices', icon: IconReceipt },
-			{ title: 'Reports', href: '/reports', icon: IconChartBar }
+			{ title: 'Clients', href: '/client', icon: IconUsers, permission: 'clients.view' },
+			{
+				title: 'Applications',
+				href: '/application',
+				icon: IconFileDescription,
+				permission: 'applications.view'
+			},
+			{ title: 'Files', href: '/files', icon: IconFolder, permission: 'files.view' },
+			{ title: 'Invoices', href: '/invoices', icon: IconReceipt, permission: 'invoices.view' },
+			{ title: 'Reports', href: '/reports', icon: IconChartBar, permission: 'reports.view' }
 		]
 	},
 	{
 		label: 'System',
 		items: [
-			{ title: 'Users', href: '/users', icon: IconUserCog },
-			{ title: 'Audit Logs', href: '/audit-logs', icon: IconClipboardList },
-			{ title: 'System Health', href: '/system/health', icon: IconHeartbeat },
-			{ title: 'Company Details', href: '/settings', icon: IconBuilding },
-			{ title: 'Backups & Recovery', href: '/settings/backups', icon: IconDatabaseExport },
-			{ title: 'Archives', href: '/archive', icon: IconArchive }
+			{ title: 'Users', href: '/users', icon: IconUserCog, permission: 'users.view' },
+			{
+				title: 'Audit Logs',
+				href: '/audit-logs',
+				icon: IconClipboardList,
+				permission: 'audit_logs.view'
+			},
+			{
+				title: 'System Health',
+				href: '/system/health',
+				icon: IconHeartbeat,
+				permission: 'system.health'
+			},
+			{
+				title: 'Company Details',
+				href: '/settings',
+				icon: IconBuilding,
+				permission: 'settings.view'
+			},
+			{
+				title: 'Backups & Recovery',
+				href: '/settings/backups',
+				icon: IconDatabaseExport,
+				permission: 'settings.view'
+			},
+			{
+				title: 'Archives',
+				href: '/archive',
+				icon: IconArchive,
+				permission: ['clients.archive', 'applications.archive', 'files.archive']
+			}
 		]
 	}
 ];
@@ -96,4 +149,83 @@ export function getNavTitle(pathname: string): string {
 		.filter((item) => isNavItemActive(pathname, item.href))
 		.sort((a, b) => b.href.length - a.href.length)[0];
 	return match ? match.title : 'Dashboard';
+}
+
+// ── View-permission access control ──────────────────────────────────────────
+// Ported from the old system (filechain): a user without a page's `.view`
+// permission must not see it in the sidebar nor be able to visit it. The nav
+// `permission` field is the single source of truth for both. RLS and the RPC
+// permission checks remain the enforcement layer — this is the UX layer.
+
+/** True when `permissions` satisfies a nav item's rule (array = ANY key). */
+function hasNavAccess(permissions: string[], rule: PermissionKey | PermissionKey[]): boolean {
+	const keys = Array.isArray(rule) ? rule : [rule];
+	return keys.some((key) => permissions.includes(key));
+}
+
+/**
+ * Routes any authenticated (admin) user may visit regardless of permissions —
+ * personal account pages and the logout action.
+ */
+const alwaysAllowedRoutes = ['/account', '/logout'];
+
+/**
+ * Access rules for routes whose gate is NARROWER than their parent section's
+ * `.view` key. Checked before the sidebar-derived rules; prefix-matched.
+ */
+const routeAccessOverrides: { prefix: string; permission: PermissionKey }[] = [
+	{ prefix: '/users/add', permission: 'users.create' },
+	{ prefix: '/invoices/new', permission: 'invoices.create' }
+];
+
+/**
+ * Returns the sidebar groups with only the items `permissions` grant access to.
+ * Groups with no remaining items are omitted entirely.
+ */
+export function filterNavByPermissions(groups: NavGroup[], permissions: string[]): NavGroup[] {
+	return groups
+		.map((group) => ({
+			...group,
+			items: group.items.filter((item) => hasNavAccess(permissions, item.permission))
+		}))
+		.filter((group) => group.items.length > 0);
+}
+
+/**
+ * True when `permissions` grant access to `pathname` (strict `.view` semantics).
+ * Unmapped routes default to ALLOW — every (admin) route is covered below, and
+ * data access stays enforced by RLS regardless.
+ */
+export function canAccessRoute(permissions: string[], pathname: string): boolean {
+	// Personal/system routes are always available once authenticated.
+	if (alwaysAllowedRoutes.some((route) => isNavItemActive(pathname, route))) return true;
+
+	// The per-user Edit Access page sits under /users but requires the manage key.
+	if (/^\/users\/[^/]+\/permissions/.test(pathname)) {
+		return permissions.includes('permissions.manage');
+	}
+
+	// Narrower-than-view action pages win over the sidebar-derived rules.
+	for (const rule of routeAccessOverrides) {
+		if (isNavItemActive(pathname, rule.prefix)) {
+			return hasNavAccess(permissions, rule.permission);
+		}
+	}
+
+	// Sidebar-derived: longest href prefix match wins (e.g. /application/timeline
+	// resolves to the Case Timeline item rather than Applications).
+	const match = adminNavItems
+		.filter((item) => isNavItemActive(pathname, item.href))
+		.sort((a, b) => b.href.length - a.href.length)[0];
+
+	return match ? hasNavAccess(permissions, match.permission) : true;
+}
+
+/**
+ * The first route `permissions` grant access to — used to redirect users who
+ * land on a page they may not view. Falls back to the always-allowed account
+ * page for users with no view permissions at all.
+ */
+export function getDefaultRoute(permissions: string[]): string {
+	return filterNavByPermissions(adminNav, permissions)[0]?.items[0]?.href ?? '/account/settings';
 }

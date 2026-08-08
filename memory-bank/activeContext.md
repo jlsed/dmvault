@@ -675,6 +675,20 @@
       after key bootstrap, `lockVault()` on logout); the sidebar pre-inits WASM and syncs on
       mount (same pattern as `/files/[id]`). Card: emerald dot/icon + "Vault open" vs amber dot
       + "Vault locked", `aria-live="polite"`. check/lint/test(513): **0 errors**.
+- [x] **View-permission sidebar filtering + route guard** (2026-08-08): ported filechain's
+      view-permission UX gate (`getSidebarGroupsForRole` + layout `canAccessRoute` redirect).
+      `navigation.ts` — `NavItem.permission` (strict `.view` key per item, user decision over
+      filechain's lenient any-module-key map; array = anyOf for Archives), all 14 items tagged;
+      new `filterNavByPermissions()` (drops empty groups), `canAccessRoute()` (narrower overrides
+      `/users/add`→users.create, `/invoices/new`→invoices.create,
+      `/users/[id]/permissions`→permissions.manage; `/account`+`/logout` always allowed;
+      unmapped default-allow — RLS/RPCs remain enforcement), `getDefaultRoute()` (first visible
+      nav item, fallback `/account/settings`). `(admin)/+layout.server.ts` guard redirects denied
+      users to their default route (user decision over 403; existing per-page 403 gates stay as
+      defense-in-depth; fail-open on permissions-RPC error; `url.pathname` dep re-runs per
+      navigation). `AppSidebar.svelte` renders the filtered nav. No System Admin bypass needed
+      (seeded with all keys, unlike filechain's hardcoded superuser). No DB changes.
+      18 unit tests; check/lint/test(549): **0 errors**.
 
 
 ## Immediate Next Steps

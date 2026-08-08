@@ -16,6 +16,8 @@ import {
 } from '../types';
 import { hexToBytes, initWasm } from './vault';
 import { logAudit } from '$lib/services/audit-client';
+import { notifyUser } from '$lib/services/notification-client';
+import { formatName } from '$lib/utils/formatter';
 
 /** Fetches the public-key directory (users who have an encryption keypair -
  * the only valid encrypt/share recipients). */
@@ -39,12 +41,43 @@ interface VaultReShareResult {
 	error_message: string;
 }
 
-/** Shares one file with one user. Requires an unlocked vault. */
+/** Who is sharing - stamped onto the recipient's notification (actor_id) and
+ * embedded in the notification message. */
+export interface ShareActor {
+	id: string;
+	name: string;
+}
+
+/**
+ * Resolves the caller's id + display name via the own-row profile RPC (falls
+ * back to the auth email when the profile row is missing). Bulk shares call
+ * this once and reuse the result for every file.
+ */
+export async function resolveShareActor(supabase: SupabaseClient): Promise<ShareActor> {
+	const { data } = await supabase.schema('api').rpc('get_my_profile');
+	const profile = Array.isArray(data) ? data[0] : data;
+	if (profile?.user_id) {
+		const name = formatName(
+			profile.first_name ?? '',
+			profile.middle_name ?? null,
+			profile.last_name ?? ''
+		);
+		return { id: profile.user_id, name: name || 'A teammate' };
+	}
+	const { data: authData } = await supabase.auth.getUser();
+	return { id: authData.user?.id ?? '', name: authData.user?.email ?? 'A teammate' };
+}
+
+/** Shares one file with one user. Requires an unlocked vault. On success the
+ * recipient gets a notification (realtime-broadcast by the insert trigger)
+ * and the SHARE_FILE audit entry records the recipient as structured data. */
 export async function shareFileWithUser(params: {
 	supabase: SupabaseClient;
 	file: FileMetadata;
 	myDek: FileDek;
 	target: KeyDirectoryEntry;
+	/** Resolved by the caller when sharing many files; self-resolved otherwise. */
+	actor?: ShareActor;
 }): Promise<CryptoResult> {
 	const { supabase, file, myDek, target } = params;
 	try {
@@ -69,11 +102,26 @@ export async function shareFileWithUser(params: {
 			return { success: false, error: error.message };
 		}
 
+		const recipientName =
+			[target.first_name, target.middle_name, target.last_name].filter(Boolean).join(' ') ||
+			'another user';
+		const shareActor = params.actor ?? (await resolveShareActor(supabase));
+
+		await notifyUser(supabase, target.user_id, {
+			actorId: shareActor.id,
+			title: 'File Shared With You',
+			message: `${shareActor.name} shared a file with you: ${file.file_name}`,
+			link: `/files/${file.application_id}`
+		});
+
 		await logAudit({
 			eventType: FILE_AUDIT_EVENTS.share,
-			details:
-				`shared file "${file.file_name}" with ${target.first_name ?? ''} ${target.last_name ?? ''}`.trim(),
-			severityLevel: 'notice'
+			details: `shared file "${file.file_name}" with ${recipientName}`,
+			severityLevel: 'notice',
+			changes: {
+				file: { old: null, new: file.file_name },
+				shared_with: { old: null, new: recipientName }
+			}
 		});
 		return { success: true };
 	} catch (e) {
@@ -101,13 +149,16 @@ export async function shareAllFilesWithUser(params: {
 	const { supabase, files, myDeks, target } = params;
 	const summary: ShareAllSummary = { shared: 0, alreadyHadAccess: 0, skipped: 0, failed: [] };
 	try {
+		// One profile lookup for the whole batch; each file still gets its own
+		// notification + audit entry inside shareFileWithUser.
+		const actor = await resolveShareActor(supabase);
 		for (const file of files) {
 			const myDek = myDeks.get(file.file_id);
 			if (!myDek) {
 				summary.skipped++;
 				continue;
 			}
-			const result = await shareFileWithUser({ supabase, file, myDek, target });
+			const result = await shareFileWithUser({ supabase, file, myDek, target, actor });
 			if (result.success) {
 				summary.shared++;
 			} else if (result.error === 'This user already has access.') {
