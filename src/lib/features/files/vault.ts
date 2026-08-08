@@ -66,7 +66,7 @@ export function filterAndSortVaultFiles(
 }
 
 /** Orders files by the vault sort column; ties break on name then id (always
- * ascending — the direction applies to the primary key only). */
+ * ascending - the direction applies to the primary key only). */
 export function sortVaultFiles(files: ApplicationFile[], sort: VaultFileSort): ApplicationFile[] {
 	const direction = sort.dir === 'asc' ? 1 : -1;
 	return [...files].sort((a, b) => {
@@ -114,7 +114,7 @@ export function activeCategoriesOf(files: ApplicationFile[]): FileCategory[] {
 
 /** Truncates a ledger hash to `head…tail` for display; short hashes pass through. */
 export function truncateHash(hash: string | null | undefined, head = 10, tail = 6): string {
-	if (!hash) return '—';
+	if (!hash) return 'N/A';
 	if (hash.length <= head + tail + 1) return hash;
 	return `${hash.slice(0, head)}…${hash.slice(-tail)}`;
 }
@@ -122,7 +122,7 @@ export function truncateHash(hash: string | null | undefined, head = 10, tail = 
 /** Formats a ledger millisecond timestamp as "Mar 15, 2026 · 10:15 AM". */
 export function formatLedgerTimestamp(timestampMs: number): string {
 	const date = new Date(timestampMs);
-	if (Number.isNaN(date.getTime())) return '—';
+	if (Number.isNaN(date.getTime())) return 'N/A';
 	const day = date.toLocaleDateString('en-US', {
 		month: 'short',
 		day: 'numeric',
@@ -151,7 +151,7 @@ export function formatVersionGap(laterMs: number, earlierMs: number): string {
 /**
  * Resolves dropzone upload recipients: the uploader always, plus the
  * application's assigned team and System Admins (key-directory role match).
- * Applications without a team share with the uploader only — mirroring the
+ * Applications without a team share with the uploader only - mirroring the
  * legacy revision behavior.
  */
 export function resolveTeamRecipients(
@@ -217,8 +217,8 @@ export function buildVersionDiffRows(
 		},
 		{
 			label: 'Blob Size',
-			a: olderSize === undefined ? '—' : formatBytes(olderSize),
-			b: newerSize === undefined ? '—' : formatBytes(newerSize),
+			a: olderSize === undefined ? 'N/A' : formatBytes(olderSize),
+			b: newerSize === undefined ? 'N/A' : formatBytes(newerSize),
 			changed: olderSize !== undefined && newerSize !== undefined && olderSize !== newerSize
 		},
 		{
@@ -235,7 +235,7 @@ export function buildVersionDiffRows(
 		},
 		{
 			label: 'Chain Link',
-			a: '—',
+			a: 'N/A',
 			b: linksToOlder
 				? `Links to v${older.sequence}`
 				: `Forked (expects ${truncateHash(older.hash)})`,

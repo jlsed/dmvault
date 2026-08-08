@@ -3,7 +3,7 @@ import { browser } from '$app/environment';
 import type { LiveSample, TrendRange } from '$lib/features/system/types';
 
 /**
- * SystemHealthPageState — drives the live auto-poll loop for /system/health.
+ * SystemHealthPageState - drives the live auto-poll loop for /system/health.
  *
  * A 1-second ticker advances the countdown bar; when the deadline is reached
  * (and auto-poll is on) it revalidates the page load and appends a live
@@ -16,7 +16,7 @@ export class SystemHealthPageState {
 	intervalMs = $state<number>(30000);
 	isRefreshing = $state(false);
 	lastRefreshedAt = $state<number | null>(null);
-	lastRefreshedLabel = $state('—');
+	lastRefreshedLabel = $state('N/A');
 	/** 0 → 1 progress toward the next scheduled refresh (drives the bar). */
 	progress = $state(0);
 	trendRange = $state<TrendRange>('24h');
@@ -40,7 +40,7 @@ export class SystemHealthPageState {
 		this.ticker = null;
 	}
 
-	/** Manual refresh button — same path as a scheduled tick, minus the ping. */
+	/** Manual refresh button - same path as a scheduled tick, minus the ping. */
 	async refreshNow(): Promise<void> {
 		await this.runRefresh(false);
 	}

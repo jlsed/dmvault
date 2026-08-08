@@ -50,7 +50,7 @@
 	const canArchive = $derived(hasPermission(permissions, 'applications.archive'));
 
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
-	// True only when leaving this route — search/sort/filter/pagination are
+	// True only when leaving this route - search/sort/filter/pagination are
 	// same-route goto() calls and keep showing skeleton rows instead
 	const isNavigatingAway = $derived(
 		navigating.to !== null && navigating.to.route.id !== page.route.id

@@ -5,7 +5,7 @@ import type { IpApplication } from '$lib/features/applications/types';
 
 /**
  * Page-local UI state for the applications list. URL search params remain the
- * single source of truth for filters/sort/pagination — this class only owns
+ * single source of truth for filters/sort/pagination - this class only owns
  * overlays (sheet, dialog) and the debounced search draft.
  */
 export class ApplicationsPageState {

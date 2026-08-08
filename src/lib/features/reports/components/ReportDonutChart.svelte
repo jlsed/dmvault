@@ -7,7 +7,7 @@
 
 	interface Props {
 		data: DonutDatum[];
-		/** Center metric — defaults to the sum of all values. */
+		/** Center metric - defaults to the sum of all values. */
 		centerValue?: string | number;
 		centerLabel?: string;
 	}

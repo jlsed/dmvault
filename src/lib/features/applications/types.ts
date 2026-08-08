@@ -13,7 +13,7 @@ export const APPLICATION_STATUS = [
 
 export type ApplicationStatus = (typeof APPLICATION_STATUS)[number];
 
-/** Columns the applications table can sort by (whitelist — never trust the URL). */
+/** Columns the applications table can sort by (whitelist - never trust the URL). */
 export const SORTABLE_COLUMNS = [
 	'application_number',
 	'title_of_invention',
@@ -123,7 +123,7 @@ export type IpApplication = z.infer<typeof IpApplicationSchema>;
 
 /**
  * Lean row shape for the client detail page "Application Filings" card.
- * Only the columns the card renders — avoids pulling full row payloads
+ * Only the columns the card renders - avoids pulling full row payloads
  * (inventor names, contact details, remarks, …) for a summary list.
  */
 export const ClientFilingSchema = z.object({
@@ -146,7 +146,7 @@ export type ApplicationChanges = Record<string, { old: unknown; new: unknown }>;
 /**
  * Form-facing edit snapshot for the detail page. Array columns are held as
  * comma-joined strings while editing; they are normalized back to arrays in
- * the submit payload (see `payloadToEditData` — both sides diff through the
+ * the submit payload (see `payloadToEditData` - both sides diff through the
  * same shape so the client preview matches the server-side audit diff).
  */
 export interface ApplicationEditData {
@@ -175,7 +175,7 @@ const DateColumnSchema = z
 
 /**
  * Whitelisted payload for the saveApplication action. `.strict()` rejects any
- * key outside this list (mass-assignment guard) — the old project passed raw
+ * key outside this list (mass-assignment guard) - the old project passed raw
  * client JSON straight into the UPDATE, which allowed arbitrary column writes.
  */
 export const UpdateApplicationSchema = z

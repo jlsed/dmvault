@@ -26,7 +26,7 @@
 			{#each payments as payment (payment.payment_id)}
 				<div class="space-y-1 rounded-md border p-3">
 					<div class="flex items-center justify-between">
-						<span class="font-mono text-xs font-medium">{payment.receipt_number ?? '—'}</span>
+						<span class="font-mono text-xs font-medium">{payment.receipt_number ?? 'N/A'}</span>
 						<Badge variant="outline" class="text-xs">{payment.payment_method}</Badge>
 					</div>
 					<div class="flex items-center justify-between text-sm">

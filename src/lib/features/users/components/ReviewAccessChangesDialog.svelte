@@ -69,7 +69,7 @@
 				<p
 					class="border-b bg-muted/40 px-4 py-1.5 text-[10px] font-semibold tracking-wider text-emerald-600 uppercase dark:text-emerald-400"
 				>
-					{context === 'overrides' ? 'Granted (override)' : 'Granted'} — {added.length}
+					{context === 'overrides' ? 'Granted (override)' : 'Granted'} - {added.length}
 				</p>
 				<div class="divide-y">
 					{#each added as perm (perm.permission_id)}
@@ -81,7 +81,7 @@
 				<p
 					class="border-b bg-muted/40 px-4 py-1.5 text-[10px] font-semibold tracking-wider text-red-600 uppercase dark:text-red-400"
 				>
-					{context === 'overrides' ? 'Revoked (override removed)' : 'Revoked'} — {removed.length}
+					{context === 'overrides' ? 'Revoked (override removed)' : 'Revoked'} - {removed.length}
 				</p>
 				<div class="divide-y">
 					{#each removed as perm (perm.permission_id)}

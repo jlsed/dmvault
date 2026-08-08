@@ -14,7 +14,7 @@ export const load = (async ({ depends, parent, locals: { supabase } }) => {
 
 	const { permissions } = await parent();
 
-	// Page-level gate — RLS independently enforces the same rule on every read.
+	// Page-level gate, RLS independently enforces the same rule on every read.
 	if (!hasPermission(permissions, 'settings.view')) {
 		error(403, 'You do not have access to backup settings.');
 	}
@@ -33,7 +33,7 @@ export const load = (async ({ depends, parent, locals: { supabase } }) => {
 	};
 }) satisfies PageServerLoad;
 
-/** Re-checks `settings.company` inside every action — load's gates are not enough. */
+/** Re-checks `settings.company` inside every action, load's gates are not enough. */
 async function canManageBackups(supabase: SupabaseClient): Promise<boolean> {
 	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
 	return hasPermission(permissions ?? [], 'settings.company');
@@ -181,7 +181,7 @@ export const actions = {
 
 	/**
 	 * Updates the backup schedule gate row. The workflow cron itself never
-	 * changes — the nightly run consults this row to decide whether to execute.
+	 * changes, the nightly run consults this row to decide whether to execute.
 	 */
 	updateSchedule: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
@@ -203,7 +203,7 @@ export const actions = {
 			});
 		}
 
-		// Server-computed audit diff — the client never supplies `changes`.
+		// Server-computed audit diff, the client never supplies `changes`.
 		const current = await fetchBackupSchedule(supabase);
 		if (!current) return fail(500, { message: 'Backup schedule row is missing.' });
 

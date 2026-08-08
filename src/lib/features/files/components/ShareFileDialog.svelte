@@ -74,7 +74,7 @@
 			</Dialog.Title>
 			<Dialog.Description>
 				Grant access to <span class="font-medium">{file?.file_name}</span>. The file's key is
-				re-wrapped for the recipient inside your browser — the file itself is never re-uploaded.
+				re-wrapped for the recipient inside your browser - the file itself is never re-uploaded.
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -97,7 +97,7 @@
 						<option value="" disabled>Select a user…</option>
 						{#each others as user (user.user_id)}
 							<option value={user.user_id}>
-								{formatName(user.first_name ?? '', user.middle_name, user.last_name ?? '')} — {user.role}
+								{formatName(user.first_name ?? '', user.middle_name, user.last_name ?? '')} - {user.role}
 							</option>
 						{/each}
 					</select>

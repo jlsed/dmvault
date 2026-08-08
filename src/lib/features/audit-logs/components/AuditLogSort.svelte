@@ -14,7 +14,7 @@
 	interface Props {
 		/** Active sort stack; array order = priority (index 0 sorts first) */
 		sorts: AuditLogSort[];
-		/** 0 hides the badge — pass 0 when the stack is just the default */
+		/** 0 hides the badge - pass 0 when the stack is just the default */
 		activeCount: number;
 		onSortsChange: (sorts: AuditLogSort[]) => void;
 	}

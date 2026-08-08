@@ -44,7 +44,7 @@
 			<IconAlertTriangle class="mt-0.5 size-5 shrink-0 text-red-600 dark:text-red-400" />
 			<p class="text-sm text-red-800 dark:text-red-200">
 				Deleting <strong>"{role?.name}"</strong> is blocked while any user is still assigned to it. Users
-				already assigned keep nothing — reassign them first.
+				already assigned keep nothing, so reassign them first.
 			</p>
 		</div>
 

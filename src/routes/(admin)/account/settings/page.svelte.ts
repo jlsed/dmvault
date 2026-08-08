@@ -1,7 +1,7 @@
 import { isSecurityEvent } from '$lib/features/account/helpers';
 import type { UserActivityEntry } from '$lib/features/users/types';
 
-/** Companion state for /account/settings — tab + activity-feed filter. */
+/** Companion state for /account/settings, tab + activity-feed filter. */
 export class AccountSettingsPageState {
 	tab = $state<'security' | 'sessions'>('security');
 	activityFilter = $state<'all' | 'security'>('all');

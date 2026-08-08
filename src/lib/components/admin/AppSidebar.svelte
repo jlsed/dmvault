@@ -3,8 +3,20 @@
 	import dmvLogoDark from '$lib/assets/dmv-logo.svg';
 	import dmvLogoLight from '$lib/assets/dmv-logo-light.svg';
 	import { adminNav, isNavItemActive } from '$lib/constants/navigation';
+	import { initWasm, isVaultUnlocked } from '$lib/features/files/crypto/vault';
+	import { vaultSession } from '$lib/features/files/crypto/vault-session.svelte';
 	import * as Sidebar from '$lib/shadcn/components/ui/sidebar';
 	import { IconShieldLock } from '@tabler/icons-svelte';
+
+	// Pre-initialize WASM so the card mirrors the real vault session — the
+	// unlocked key survives client-side navigation in WASM linear memory.
+	$effect(() => {
+		initWasm()
+			.then(() => {
+				vaultSession.unlocked = isVaultUnlocked();
+			})
+			.catch(() => {});
+	});
 </script>
 
 <Sidebar.Root collapsible="icon">
@@ -62,10 +74,21 @@
 		<div
 			class="flex items-center gap-2 rounded-xl border border-sidebar-border p-3 group-data-[collapsible=icon]:hidden"
 		>
-			<IconShieldLock class="size-4 shrink-0 text-sidebar-primary" />
+			<IconShieldLock
+				class={vaultSession.unlocked
+					? 'size-4 shrink-0 text-emerald-500'
+					: 'size-4 shrink-0 text-sidebar-primary'}
+			/>
 			<div class="flex flex-col leading-tight">
 				<span class="text-xs font-medium">Zero-knowledge encryption</span>
-				<span class="text-xs text-muted-foreground">AES-256-GCM at rest</span>
+				<span class="flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
+					<span
+						class={vaultSession.unlocked
+							? 'size-1.5 rounded-full bg-emerald-500'
+							: 'size-1.5 rounded-full bg-amber-500'}
+					></span>
+					{vaultSession.unlocked ? 'Vault open' : 'Vault locked'}
+				</span>
 			</div>
 		</div>
 	</Sidebar.Footer>

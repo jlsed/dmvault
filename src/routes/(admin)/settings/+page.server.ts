@@ -10,7 +10,7 @@ import { formatName } from '$lib/utils/formatter';
 export const load = (async ({ parent, locals: { supabase } }) => {
 	const { permissions } = await parent();
 
-	// Page-level gate — RLS independently enforces the same rule on every read.
+	// Page-level gate, RLS independently enforces the same rule on every read.
 	if (!hasPermission(permissions, 'settings.view')) {
 		error(403, 'You do not have access to company settings.');
 	}
@@ -34,7 +34,7 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized' });
 
-		// Re-check inside the action — load's gates are not enough.
+		// Re-check inside the action, load's gates are not enough.
 		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
 		if (!hasPermission(permissions ?? [], 'settings.company')) {
 			return fail(403, { message: 'Only System Admins can update company settings.' });
@@ -60,7 +60,7 @@ export const actions = {
 			});
 		}
 
-		// Server-computed audit diff — the client never supplies `changes`.
+		// Server-computed audit diff, the client never supplies `changes`.
 		const current = await fetchCompanySettings(supabase);
 		if (!current) return fail(500, { message: 'Company settings row is missing.' });
 

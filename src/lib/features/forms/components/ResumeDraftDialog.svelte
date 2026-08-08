@@ -48,7 +48,7 @@
 				You have an unsubmitted intake draft
 				{#if draft}
 					saved on {formatDate(draft.savedAt)} at {formatTime(draft.savedAt)}
-				{/if}. Your progress was auto-saved — pick up where you left off, or start fresh.
+				{/if}. Your progress was auto-saved. Pick up where you left off, or start fresh.
 			</Dialog.Description>
 		</Dialog.Header>
 

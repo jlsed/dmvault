@@ -1,7 +1,7 @@
 import type { LatencyLevel, StatusLevel, StorageLevel, VitalRating } from './helpers';
 
 /**
- * Central color mappings for the System Health page — one concept = one
+ * Central color mappings for the System Health page - one concept = one
  * palette, so badges/dots/bars across cards never drift apart.
  */
 

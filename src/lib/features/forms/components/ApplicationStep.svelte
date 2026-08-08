@@ -190,7 +190,7 @@
 			<p
 				class="rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground"
 			>
-				No inventors added yet — you can also capture them later on the application page.
+				No inventors added yet. You can also capture them later on the application page.
 			</p>
 		{/if}
 		<!-- eslint-disable-next-line @typescript-eslint/no-unused-vars -->

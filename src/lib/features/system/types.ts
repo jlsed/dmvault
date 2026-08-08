@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * System Health module types — zod schemas mirroring the api.get_system_metrics()
+ * System Health module types - zod schemas mirroring the api.get_system_metrics()
  * and api.get_health_trends() payloads, plus the Atlassian Statuspage and
  * Vercel Analytics shapes the /system/health page renders.
  */
@@ -67,7 +67,7 @@ export interface PlatformStatus {
 	indicator: string;
 	components: StatusComponent[];
 	incidents: StatusIncident[];
-	/** Successful health samples ÷ total samples in the window (0–100). */
+	/** Successful health samples ÷ total samples in the window (0-100). */
 	uptime24h: number | null;
 	uptime7d: number | null;
 	reachable: boolean;

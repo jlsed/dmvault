@@ -70,7 +70,7 @@
 			<div>
 				<Card.Title>Security Activity</Card.Title>
 				<Card.Description>
-					Your recent account events — logins, credential changes, and key operations.
+					Your recent account events: logins, credential changes, and key operations.
 				</Card.Description>
 			</div>
 		</div>

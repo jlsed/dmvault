@@ -8,7 +8,7 @@ import { isVaultUnlocked } from './crypto/vault';
  * visibility, the vault-unlock gate, and lazy client-side caches.
  *
  * Every dialog has its own `*Open` boolean (bind:open target) plus a selected
- * file field where relevant — closed dialogs keep no selection.
+ * file field where relevant - closed dialogs keep no selection.
  */
 export class FilesState {
 	files = $state<ApplicationFile[]>([]);

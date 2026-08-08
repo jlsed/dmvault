@@ -75,7 +75,7 @@
 							<Building class="size-3.5 text-primary" />
 							Client Name
 						</div>
-						<p class="font-semibold text-foreground">{application.client_name}</p>
+						<p class="font-semibold text-foreground">{application.client_name || 'N/A'}</p>
 					</div>
 
 					<div class="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-3">
@@ -83,7 +83,7 @@
 							<FileText class="size-3.5 text-primary" />
 							Invention Classification
 						</div>
-						<p class="font-semibold text-foreground">{application.type_name}</p>
+						<p class="font-semibold text-foreground">{application.type_name || 'N/A'}</p>
 					</div>
 
 					<div class="space-y-1 rounded-lg border border-border/60 bg-muted/30 p-3">
@@ -108,7 +108,7 @@
 							<User class="size-3.5 text-primary" />
 							Assigned Team
 						</div>
-						<p class="font-semibold text-foreground">{application.team_assigned}</p>
+						<p class="font-semibold text-foreground">{application.team_assigned || 'N/A'}</p>
 					</div>
 				</div>
 
@@ -119,7 +119,7 @@
 					<p
 						class="rounded-lg border border-border/50 bg-card p-3 leading-relaxed text-muted-foreground"
 					>
-						{application.remarks ?? 'No remarks or notes attached.'}
+						{application.remarks || 'N/A'}
 					</p>
 				</div>
 			</div>

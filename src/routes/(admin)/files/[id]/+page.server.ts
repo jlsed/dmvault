@@ -44,7 +44,7 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 		throw error(500, 'Invalid client record received.');
 	}
 
-	// Supplementary data degrades to empty lists instead of failing the page —
+	// Supplementary data degrades to empty lists instead of failing the page -
 	// the vault still renders the client hero when applications/files error.
 	const applications = await fetchClientVaultApplications(supabase, clientId).catch(
 		(err: unknown) => {
@@ -98,7 +98,7 @@ export const actions = {
 		if (!parsedId.success) return fail(400, { fileError: 'A valid file ID is required.' });
 		const fileId = parsedId.data;
 
-		// RLS-enforced write — the update policy re-checks files.archive and
+		// RLS-enforced write - the update policy re-checks files.archive and
 		// uploader/team/admin scope. Zero rows = invisible or forbidden.
 		const { data: updated, error: updateError } = await supabase
 			.schema('api')
@@ -148,11 +148,11 @@ export const actions = {
 		}
 		const parsedIds = z.array(z.uuid()).min(1).max(100).safeParse(rawIds);
 		if (!parsedIds.success) {
-			return fail(400, { fileError: 'A valid selection of 1–100 files is required.' });
+			return fail(400, { fileError: 'A valid selection of 1-100 files is required.' });
 		}
 		const fileIds = [...new Set(parsedIds.data)];
 
-		// One RLS-enforced batch write — rows outside the caller's scope are
+		// One RLS-enforced batch write - rows outside the caller's scope are
 		// skipped by the update policy, so the response reports the true count.
 		const { data: updated, error: updateError } = await supabase
 			.schema('api')

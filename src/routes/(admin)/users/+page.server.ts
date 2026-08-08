@@ -1,5 +1,52 @@
-import type { PageServerLoad } from './$types';
-import { applyUserQuery, fetchUsers, parseUserQuery, PAGE_SIZE } from '$lib/server/queries/users';
+import { fail } from '@sveltejs/kit';
+import { z } from 'zod';
+import type { Actions, PageServerLoad } from './$types';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+	applyUserQuery,
+	fetchRolesWithPermissions,
+	fetchUserProfileDetail,
+	fetchUsers,
+	parseUserQuery,
+	PAGE_SIZE
+} from '$lib/server/queries/users';
+import { canEditTargetRole } from '$lib/features/users/profile';
+import { getUserDisplayName } from '$lib/features/users/types';
+import { hasPermission } from '$lib/constants/permissions';
+import { createServiceClient } from '$lib/server/supabase/admin';
+import { insertAuditLog } from '$lib/server/services/audit';
+import { formatName } from '$lib/utils/formatter';
+
+const UserIdSchema = z.uuid();
+
+/** Re-checks a permission inside every action (load's gates are not enough). */
+async function callerHasPermission(
+	supabase: SupabaseClient,
+	key: Parameters<typeof hasPermission>[1]
+): Promise<boolean> {
+	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
+	return hasPermission(permissions ?? [], key);
+}
+
+/** Caller display name for audit entries (falls back to the session email). */
+async function resolveActorName(
+	supabase: SupabaseClient,
+	fallbackEmail: string | undefined
+): Promise<{ name: string; role: string }> {
+	const { data: actorRows } = await supabase.schema('api').rpc('get_my_profile');
+	const actor = Array.isArray(actorRows) ? actorRows[0] : actorRows;
+	return {
+		name: actor
+			? formatName(actor.first_name ?? '', actor.middle_name, actor.last_name ?? '')
+			: (fallbackEmail ?? 'Unknown'),
+		role: (actor?.role as string | undefined) ?? ''
+	};
+}
+
+function clientIp(getClientAddress: () => string): string {
+	const ip = getClientAddress();
+	return ip === '::1' ? '127.0.0.1' : ip;
+}
 
 export const load = (async ({ url, depends, locals: { supabase } }) => {
 	depends('db:user-profiles');
@@ -13,6 +60,18 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 			a.localeCompare(b)
 		);
 
+		// Full role catalog for the Change Role dialog. list_roles_with_permissions
+		// is gated by users.create; callers without it fall back to the roles
+		// observed in the directory (they can't reassign roles anyway, only
+		// System Admins may, and they hold every permission).
+		let availableRoles = roles;
+		try {
+			const catalog = await fetchRolesWithPermissions(supabase);
+			if (catalog.length > 0) availableRoles = catalog.map((role) => role.name);
+		} catch {
+			// Fall back to directory-observed roles (documented above).
+		}
+
 		return {
 			users: page.users,
 			pagination: {
@@ -23,6 +82,7 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 			},
 			filters: params,
 			roles,
+			availableRoles,
 			error: null
 		};
 	} catch {
@@ -31,8 +91,215 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 			pagination: { page: 1, pageCount: 1, totalCount: 0, pageSize: PAGE_SIZE },
 			filters: params,
 			roles: [],
+			availableRoles: [],
 			error:
 				'We encountered an error while fetching data. The server might be temporarily unavailable. Please refresh the page.'
 		};
 	}
 }) satisfies PageServerLoad;
+
+export const actions = {
+	/**
+	 * Archives or restores the account from the row dropdown. users.archive
+	 * gate; an admin can never archive their OWN account (lockout guard).
+	 * Audit-logged, mirrors the profile page's setUserStatus action.
+	 */
+	setUserStatus: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { statusError: 'Unauthorized.' });
+		if (!(await callerHasPermission(supabase, 'users.archive'))) {
+			return fail(403, { statusError: 'You do not have permission to archive users.' });
+		}
+
+		const formData = await request.formData();
+		const userId = UserIdSchema.safeParse(formData.get('user_id'));
+		if (!userId.success) return fail(400, { statusError: 'A valid user ID is required.' });
+		if (userId.data === session.user.id) {
+			return fail(400, { statusError: 'You cannot archive your own account.' });
+		}
+
+		const parsedStatus = z.enum(['active', 'archived']).safeParse(formData.get('status'));
+		if (!parsedStatus.success) return fail(400, { statusError: 'Invalid status.' });
+		const isActive = parsedStatus.data === 'active';
+
+		const target = await fetchUserProfileDetail(supabase, userId.data);
+		if (!target) return fail(404, { statusError: 'User not found.' });
+		if (target.is_active === isActive) {
+			return { success: true, changed: false };
+		}
+
+		// RLS-enforced write via the caller's own client (users.archive policy).
+		const { error: updateError } = await supabase
+			.schema('api')
+			.from('user_profiles')
+			.update({ is_active: isActive })
+			.eq('user_id', userId.data);
+
+		if (updateError) {
+			console.error('Set user status error:', updateError);
+			return fail(500, {
+				statusError: `Failed to ${isActive ? 'restore' : 'archive'} the account.`
+			});
+		}
+
+		const actor = await resolveActorName(supabase, session.user.email);
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actor.name} ${isActive ? 'restored' : 'archived'} account ${getUserDisplayName(target)} (${target.email ?? userId.data})`,
+			severityLevel: isActive ? 'notice' : 'warning',
+			ipAddress: clientIp(getClientAddress),
+			eventType: isActive ? 'Restored Account' : 'Archived Account',
+			changes: {
+				'Account Status': {
+					old: target.is_active ? 'Active' : 'Archived',
+					new: isActive ? 'Active' : 'Archived'
+				}
+			}
+		});
+
+		return { success: true, changed: true };
+	},
+
+	/**
+	 * Changes the account's role from the row dropdown. users.edit gate plus
+	 * the role rules (user decision): only System Admins may change ANY user's
+	 * role, and a System Admin can never change their OWN role (self-demotion
+	 * lockout guard). Audit-logged with the old → new role diff.
+	 */
+	changeRole: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { roleError: 'Unauthorized.' });
+		if (!(await callerHasPermission(supabase, 'users.edit'))) {
+			return fail(403, { roleError: 'You do not have permission to edit users.' });
+		}
+
+		const formData = await request.formData();
+		const userId = UserIdSchema.safeParse(formData.get('user_id'));
+		if (!userId.success) return fail(400, { roleError: 'A valid user ID is required.' });
+
+		const parsedRole = z.string().trim().min(1).max(50).safeParse(formData.get('role'));
+		if (!parsedRole.success) return fail(400, { roleError: 'Please select a valid role.' });
+		const nextRole = parsedRole.data;
+
+		const target = await fetchUserProfileDetail(supabase, userId.data);
+		if (!target) return fail(404, { roleError: 'User not found.' });
+
+		const actor = await resolveActorName(supabase, session.user.email);
+
+		// Role-change rules: System Admin only, never their own account.
+		if (!canEditTargetRole({ id: session.user.id, role: actor.role }, target.user_id)) {
+			return fail(403, {
+				roleError:
+					session.user.id === target.user_id
+						? 'You cannot change your own role.'
+						: 'Only System Admins can change user roles.'
+			});
+		}
+
+		if (target.role === nextRole) {
+			return { success: true, changed: false };
+		}
+
+		// The role must exist; otherwise the profile write fails on the FK.
+		let roles;
+		try {
+			roles = await fetchRolesWithPermissions(supabase);
+		} catch {
+			return fail(500, { roleError: 'Failed to verify roles. Please try again.' });
+		}
+		if (!roles.some((role) => role.name === nextRole)) {
+			return fail(400, { roleError: 'The selected role no longer exists.' });
+		}
+
+		// RLS-enforced write via the caller's own client (users.edit policy).
+		const { error: updateError } = await supabase
+			.schema('api')
+			.from('user_profiles')
+			.update({ role: nextRole })
+			.eq('user_id', userId.data);
+
+		if (updateError) {
+			console.error('Change role error:', updateError);
+			return fail(500, { roleError: 'Failed to change the role.' });
+		}
+
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actor.name} changed role of ${getUserDisplayName(target)} (${target.email ?? userId.data}) from ${target.role} to ${nextRole}`,
+			severityLevel: 'warning',
+			ipAddress: clientIp(getClientAddress),
+			eventType: 'Edited Account',
+			changes: { Role: { old: target.role, new: nextRole } }
+		});
+
+		return { success: true, changed: true };
+	},
+
+	/**
+	 * Generates a password recovery link for the account. users.reset_password
+	 * gate; archived accounts must be restored first.
+	 *
+	 * Why generateLink instead of resetPasswordForEmail: the SSR client uses
+	 * PKCE, so an emailed `?code=` link can only be exchanged with the code
+	 * verifier stored in the INITIATING browser's cookies; the target user
+	 * could never complete it. A Supabase-generated action link carries no
+	 * client-side verifier (same mechanics as invite links): it lands on
+	 * /auth/callback with hash-fragment tokens, then routes to /reset-password
+	 * where the recovery-key flow preserves (or rotates) the encryption keys.
+	 */
+	resetPassword: async ({
+		request,
+		url,
+		locals: { supabase, safeGetSession },
+		getClientAddress
+	}) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { resetError: 'Unauthorized.' });
+		if (!(await callerHasPermission(supabase, 'users.reset_password'))) {
+			return fail(403, { resetError: 'You do not have permission to reset user passwords.' });
+		}
+
+		const formData = await request.formData();
+		const userId = UserIdSchema.safeParse(formData.get('user_id'));
+		if (!userId.success) return fail(400, { resetError: 'A valid user ID is required.' });
+
+		const target = await fetchUserProfileDetail(supabase, userId.data);
+		if (!target) return fail(404, { resetError: 'User not found.' });
+		if (!target.is_active) {
+			return fail(400, {
+				resetError: 'This account is archived. Restore it before resetting the password.'
+			});
+		}
+		if (!target.email) {
+			return fail(400, { resetError: 'This account has no email address on file.' });
+		}
+
+		// Privileged auth-admin operation; the service client is required (no
+		// end-user credentials can call auth.admin).
+		const admin = createServiceClient();
+		const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+			type: 'recovery',
+			email: target.email,
+			options: { redirectTo: `${url.origin}/auth/callback?type=recovery` }
+		});
+
+		const actionLink = linkData?.properties?.action_link;
+		if (linkError || !actionLink) {
+			console.error('Reset password link error:', linkError);
+			return fail(500, {
+				resetError: linkError?.message ?? 'Failed to generate the recovery link.'
+			});
+		}
+
+		const actor = await resolveActorName(supabase, session.user.email);
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actor.name} generated a password reset link for ${getUserDisplayName(target)} (${target.email})`,
+			severityLevel: 'warning',
+			ipAddress: clientIp(getClientAddress),
+			eventType: 'Reset Account Password'
+		});
+
+		return { success: true, resetLink: actionLink };
+	}
+} satisfies Actions;

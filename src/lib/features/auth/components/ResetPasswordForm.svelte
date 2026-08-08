@@ -36,7 +36,7 @@
 
 	let step = $state<'enter' | 'acknowledge'>('enter');
 	let mode = $state<'fresh' | 'recovery'>(untrack(() => hasRecoveryKey) ? 'recovery' : 'fresh');
-	/** Client-only — the recovery key itself is never submitted (zero-knowledge). */
+	/** Client-only - the recovery key itself is never submitted (zero-knowledge). */
 	let recoveryKeyInput = $state('');
 	/** The NEW one-time recovery key, shown on the acknowledge step. */
 	let newRecoveryKey = $state('');
@@ -50,7 +50,7 @@
 		untrack(() => validated),
 		{
 			onSubmit: async ({ cancel }) => {
-				// New recovery key acknowledged — hidden payload fields are populated, post for real.
+				// New recovery key acknowledged - hidden payload fields are populated, post for real.
 				if (keysReady) return;
 
 				clientError = '';
@@ -81,7 +81,7 @@
 							return;
 						}
 
-						// Re-wrap the EXISTING master key under the new password — all file
+						// Re-wrap the EXISTING master key under the new password - all file
 						// access is preserved. A wrong key fails the AES-GCM auth-tag check
 						// inside WASM and surfaces as a clean error message.
 						await initWasm();
@@ -100,7 +100,7 @@
 						}
 
 						$form.encrypted_private_key = result.encrypted_private_key_hex;
-						$form.public_key = ''; // keypair unchanged — the server keeps the existing public key
+						$form.public_key = ''; // keypair unchanged, the server keeps the existing public key
 						$form.pk_salt = result.salt;
 						$form.pk_nonce = result.nonce_hex;
 						$form.recovery_encrypted_private_key = result.recovery_encrypted_private_key_hex;
@@ -108,7 +108,7 @@
 						$form.recovery_nonce = result.recovery_nonce_hex;
 						newRecoveryKey = result.new_recovery_key_hex;
 					} else {
-						// Fresh keypair — the new password derives the KEK (zero-knowledge:
+						// Fresh keypair - the new password derives the KEK (zero-knowledge:
 						// only encrypted key material ever leaves the browser).
 						const result = await generateUserSecret($form.password);
 
@@ -159,7 +159,7 @@
 		clientError = '';
 	}
 
-	/** Back to the form — the payload invalidates and regenerates on the next submit. */
+	/** Back to the form - the payload invalidates and regenerates on the next submit. */
 	function backToForm(): void {
 		step = 'enter';
 		keysReady = false;
@@ -224,7 +224,7 @@
 						<IconShieldCheck class="size-4 shrink-0" />
 						File Access Preserved
 					</div>
-					Your recovery key unwraps your existing encryption key — access to all shared files is kept.
+					Your recovery key unwraps your existing encryption key. Access to all shared files is kept.
 				</div>
 
 				<Field.Field>
@@ -312,7 +312,7 @@
 				recoveryKey={newRecoveryKey}
 				title="Save Your New Recovery Key"
 				description={mode === 'recovery'
-					? 'This reset rotated your recovery key — the old one stops working. If you forget your password again, this new key is the only way to recover your encrypted files.'
+					? 'This reset rotated your recovery key - the old one stops working. If you forget your password again, this new key is the only way to recover your encrypted files.'
 					: 'Your new encryption keys have been created. If you forget your password, this key is the only way to recover your encrypted files.'}
 				submitting={$submitting}
 				submitLabel="Reset Password"

@@ -34,7 +34,7 @@ export interface CompanySettingsFields {
 export const VAT_STATUSES = ['VAT Registered', 'Non-VAT Registered'] as const;
 
 /**
- * Editable form state — all strings; '' means unset for optional fields.
+ * Editable form state, all strings; '' means unset for optional fields.
  * Null conversion happens at the submit boundary (server action).
  */
 export interface SettingsFormValues {
@@ -53,7 +53,7 @@ const TIN_PATTERN = /^\d{3}-\d{3}-\d{3}(-\d{3})?$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Strict payload for the updateSettings action — a mass-assignment guard:
+ * Strict payload for the updateSettings action - a mass-assignment guard:
  * only these nine fields may ever be written to company_settings.
  */
 export const UpdateCompanySettingsSchema = z

@@ -63,7 +63,7 @@ export const actions = {
 			return fail(400, { message: 'Invalid submission payload.' });
 		}
 
-		// Strict whitelist — unknown keys and malformed values are rejected here
+		// Strict whitelist - unknown keys and malformed values are rejected here
 		// (mass-assignment guard) before any database write is attempted.
 		const parsed = IntakeSubmissionSchema.safeParse(rawPayload);
 		if (!parsed.success) {
@@ -73,7 +73,7 @@ export const actions = {
 		}
 		const payload = parsed.data;
 
-		// team_assigned must be a real team role — and RLS additionally requires
+		// team_assigned must be a real team role - and RLS additionally requires
 		// it to be the caller's own role unless they are a System Admin.
 		const teamRoles = await fetchTeamRoles(supabase);
 		if (!teamRoles.includes(payload.application.team_assigned)) {

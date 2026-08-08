@@ -9,7 +9,7 @@ export const load = (async () => {
 	return { form: await superValidate(zod(loginSchema)) };
 }) satisfies PageServerLoad;
 
-/** ponytail: in-memory map — resets on cold start; acceptable for failed-login tracking */
+/** ponytail: in-memory map - resets on cold start; acceptable for failed-login tracking */
 const failedAttempts = new Map<string, number>();
 
 export const actions = {
@@ -53,11 +53,11 @@ export const actions = {
 		const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
 
 		if (aalData?.nextLevel === 'aal2') {
-			// User has enrolled factors — needs to verify
+			// User has enrolled factors - needs to verify
 			redirect(303, '/login/verify-2fa');
 		}
 
-		// No factors enrolled — needs to set up 2FA
+		// No factors enrolled - needs to set up 2FA
 		redirect(303, '/login/setup-2fa');
 	}
 } satisfies Actions;

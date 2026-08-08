@@ -4,13 +4,13 @@
 	import type { InvoiceApplicationOption } from '../create';
 
 	/**
-	 * Searchable application picker — fuzzy-matches title of invention and
-	 * application number. Options are pre-filtered to the chosen client.
+	 * Searchable application picker - fuzzy-matches title of invention and
+	 * application number. Scoped to a specific client.
 	 */
 	interface Props {
 		applications: readonly InvoiceApplicationOption[];
 		value: string;
-		/** False until a client is chosen — the picker stays disabled. */
+		/** False until a client is chosen - the picker stays disabled. */
 		clientSelected: boolean;
 		onSelect?: (application: InvoiceApplicationOption | null) => void;
 		invalid?: boolean;

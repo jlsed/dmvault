@@ -11,7 +11,7 @@
 	import AtpValidityBadge from './AtpValidityBadge.svelte';
 
 	/**
-	 * BIR printer & ATP credentials — the invoice footer block. The ATP
+	 * BIR printer & ATP credentials - the invoice footer block. The ATP
 	 * validity badge tracks BIR's 5-year window next to the date field.
 	 * Form values are plain strings ('' = unset); null conversion happens
 	 * at the submit boundary.
@@ -104,20 +104,20 @@
 			<dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">Printer Name</dt>
-					<dd class="text-sm font-medium">{printerName || '—'}</dd>
+					<dd class="text-sm font-medium">{printerName || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">Printer TIN</dt>
-					<dd class="font-mono text-sm font-medium">{printerTin || '—'}</dd>
+					<dd class="font-mono text-sm font-medium">{printerTin || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">ATP Number</dt>
-					<dd class="font-mono text-sm font-medium">{atpNumber || '—'}</dd>
+					<dd class="font-mono text-sm font-medium">{atpNumber || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">ATP Date Issued</dt>
 					<dd class="flex flex-wrap items-center gap-2 text-sm font-medium">
-						{atpDateIssued ? formatDate(atpDateIssued) : '—'}
+						{atpDateIssued ? formatDate(atpDateIssued) : 'N/A'}
 						<AtpValidityBadge validity={atpValidity} />
 					</dd>
 				</div>

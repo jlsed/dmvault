@@ -6,7 +6,7 @@ import type { ReportRange, ReportType } from '$lib/features/reports/types';
 
 /**
  * Page-local state for /reports. URL search params are the single source of
- * truth for report type + period — every change is a same-route goto() with
+ * truth for report type + period - every change is a same-route goto() with
  * keepFocus/noScroll, so the page component never remounts and the previous
  * report stays rendered (dimmed) until the new payload arrives.
  */

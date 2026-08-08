@@ -156,7 +156,7 @@ export function formatCompactPeso(value: number): string {
 	return formatCurrency(value);
 }
 
-/** jsPDF's helvetica lacks the ₱ glyph — PDF money renders as "PHP 1,200.00". */
+/** jsPDF's helvetica lacks the ₱ glyph - PDF money renders as "PHP 1,200.00". */
 export function formatPdfCurrency(value: number): string {
 	const formatted = formatCurrency(value)
 		.replace(/₱/g, 'PHP')

@@ -5,7 +5,7 @@ import type { Invoice } from '$lib/features/invoices/types';
 
 /**
  * Page-local UI state for the invoices list. URL search params remain the
- * single source of truth for filters/sort/pagination — this class only owns
+ * single source of truth for filters/sort/pagination - this class only owns
  * overlays (quick-view sheet) and the debounced search draft.
  */
 export class InvoicesPageState {

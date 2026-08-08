@@ -47,7 +47,7 @@
 			</Dialog.Title>
 			<Dialog.Description>
 				Recomputes the hash chain of <span class="font-medium">{file?.file_name}</span>
-				locally — every version block must match its recorded signature and link to the previous block.
+				locally - every version block must match its recorded signature and link to the previous block.
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -62,7 +62,7 @@
 						class="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
 					>
 						<IconCircleCheck class="size-4 shrink-0" />
-						Chain intact — {verification.blocksChecked}
+						Chain intact - {verification.blocksChecked}
 						{verification.blocksChecked === 1 ? 'version' : 'versions'} verified.
 					</div>
 				{:else}

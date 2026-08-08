@@ -83,7 +83,7 @@
 				</div>
 				<Card.Description>
 					Your account is protected with an authenticator app{enrolledLabel
-						? ` — enrolled ${enrolledLabel}`
+						? ` - enrolled ${enrolledLabel}`
 						: ''}.
 				</Card.Description>
 			</div>

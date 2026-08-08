@@ -9,14 +9,14 @@
 
 	let { data }: PageProps = $props();
 
-	// Named pageState — `state` collides with Svelte's reserved $state prefix
+	// Named pageState, `state` collides with Svelte's reserved $state prefix
 	const pageState = new AddUserPageState();
 
 	/** Dirty state mirrored up from the form (superforms tainted tracking). */
 	let formDirty = $state(false);
 
 	// Intercept in-app navigation (sidebar links, navbar menu, programmatic
-	// goto) — Cancel/back-arrow go through onRequestCancel instead.
+	// goto), Cancel/back-arrow go through onRequestCancel instead.
 	beforeNavigate((navigation) => {
 		if (!formDirty || pageState.completed) return;
 		navigation.cancel();

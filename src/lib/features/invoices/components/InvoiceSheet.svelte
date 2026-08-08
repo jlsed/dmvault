@@ -123,7 +123,7 @@
 						</div>
 						<div>
 							<dt class="text-muted-foreground">Less: EWT (Withholding)</dt>
-							<dd class="font-medium">−{formatCurrency(data.ewt_amount)}</dd>
+							<dd class="font-medium">-{formatCurrency(data.ewt_amount)}</dd>
 						</div>
 						<div>
 							<dt class="text-muted-foreground">Amount Paid</dt>

@@ -43,7 +43,7 @@ const freshPayload = { ...recoveryPayload, mode: 'fresh', public_key: 'new-pub-k
 const makeSupabase = () => {
 	const updateUser = vi.fn().mockResolvedValue({ error: null });
 	const signOut = vi.fn().mockResolvedValue({ error: null });
-	// Default: no MFA factors — the AAL gate stays open (aal1 → aal1).
+	// Default: no MFA factors - the AAL gate stays open (aal1 → aal1).
 	const getAal = vi.fn().mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' } });
 	const listFactors = vi.fn().mockResolvedValue({ data: { totp: [] } });
 	const challenge = vi.fn().mockResolvedValue({ data: { id: 'challenge-1' }, error: null });

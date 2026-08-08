@@ -33,7 +33,7 @@ function toYmd(date: Date): string {
 
 /**
  * Computes the BIR ATP validity window (5 years from issue). Returns null
- * when no usable issue date exists — callers hide the badge in that case.
+ * when no usable issue date exists, callers hide the badge in that case.
  */
 export function getAtpValidity(atpDateIssued: string | null, now = new Date()): AtpValidity | null {
 	if (!atpDateIssued) return null;

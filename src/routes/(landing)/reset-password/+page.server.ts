@@ -12,7 +12,7 @@ import type { Actions, PageServerLoad } from './$types';
  * recovery link grants a session, so this page is intentionally absent from
  * both protectedRoutes (MFA is not yet verified for recovery sessions) and
  * authRoutes (a session exists). MFA-enrolled accounts instead pass a local
- * TOTP gate (verifyMfa) that elevates the AAL1 recovery session to AAL2 —
+ * TOTP gate (verifyMfa) that elevates the AAL1 recovery session to AAL2 -
  * a Supabase requirement before the password may be updated.
  */
 export const load = (async ({ locals: { supabase, safeGetSession } }) => {
@@ -73,7 +73,7 @@ export const actions = {
 	/**
 	 * Elevates the AAL1 recovery session to AAL2 (TOTP challenge + verify).
 	 * Supabase requires AAL2 before an MFA-enrolled account may update its
-	 * password — without this gate the resetPassword action fails with
+	 * password, without this gate the resetPassword action fails with
 	 * "AAL2 session is required to update email or password". On success the
 	 * SSR client persists the refreshed AAL2 token and the page reloads into
 	 * the password form.
@@ -137,7 +137,7 @@ export const actions = {
 			});
 		}
 
-		// 1. Update the auth password — the same password derived the key
+		// 1. Update the auth password - the same password derived the key
 		// material client-side, so it unlocks both login and file decryption.
 		const { error: passwordError } = await supabase.auth.updateUser({
 			password: form.data.password
@@ -150,7 +150,7 @@ export const actions = {
 
 		// 2. Persist the key material (RLS own-row write as the recovering user).
 		if (form.data.mode === 'recovery') {
-			// Master key preserved — re-wrapped under the new password and the
+			// Master key preserved - re-wrapped under the new password and the
 			// recovery key was rotated client-side. public_key stays unchanged.
 			const { error: updateError } = await supabase
 				.schema('api')
@@ -175,7 +175,7 @@ export const actions = {
 				);
 			}
 		} else {
-			// Fresh keypair — upsert the own-row secret (no delete+insert window).
+			// Fresh keypair - upsert the own-row secret (no delete+insert window).
 			const { error: upsertError } = await supabase.schema('api').from('user_secret').upsert(
 				{
 					user_id: session.user.id,
@@ -201,7 +201,7 @@ export const actions = {
 			}
 
 			// The old wrapped DEKs are bound to the retired public key and can
-			// never be decrypted again — purge them so file access lists stay
+			// never be decrypted again - purge them so file access lists stay
 			// truthful. Service role required: authenticated has no DELETE grant.
 			const admin = createServiceClient();
 			const { error: dekError } = await admin
@@ -215,7 +215,7 @@ export const actions = {
 			}
 		}
 
-		// 3. A recovery link implies possible compromise — revoke every other
+		// 3. A recovery link implies possible compromise - revoke every other
 		// session; only this device stays signed in.
 		const { error: signOutError } = await supabase.auth.signOut({ scope: 'others' });
 		if (signOutError) {
@@ -241,7 +241,7 @@ export const actions = {
 			actorId: session.user.id,
 			details: `${actorName} reset their password via recovery link (${
 				form.data.mode === 'recovery' ? 'master key preserved' : 'fresh encryption keys'
-			}) — other sessions revoked`,
+			}) - other sessions revoked`,
 			severityLevel: 'warning',
 			ipAddress,
 			eventType: 'Changed Password'

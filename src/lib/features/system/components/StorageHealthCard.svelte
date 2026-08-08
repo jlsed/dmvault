@@ -43,7 +43,7 @@
 			</Badge>
 		</div>
 		<Card.Description
-			>Encrypted blob storage — {formatBytes(STORAGE_LIMIT_BYTES)} plan limit</Card.Description
+			>Encrypted blob storage - {formatBytes(STORAGE_LIMIT_BYTES)} plan limit</Card.Description
 		>
 	</Card.Header>
 
@@ -87,7 +87,7 @@
 				<Alert.Title class="text-amber-700 dark:text-amber-300">Approaching capacity</Alert.Title>
 				<Alert.Description class="text-xs">
 					Storage is above {STORAGE_WARN_PCT}% of the 100 GB limit. System Admins have been notified
-					— plan a cleanup or upgrade before the {STORAGE_CRIT_PCT}% critical mark.
+					- plan a cleanup or upgrade before the {STORAGE_CRIT_PCT}% critical mark.
 				</Alert.Description>
 			</Alert.Root>
 		{:else if level === 'critical'}
@@ -95,7 +95,7 @@
 				<IconAlertOctagon class="size-4" />
 				<Alert.Title>Storage critically low</Alert.Title>
 				<Alert.Description class="text-xs">
-					Storage is above {STORAGE_CRIT_PCT}% of the 100 GB limit. New uploads may start failing —
+					Storage is above {STORAGE_CRIT_PCT}% of the 100 GB limit. New uploads may start failing -
 					purge archived files or upgrade the plan immediately.
 				</Alert.Description>
 			</Alert.Root>

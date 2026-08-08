@@ -159,7 +159,7 @@ describe('sortAssigneesForTeam', () => {
 });
 
 describe('month params', () => {
-	const NOW = new Date(2026, 7, 6); // Aug 6, 2026 — keeps fallback assertions stable
+	const NOW = new Date(2026, 7, 6); // Aug 6, 2026 - keeps fallback assertions stable
 
 	it('parses valid months and rejects invalid ones', () => {
 		expect(parseMonthParam('2026-08', NOW)).toEqual({ year: 2026, month: 8 });

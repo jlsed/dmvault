@@ -35,9 +35,9 @@ export type UserNameRecord = z.infer<typeof UserNameRecordSchema>;
 
 /** Per-user display record passed down to cards (audit-style short + full name). */
 export interface TimelineUserInfo {
-	/** "F. M. Last" — matches audit-log name formatting. */
+	/** "F. M. Last" - matches audit-log name formatting. */
 	short: string;
-	/** "First Last" — used in popovers and assignee pickers. */
+	/** "First Last" - used in popovers and assignee pickers. */
 	full: string;
 	role: string;
 }
@@ -101,7 +101,7 @@ export const CalendarApplicationSchema = z.object({
 
 export type CalendarApplication = z.infer<typeof CalendarApplicationSchema>;
 
-// ─── Action payload schemas (strict — mass-assignment guard) ─────────────────
+// ─── Action payload schemas (strict - mass-assignment guard) ─────────────────
 
 const DateColumnSchema = z
 	.string()

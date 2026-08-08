@@ -49,7 +49,7 @@ export function computeEwtAmount(amount: number, rate: number | null): number {
 
 /**
  * True when `path` is a well-formed proof path belonging to `invoiceId`.
- * The server re-checks this before persisting — a client can only ever
+ * The server re-checks this before persisting - a client can only ever
  * reference proofs it uploaded under the current invoice's prefix.
  */
 export function isProofPathForInvoice(path: string, invoiceId: string): boolean {

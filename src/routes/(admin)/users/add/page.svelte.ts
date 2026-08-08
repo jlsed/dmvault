@@ -9,7 +9,7 @@ export class AddUserPageState {
 	discardOpen = $state(false);
 	/** Where to go once the user confirms discarding their inputs. */
 	private pendingHref: string | null = $state(null);
-	/** Set after a successful invite — disarms every leave guard. */
+	/** Set after a successful invite, disarms every leave guard. */
 	completed = $state(false);
 
 	/**

@@ -6,7 +6,7 @@ import type {
 } from '$lib/features/backups/types';
 
 /**
- * Companion state for /settings/backups — the schedule draft with dirty
+ * Companion state for /settings/backups, the schedule draft with dirty
  * tracking (re-baselined after every accepted save) plus the restore
  * confirmation dialog target.
  */
@@ -40,7 +40,7 @@ export class BackupsPageState {
 		this.enabled = schedule.enabled;
 	}
 
-	/** Live draft — the next-run preview reacts to every edit before saving. */
+	/** Live draft - the next-run preview reacts to every edit before saving. */
 	draft = $derived<BackupScheduleFields>({
 		frequency: this.frequency,
 		day_of_week: this.dayOfWeek,

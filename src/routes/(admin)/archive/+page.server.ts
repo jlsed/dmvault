@@ -96,7 +96,7 @@ export const actions = {
 
 		const restored = outcomes.filter((o) => o.restored);
 		if (restored.length > 0) {
-			// Restored rows are visible through the active api views again — resolve
+			// Restored rows are visible through the active api views again - resolve
 			// display names server-side for the audit trail.
 			const names = await resolveItemNames(supabase, restored);
 
@@ -174,7 +174,7 @@ export const actions = {
 
 			const cascade =
 				summary.applications > 0 || summary.files > 0
-					? ` — cascade: ${summary.applications} application(s), ${summary.files} file(s)`
+					? `, cascade: ${summary.applications} application(s), ${summary.files} file(s)`
 					: '';
 			await insertAuditLog(supabase, {
 				actorId: session.user.id,

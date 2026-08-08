@@ -8,7 +8,7 @@
 		isEditing: boolean;
 		saving?: boolean;
 		canEdit?: boolean;
-		/** False when the form is pristine — nothing to review or save. */
+		/** False when the form is pristine - nothing to review or save. */
 		hasChanges?: boolean;
 		ontoggleedit: () => void;
 		/** Opens the review-changes dialog (actual submit happens on confirm). */

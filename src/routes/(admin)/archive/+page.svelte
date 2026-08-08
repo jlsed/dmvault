@@ -47,7 +47,7 @@
 			<h2 class="font-heading text-2xl font-bold tracking-tight">Archive</h2>
 			<p class="text-sm text-muted-foreground">
 				{data.items.length}
-				{data.items.length === 1 ? 'item' : 'items'} in the 30-day retention window — restore them before
+				{data.items.length === 1 ? 'item' : 'items'} in the 30-day retention window. Restore them before
 				they are permanently wiped
 			</p>
 		</div>

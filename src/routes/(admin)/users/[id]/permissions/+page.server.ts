@@ -22,7 +22,7 @@ import { insertAuditLog } from '$lib/server/services/audit';
 import { hasPermission } from '$lib/constants/permissions';
 import { formatName } from '$lib/utils/formatter';
 
-/** Route param must be a UUID — no number fallback, no existence leak. */
+/** Route param must be a UUID, no number fallback, no existence leak. */
 const UserIdSchema = z.uuid();
 
 /** Re-checks permissions.manage inside every action (load's 403 is not enough). */
@@ -98,7 +98,7 @@ export const actions = {
 	/**
 	 * Replaces the target user's direct permission overrides with the submitted
 	 * set. Overrides are ADDITIVE on top of the role preset (has_permission
-	 * falls back to role grants) — inherited grants are never stored here.
+	 * falls back to role grants), inherited grants are never stored here.
 	 * Server-side diff: only removed rows are deleted and only new rows are
 	 * inserted, so untouched grants keep their granted_at/granted_by.
 	 */
@@ -125,7 +125,7 @@ export const actions = {
 		if (target.role === 'System Admin') {
 			return fail(400, {
 				action: 'saveOverrides',
-				error: 'System Admin accounts always have full access — overrides are unnecessary.'
+				error: 'System Admin accounts always have full access. Overrides are unnecessary.'
 			});
 		}
 
@@ -199,7 +199,7 @@ export const actions = {
 
 	/**
 	 * Replaces a role's preset permissions. Takes effect instantly for every
-	 * user holding the role via has_permission's role fallback — deliberately
+	 * user holding the role via has_permission's role fallback, deliberately
 	 * NO user_permissions sync (filechain's stale-grant bug class).
 	 */
 	saveRolePreset: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
@@ -315,7 +315,7 @@ export const actions = {
 			});
 		}
 
-		// Friendly duplicate check (name is CITEXT-free text UNIQUE — compare
+		// Friendly duplicate check (name is CITEXT-free text UNIQUE, compare
 		// case-insensitively; the DB unique index is the backstop).
 		const { roles } = await fetchAccessRoles(supabase);
 		if (roles.some((r) => r.name.toLowerCase() === parsed.data.name.toLowerCase())) {

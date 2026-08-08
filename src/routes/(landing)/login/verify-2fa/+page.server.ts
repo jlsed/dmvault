@@ -7,7 +7,7 @@ export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 	const { session } = await safeGetSession();
 	if (!session) redirect(303, '/login');
 
-	// Get assurance level — if already aal2, go to dashboard
+	// Get assurance level - if already aal2, go to dashboard
 	const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
 	if (aalData?.currentLevel === 'aal2') redirect(303, '/dashboard');
 

@@ -106,7 +106,7 @@
 			versionSizes = new Map();
 		}
 
-		// Recompute the hash chain locally — signatures are vault-free.
+		// Recompute the hash chain locally - signatures are vault-free.
 		await initWasm();
 		verification = verifyLedgerChain(ledger, (uploaderId, timestampMs, fileHash, previousBlock) => {
 			const sig = wasm.generate_block_signature(uploaderId, timestampMs, fileHash, previousBlock);
@@ -169,7 +169,7 @@
 			</Sheet.Title>
 			<Sheet.Description>
 				<span class="font-medium">{file?.file_name}</span> · currently at v{file?.current_version}
-				— every node is a hash-chained ledger block.
+				- every node is a hash-chained ledger block.
 			</Sheet.Description>
 		</Sheet.Header>
 
@@ -189,13 +189,13 @@
 						{#if verification.valid}
 							<IconShieldCheck class="size-4.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
 							<p class="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-								Chain intact — {verification.blocksChecked}
+								Chain intact - {verification.blocksChecked}
 								{verification.blocksChecked === 1 ? 'block' : 'blocks'} verified against recomputed signatures.
 							</p>
 						{:else}
 							<IconShieldX class="size-4.5 shrink-0 text-destructive" />
 							<p class="text-xs font-medium text-destructive">
-								Chain broken at v{verification.firstBrokenSequence} — a stored hash does not match its
+								Chain broken at v{verification.firstBrokenSequence} - a stored hash does not match its
 								recomputed signature.
 							</p>
 						{/if}
@@ -273,11 +273,11 @@
 										: 'text-destructive'}"
 								>
 									{#if isGenesis}
-										<IconLink class="size-3.5" /> Genesis block — chain origin
+										<IconLink class="size-3.5" /> Genesis block - chain origin
 									{:else if ok}
 										<IconLink class="size-3.5" /> Links to v{node.sequence - 1} · signature valid
 									{:else}
-										<IconLinkOff class="size-3.5" /> Broken link — signature mismatch
+										<IconLinkOff class="size-3.5" /> Broken link - signature mismatch
 									{/if}
 								</p>
 							</button>

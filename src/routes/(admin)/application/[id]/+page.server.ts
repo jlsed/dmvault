@@ -26,7 +26,7 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 	depends('db:application-detail');
 
 	// UUID-only routing: application-number ids and the old 307 fallback are
-	// deprecated — anything that is not a valid UUID is a plain 404.
+	// deprecated - anything that is not a valid UUID is a plain 404.
 	const parsedId = z.uuid().safeParse(params.id);
 	if (!parsedId.success) error(404, 'Application not found.');
 	const applicationId = parsedId.data;
@@ -40,12 +40,12 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 			fetchTeamRoles(supabase)
 		]);
 
-	// Null means the row does not exist OR is hidden by team-scoped RLS — both
+	// Null means the row does not exist OR is hidden by team-scoped RLS - both
 	// surface as 404 so other teams' application existence is never leaked.
 	if (!application) error(404, 'Application not found.');
 
 	// Files of this application (RLS: uploader / team / admin / DEK holder)
-	// plus the caller's own wrapped DEKs — everything the client-side crypto
+	// plus the caller's own wrapped DEKs - everything the client-side crypto
 	// pipeline needs, nothing more.
 	const { session } = await safeGetSession();
 	const files = await fetchApplicationFiles(supabase, applicationId);
@@ -91,7 +91,7 @@ export const actions = {
 			return fail(400, { saveError: 'Invalid update payload.' });
 		}
 
-		// Strict whitelist validation — the old project passed raw client JSON
+		// Strict whitelist validation - the old project passed raw client JSON
 		// straight into the UPDATE (mass-assignment). Unknown keys now 400.
 		const parsedPayload = UpdateApplicationSchema.safeParse(rawPayload);
 		if (!parsedPayload.success) {
@@ -113,7 +113,7 @@ export const actions = {
 		const current = await fetchApplicationById(supabase, applicationId);
 		if (!current) return fail(404, { saveError: 'Application not found or not accessible.' });
 
-		// The audit diff is computed on the server from trusted data — the
+		// The audit diff is computed on the server from trusted data - the
 		// client never supplies the `changes` JSON (it could forge history).
 		const [inventionTypes, protectionStatuses, officeActions] = await Promise.all([
 			fetchInventionTypes(supabase),
@@ -127,11 +127,11 @@ export const actions = {
 		});
 
 		if (!changes) {
-			// Payload normalized to the stored values — nothing to write
+			// Payload normalized to the stored values - nothing to write
 			return { success: true, changed: false };
 		}
 
-		// RLS-enforced write via the authenticating user's session client — no
+		// RLS-enforced write via the authenticating user's session client - no
 		// service-role/admin client, so PostgreSQL policies decide what passes.
 		const { data: updated, error: updateError } = await supabase
 			.schema('api')
@@ -170,7 +170,7 @@ export const actions = {
 
 		// ── Team reassignment notifications (best effort, never blocks) ──────
 		// The old team loses visibility under team-scoped RLS the moment the
-		// row moves, so both sides must be notified here — there is no other
+		// row moves, so both sides must be notified here - there is no other
 		// signal for either team.
 		const teamChange = changes['team_assigned'];
 		if (teamChange) {
@@ -196,7 +196,7 @@ export const actions = {
 					});
 				}
 
-				// Previous team — told where the application went.
+				// Previous team - told where the application went.
 				if (previousTeam) {
 					const recipientIds = await fetchUserIdsByRoles(supabase, [previousTeam], session.user.id);
 					await insertNotificationBatch(supabase, recipientIds, {
@@ -228,7 +228,7 @@ export const actions = {
 		if (!parsedId.success) return fail(400, { fileError: 'A valid file ID is required.' });
 		const fileId = parsedId.data;
 
-		// RLS-enforced write — the update policy re-checks files.archive and
+		// RLS-enforced write - the update policy re-checks files.archive and
 		// uploader/team/admin scope. Zero rows = invisible or forbidden.
 		const { data: updated, error: updateError } = await supabase
 			.schema('api')

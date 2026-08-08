@@ -21,7 +21,7 @@
 		roles: RoleWithPermissions[];
 		/** Mirrors dirty state upward so the page can arm navigation guards. */
 		onDirtyChange: (isDirty: boolean) => void;
-		/** Invoked instead of navigating away — lets the page run the dirty guard. */
+		/** Invoked instead of navigating away; lets the page run the dirty guard. */
 		onRequestCancel: (isDirty: boolean) => void;
 		/** Called after a successful invite so the page can disarm the leave guard. */
 		onCompleted: () => void;
@@ -46,7 +46,7 @@
 		}
 	);
 
-	// Phone input state — combined back into the form field
+	// Phone input state, combined back into the form field
 	let phoneDialCode = $state('+63');
 	let phoneLocalNumber = $state('');
 
@@ -56,7 +56,7 @@
 
 	/**
 	 * Dirty = any field actually touched by the user. Superforms' `tainted`
-	 * store tracks interaction, so restoring a field to empty still counts —
+	 * store tracks interaction, so restoring a field to empty still counts.
 	 * erring on the side of prompting beats silent data loss.
 	 */
 	const isDirty = $derived($tainted !== undefined && Object.keys($tainted).length > 0);
@@ -82,7 +82,7 @@
 				<div>
 					<h3 class="text-base font-semibold">User Information</h3>
 					<p class="text-sm text-muted-foreground">
-						Basic details for the new staff account. An invitation email will be sent — the user
+						Basic details for the new staff account. An invitation email will be sent. The user
 						sets their own password.
 					</p>
 				</div>
@@ -182,8 +182,8 @@
 						Role & Access <span class="text-destructive">*</span>
 					</h3>
 					<p class="text-sm text-muted-foreground">
-						The role presets what this user can see and do. Review each role's permissions carefully
-						— expand the full breakdown before granting elevated access.
+						The role presets what this user can see and do. Review each role's permissions carefully.
+						Expand the full breakdown before granting elevated access.
 					</p>
 				</div>
 				<RoleCardPicker {roles} bind:value={$form.role} invalid={$errors.role ? true : undefined} />

@@ -165,7 +165,7 @@ describe('truncateHash', () => {
 
 	it('passes short hashes through and tolerates nullish', () => {
 		expect(truncateHash('abc', 6, 4)).toBe('abc');
-		expect(truncateHash(null)).toBe('—');
+		expect(truncateHash(null)).toBe('N/A');
 	});
 });
 
@@ -202,7 +202,7 @@ describe('buildVersionDiffRows', () => {
 		expect(byLabel.get('File Hash (SHA-256)')?.changed).toBe(true);
 		expect(byLabel.get('Chain Link')?.changed).toBe(false);
 		expect(byLabel.get('Chain Link')?.b).toBe('Links to v1');
-		expect(byLabel.get('Blob Size')?.a).toBe('—');
+		expect(byLabel.get('Blob Size')?.a).toBe('N/A');
 		expect(byLabel.get('Blob Size')?.b).toBe('2.0 KB');
 	});
 

@@ -135,7 +135,7 @@ export class UserAccessPageState {
 
 	/**
 	 * Bulk category action: when every row is already effective-on, clear all
-	 * overrides in the category (role grants stay on via inheritance — there is
+	 * overrides in the category (role grants stay on via inheritance, there is
 	 * no deny mechanism); otherwise grant everything in the category.
 	 */
 	toggleOverrideCategory(

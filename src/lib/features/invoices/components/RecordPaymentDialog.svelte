@@ -38,7 +38,7 @@
 
 	const ewtAmount = $derived(computeEwtAmount(amount, Number(ewtRate)));
 
-	// (Re)seed the form every time the dialog opens — stale values from a
+	// (Re)seed the form every time the dialog opens - stale values from a
 	// previous payment must never leak into the next one.
 	$effect(() => {
 		if (open) {

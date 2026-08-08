@@ -111,7 +111,7 @@
 			{#if items.length === 0}
 				<Table.Row>
 					<Table.Cell colspan={8} class="py-8 text-center text-sm text-muted-foreground">
-						No line items yet — add your first fee or disbursement below.
+						No line items yet. Add your first fee or disbursement below.
 					</Table.Cell>
 				</Table.Row>
 			{/if}

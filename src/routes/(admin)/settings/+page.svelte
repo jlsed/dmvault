@@ -19,7 +19,7 @@
 
 	let { data }: PageProps = $props();
 
-	// The settings row is stable for the lifetime of this page — capture once.
+	// The settings row is stable for the lifetime of this page, capture once.
 	const pageState = new SettingsPageState(untrack(() => data.settings));
 	const timeline = $derived(buildSettingsTimeline(data.settings, data.history));
 

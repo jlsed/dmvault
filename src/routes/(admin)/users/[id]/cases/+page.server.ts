@@ -4,7 +4,7 @@ import { isCaseBearingRole } from '$lib/features/users/profile';
 
 /**
  * Assigned Client Cases: applications whose team matches the target's role.
- * RLS does the scoping — a viewer without applications.view (or outside the
+ * RLS does the scoping, a viewer without applications.view (or outside the
  * team) sees only what their own access allows.
  */
 export const load = (async ({ parent, locals: { supabase } }) => {

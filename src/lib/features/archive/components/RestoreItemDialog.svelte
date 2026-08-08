@@ -73,7 +73,7 @@
 					<p class="text-sm text-amber-800 dark:text-amber-200">
 						Its parent {ARCHIVE_KIND_LABELS[item.parent.kind].toLowerCase()}
 						<strong>{item.parent.name}</strong> is also archived and
-						<strong>will be restored too</strong> — a {ARCHIVE_KIND_LABELS[item.kind].toLowerCase()} can't
+						<strong>will be restored too</strong>. A {ARCHIVE_KIND_LABELS[item.kind].toLowerCase()} can't
 						be active under an archived parent.
 					</p>
 				</div>

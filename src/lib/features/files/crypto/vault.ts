@@ -2,7 +2,7 @@
  * Vault session module: owns WASM initialization and the unlock/lock boundary.
  *
  * The decrypted X25519 private key lives only inside WebAssembly linear
- * memory (rust/src/vault.rs). JavaScript never sees raw key material — this
+ * memory (rust/src/vault.rs). JavaScript never sees raw key material - this
  * module shuttles encrypted blobs in and status objects out.
  */
 import { browser } from '$app/environment';
@@ -11,6 +11,7 @@ import init, * as wasm from '$lib/pkg/rust';
 import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
 import { logAudit } from '$lib/services/audit-client';
 import { UserSecretSchema, type UserSecret } from '../types';
+import { vaultSession } from './vault-session.svelte';
 
 let initPromise: Promise<void> | null = null;
 let isWasmInitialized = false;
@@ -66,6 +67,7 @@ export function lockVault(): void {
 			// WASM module not instantiated or disposed
 		}
 	}
+	vaultSession.unlocked = false;
 }
 
 export function hexToBytes(hex: string): Uint8Array {
@@ -111,6 +113,7 @@ export async function unlockVaultWithPassword(
 		hexToBytes(secret.encrypted_private_key),
 		hexToBytes(secret.pk_nonce)
 	) as { success: boolean; error_message: string };
+	if (result.success) vaultSession.unlocked = true;
 	return result.success ? { success: true } : { success: false, error: result.error_message };
 }
 
@@ -192,6 +195,7 @@ export async function completeKeyBootstrap(
 				hexToBytes(draft.pkNonce)
 			) as { success: boolean; error_message: string };
 			if (!result.success) return { success: false, error: result.error_message };
+			vaultSession.unlocked = true;
 		}
 
 		await logAudit({

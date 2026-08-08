@@ -8,7 +8,7 @@
 		groups: PermissionGroup[];
 		/**
 		 * Permission ids granted by the target's role preset. Inherited rows are
-		 * locked (checked + Role Default badge) — there is no per-user deny.
+		 * locked (checked + Role Default badge), there is no per-user deny.
 		 * Pass an empty set in preset mode.
 		 */
 		inheritedIds?: ReadonlySet<string>;

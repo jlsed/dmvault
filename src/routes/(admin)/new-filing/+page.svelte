@@ -60,7 +60,7 @@
 		<div class="flex flex-col gap-1">
 			<h2 class="font-heading text-2xl font-bold tracking-tight">New IP Application</h2>
 			<p class="text-sm text-muted-foreground">
-				Register a client intake — records, team assignment, and encrypted documents.
+				Register a client intake. Manages records, team assignment, and encrypted documents.
 			</p>
 		</div>
 		{#if savedLabel}

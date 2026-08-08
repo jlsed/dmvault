@@ -71,7 +71,7 @@
 				</span>
 			</div>
 		{:else}
-			<span class="text-muted-foreground">—</span>
+			<span class="text-muted-foreground">N/A</span>
 		{/if}
 	</Table.Cell>
 	<Table.Cell class="whitespace-nowrap text-muted-foreground">

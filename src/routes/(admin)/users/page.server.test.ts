@@ -1,0 +1,310 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { actions } from './+page.server';
+
+const { generateLink } = vi.hoisted(() => ({ generateLink: vi.fn() }));
+
+vi.mock('$lib/server/supabase/admin', () => ({
+	createServiceClient: () => ({ auth: { admin: { generateLink } } })
+}));
+
+const ADMIN_ID = 'a47ac10b-58cc-4372-a567-0e02b2c3d499';
+const TARGET_ID = 'b47ac10b-58cc-4372-a567-0e02b2c3d401';
+
+const makeTarget = (overrides: Record<string, unknown> = {}) => ({
+	user_id: TARGET_ID,
+	role: 'Encoder',
+	first_name: 'Ada',
+	middle_name: null,
+	last_name: 'Lovelace',
+	is_active: true,
+	contact_number: null,
+	address: null,
+	created_at: '2026-01-01T00:00:00.000Z',
+	email: 'ada@example.com',
+	has_secret: true,
+	effective_permissions: [],
+	...overrides
+});
+
+const ROLE_CATALOG = [
+	{ name: 'System Admin', description: null, is_system: true, permissions: [] },
+	{ name: 'User Admin', description: null, is_system: true, permissions: [] },
+	{ name: 'Encoder', description: null, is_system: false, permissions: [] }
+];
+
+interface MockOptions {
+	permissions?: string[];
+	actorRole?: string;
+	target?: ReturnType<typeof makeTarget> | null;
+	updateError?: { message: string } | null;
+}
+
+const makeSupabase = ({
+	permissions = [],
+	actorRole = 'System Admin',
+	target = makeTarget(),
+	updateError = null
+}: MockOptions = {}) => {
+	const updateEq = vi.fn().mockResolvedValue({ error: updateError });
+	const update = vi.fn(() => ({ eq: updateEq }));
+	const insert = vi.fn().mockResolvedValue({ error: null });
+	const from = vi.fn((table: string) => (table === 'user_profiles' ? { update } : { insert }));
+	const rpc = vi.fn((fn: string) => {
+		if (fn === 'get_my_permissions') return Promise.resolve({ data: permissions });
+		if (fn === 'get_my_profile') {
+			return Promise.resolve({
+				data: {
+					first_name: 'Grace',
+					middle_name: null,
+					last_name: 'Hopper',
+					role: actorRole
+				}
+			});
+		}
+		if (fn === 'get_user_profile_detail') return Promise.resolve({ data: target });
+		if (fn === 'list_roles_with_permissions') return Promise.resolve({ data: ROLE_CATALOG });
+		return Promise.resolve({ data: null });
+	});
+	const schema = vi.fn(() => ({ rpc, from }));
+	return { supabase: { schema }, rpc, update, updateEq, insert };
+};
+
+const makeRequest = (data: Record<string, string>) =>
+	new Request('http://localhost/users', {
+		method: 'POST',
+		body: new URLSearchParams(data)
+	});
+
+const makeActionContext = (
+	request: Request,
+	supabase: unknown,
+	{ session = true, userId = ADMIN_ID }: { session?: boolean; userId?: string } = {}
+) => ({
+	request,
+	url: new URL('http://localhost/users'),
+	locals: {
+		supabase,
+		safeGetSession: async () => ({
+			session: session ? { user: { id: userId, email: 'admin@example.com' } } : null
+		})
+	},
+	getClientAddress: () => '127.0.0.1'
+});
+
+beforeEach(() => {
+	vi.clearAllMocks();
+});
+
+describe('setUserStatus action', () => {
+	it('rejects unauthenticated callers', async () => {
+		const { supabase } = makeSupabase({ permissions: ['users.archive'] });
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase, {
+				session: false
+			}) as never
+		);
+		expect(result).toMatchObject({ status: 401 });
+	});
+
+	it('rejects callers without users.archive', async () => {
+		const { supabase, update } = makeSupabase({ permissions: [] });
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('blocks archiving your own account', async () => {
+		const { supabase, update } = makeSupabase({ permissions: ['users.archive'] });
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: ADMIN_ID, status: 'archived' }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('archives the account and writes an audit entry', async () => {
+		const { supabase, update, updateEq, insert } = makeSupabase({
+			permissions: ['users.archive']
+		});
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(update).toHaveBeenCalledWith({ is_active: false });
+		expect(updateEq).toHaveBeenCalledWith('user_id', TARGET_ID);
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({
+				event_type: 'Archived Account',
+				severity_level: 'warning',
+				changes: { 'Account Status': { old: 'Active', new: 'Archived' } }
+			})
+		);
+	});
+
+	it('restores an archived account', async () => {
+		const { supabase, update, insert } = makeSupabase({
+			permissions: ['users.archive'],
+			target: makeTarget({ is_active: false })
+		});
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'active' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(update).toHaveBeenCalledWith({ is_active: true });
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({ event_type: 'Restored Account', severity_level: 'notice' })
+		);
+	});
+
+	it('short-circuits when the status already matches', async () => {
+		const { supabase, update } = makeSupabase({ permissions: ['users.archive'] });
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'active' }), supabase) as never
+		);
+		expect(result).toMatchObject({ success: true, changed: false });
+		expect(update).not.toHaveBeenCalled();
+	});
+});
+
+describe('changeRole action', () => {
+	it('rejects callers without users.edit', async () => {
+		const { supabase, update } = makeSupabase({ permissions: [] });
+		const result = await actions.changeRole(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, role: 'User Admin' }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('rejects non-System-Admins even with users.edit', async () => {
+		const { supabase, update } = makeSupabase({
+			permissions: ['users.edit'],
+			actorRole: 'User Admin'
+		});
+		const result = await actions.changeRole(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, role: 'Encoder' }), supabase) as never
+		);
+		expect(result).toMatchObject({
+			status: 403,
+			data: { roleError: 'Only System Admins can change user roles.' }
+		});
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('blocks a System Admin from changing their own role', async () => {
+		const { supabase, update } = makeSupabase({
+			permissions: ['users.edit'],
+			target: makeTarget({ user_id: ADMIN_ID, role: 'System Admin' })
+		});
+		const result = await actions.changeRole(
+			makeActionContext(makeRequest({ user_id: ADMIN_ID, role: 'Encoder' }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('rejects a role that no longer exists', async () => {
+		const { supabase, update } = makeSupabase({ permissions: ['users.edit'] });
+		const result = await actions.changeRole(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, role: 'Ghost Role' }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('changes the role and audits the diff', async () => {
+		const { supabase, update, updateEq, insert } = makeSupabase({ permissions: ['users.edit'] });
+		const result = await actions.changeRole(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, role: 'User Admin' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(update).toHaveBeenCalledWith({ role: 'User Admin' });
+		expect(updateEq).toHaveBeenCalledWith('user_id', TARGET_ID);
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({
+				event_type: 'Edited Account',
+				severity_level: 'warning',
+				changes: { Role: { old: 'Encoder', new: 'User Admin' } }
+			})
+		);
+	});
+});
+
+describe('resetPassword action', () => {
+	it('rejects callers without users.reset_password', async () => {
+		const { supabase } = makeSupabase({ permissions: [] });
+		const result = await actions.resetPassword(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(generateLink).not.toHaveBeenCalled();
+	});
+
+	it('rejects archived accounts', async () => {
+		const { supabase } = makeSupabase({
+			permissions: ['users.reset_password'],
+			target: makeTarget({ is_active: false })
+		});
+		const result = await actions.resetPassword(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(generateLink).not.toHaveBeenCalled();
+	});
+
+	it('rejects accounts without an email address', async () => {
+		const { supabase } = makeSupabase({
+			permissions: ['users.reset_password'],
+			target: makeTarget({ email: null })
+		});
+		const result = await actions.resetPassword(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(generateLink).not.toHaveBeenCalled();
+	});
+
+	it('generates a recovery link routed through the client callback', async () => {
+		const { supabase, insert } = makeSupabase({ permissions: ['users.reset_password'] });
+		generateLink.mockResolvedValue({
+			data: {
+				properties: { action_link: 'https://supabase.test/auth/v1/verify?token=abc&type=recovery' }
+			},
+			error: null
+		});
+
+		const result = await actions.resetPassword(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+
+		expect(generateLink).toHaveBeenCalledWith({
+			type: 'recovery',
+			email: 'ada@example.com',
+			options: { redirectTo: 'http://localhost/auth/callback?type=recovery' }
+		});
+		expect(result).toMatchObject({
+			success: true,
+			resetLink: 'https://supabase.test/auth/v1/verify?token=abc&type=recovery'
+		});
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({ event_type: 'Reset Account Password', severity_level: 'warning' })
+		);
+	});
+
+	it('surfaces provider errors instead of a silent success', async () => {
+		const { supabase, insert } = makeSupabase({ permissions: ['users.reset_password'] });
+		generateLink.mockResolvedValue({ data: null, error: { message: 'rate limited' } });
+
+		const result = await actions.resetPassword(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ status: 500 });
+		expect(insert).not.toHaveBeenCalled();
+	});
+});

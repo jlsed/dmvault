@@ -105,7 +105,7 @@
 		})
 	);
 
-	// While filtering, sections with no matching files drop out entirely —
+	// While filtering, sections with no matching files drop out entirely -
 	// the user is hunting a file, not browsing the tree.
 	const visibleGroups = $derived(
 		vault.filtering ? groups.filter((group) => group.visible.length > 0) : groups
@@ -166,7 +166,7 @@
 	}
 </script>
 
-<svelte:head><title>{clientName} — Client Vault | DMVault</title></svelte:head>
+<svelte:head><title>{clientName} - Client Vault | DMVault</title></svelte:head>
 
 <div class="mx-auto w-full max-w-7xl space-y-6 pb-24">
 	<!-- Top navigation bar (the hero card carries the h1) -->
@@ -199,7 +199,7 @@
 		{storageBytes}
 	/>
 
-	<!-- Document toolbar (sticky — it stays reachable over long vaults) -->
+	<!-- Document toolbar (sticky - it stays reachable over long vaults) -->
 	<Card.Root class="sticky top-4 z-20 gap-0 overflow-hidden py-0 shadow-md">
 		<VaultDocumentsToolbar
 			searchQuery={vault.searchDraft}

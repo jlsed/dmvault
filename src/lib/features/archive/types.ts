@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Archive module types — zod schemas mirroring the api.list_archived_items()
+ * Archive module types - zod schemas mirroring the api.list_archived_items()
  * payload plus the unified row model the /archive page renders.
  */
 
@@ -70,7 +70,7 @@ export const ARCHIVE_KIND_LABELS: Record<ArchiveKind, string> = {
 /** One row in the unified archive table, flattened from all three categories. */
 export interface ArchivedItem {
 	kind: ArchiveKind;
-	/** Composite key `${kind}:${id}` — unique across the whole table. */
+	/** Composite key `${kind}:${id}` - unique across the whole table. */
 	key: string;
 	id: string;
 	/** Primary label: client display name, application title, or file name. */

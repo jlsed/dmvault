@@ -23,7 +23,7 @@
 
 	const pageState = new ReportsPageState();
 
-	// Same-route param changes keep the previous payload rendered — the dim +
+	// Same-route param changes keep the previous payload rendered - the dim +
 	// "Updating report…" pill is the optimistic indicator until data swaps in.
 	const isUpdating = $derived(navigating.to !== null);
 
@@ -74,7 +74,7 @@
 		<div class="flex flex-col gap-1">
 			<h2 class="font-heading text-2xl font-bold tracking-tight">Reports</h2>
 			<p class="text-sm text-muted-foreground">
-				Business insights & compliance reporting — pick a report, tune the period, export to PDF
+				Business insights & compliance reporting. Pick a report, tune the period, export to PDF
 			</p>
 		</div>
 		{#if data.canGenerate}
@@ -172,7 +172,7 @@
 	method="POST"
 	action="?/logExport"
 	use:enhance={() => {
-		// Audit ping only — no page update/invalidation needed.
+		// Audit ping only - no page update/invalidation needed.
 		return async () => {};
 	}}
 	bind:this={exportForm}

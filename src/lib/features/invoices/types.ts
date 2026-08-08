@@ -24,12 +24,12 @@ export type AgingBucket = (typeof AGING_BUCKETS)[number];
 
 export const AGING_BUCKET_LABELS: Record<AgingBucket, string> = {
 	current: 'Current',
-	'1-30': '1–30 Days',
-	'31-60': '31–60 Days',
+	'1-30': '1-30 Days',
+	'31-60': '31-60 Days',
 	'60-plus': '60+ Days'
 };
 
-/** Columns the invoices table can sort by (whitelist — never trust the URL). */
+/** Columns the invoices table can sort by (whitelist - never trust the URL). */
 export const SORTABLE_COLUMNS = [
 	'balance',
 	'due_date',
@@ -77,7 +77,7 @@ export function serializeSorts(sorts: InvoiceSort[]): string | null {
 
 /**
  * Client relation embedded in invoice queries. The billing fields (tin,
- * registered_address, business_style) are only selected by the detail page —
+ * registered_address, business_style) are only selected by the detail page -
  * optional so the list page's leaner embed still parses.
  */
 const EmbeddedClientSchema = z
@@ -150,7 +150,7 @@ export function getInvoiceBalance(
  */
 const NON_RECEIVABLE_STATUSES: readonly InvoiceStatus[] = ['Draft', 'Paid', 'Cancelled', 'Void'];
 
-/** True when the invoice is issued-and-unpaid — an outstanding, collectible balance. */
+/** True when the invoice is issued-and-unpaid - an outstanding, collectible balance. */
 export function isReceivable(invoice: Invoice): boolean {
 	return getInvoiceBalance(invoice) > 0 && !NON_RECEIVABLE_STATUSES.includes(invoice.status);
 }
@@ -178,7 +178,7 @@ export function getDaysOverdue(
 
 /**
  * Maps an invoice to its AR aging bucket based on `due_date`. The stored
- * `Overdue` status flag is intentionally ignored — it can drift out of sync,
+ * `Overdue` status flag is intentionally ignored - it can drift out of sync,
  * whereas the due date is authoritative.
  */
 export function getAgingBucket(invoice: Invoice, today: Date = new Date()): AgingBucket {
@@ -236,7 +236,7 @@ export const InvoiceLineItemSchema = z.object({
 
 export type InvoiceLineItem = z.infer<typeof InvoiceLineItemSchema>;
 
-/** `user_profiles` embed on a payment row — drives the "Recorded by" line. */
+/** `user_profiles` embed on a payment row - drives the "Recorded by" line. */
 const EmbeddedRecorderSchema = z
 	.object({
 		first_name: z.string().nullable(),
@@ -265,7 +265,7 @@ export const InvoicePaymentSchema = z.object({
 export type InvoicePayment = z.infer<typeof InvoicePaymentSchema>;
 
 /** Singleton row of `api.company_settings` (BIR invoice header/footer).
- *  Canonical definition lives in the settings feature — re-exported here so
+ *  Canonical definition lives in the settings feature - re-exported here so
  *  existing invoice imports keep working. */
 export { CompanySettingsSchema, type CompanySettings } from '$lib/features/settings/types';
 
@@ -292,7 +292,7 @@ export type InvoiceActivityEntry = z.infer<typeof InvoiceActivityEntrySchema>;
 /**
  * Days overdue surfaced by the detail page's Aging Alert Indicator, or 0 when
  * no alert should render. Deliberately computed from `due_date` (never the
- * stored `Overdue` flag, which can drift) and gated on an open receivable —
+ * stored `Overdue` flag, which can drift) and gated on an open receivable -
  * covers Overdue / Partially Paid plus an Issued invoice that slipped past
  * its due date without a status flip.
  */

@@ -34,7 +34,7 @@
 		TTFB: 'Time to First Byte'
 	};
 
-	// Visitors trend sparkline geometry
+	// Users trend sparkline geometry
 	const W = 560;
 	const H = 64;
 	const trendSeries = $derived(analytics.trend.map((p) => p.visitors as number | null));
@@ -72,7 +72,7 @@
 					<Card.Title class="text-base">Connect Vercel Analytics</Card.Title>
 				</div>
 				<p class="max-w-2xl text-sm text-muted-foreground">
-					Visitor traffic, referrers, geography, devices, and Speed Insights vitals stream in once
+					User traffic, referrers, geography, devices, and Speed Insights vitals stream in once
 					the Vercel REST API credentials are present. Add these to your environment (<code
 						class="rounded bg-muted px-1 py-0.5 font-mono text-xs">.env</code
 					> locally, Project → Environment Variables on Vercel):
@@ -80,10 +80,10 @@
 				<pre
 					class="w-full overflow-x-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed">VERCEL_TOKEN=…            # vercel.com/account/tokens
 VERCEL_PROJECT_ID=prj_…   # Project → Settings → General
-VERCEL_TEAM_ID=team_…     # optional — team accounts only</pre>
+VERCEL_TEAM_ID=team_…     # optional - team accounts only</pre>
 				<p class="text-xs text-muted-foreground">
 					Also enable <strong>Web Analytics</strong> and <strong>Speed Insights</strong> in the project's
-					Vercel dashboard tabs — the tracking scripts are already injected app-wide.
+					Vercel dashboard tabs - the tracking scripts are already injected app-wide.
 				</p>
 			</Card.Content>
 		</Card.Root>
@@ -103,15 +103,15 @@ VERCEL_TEAM_ID=team_…     # optional — team accounts only</pre>
 				<Card.Header class="pb-2">
 					<div class="flex items-center gap-2">
 						<IconUsers class="size-4 text-muted-foreground" />
-						<Card.Title class="text-sm font-medium">Visitors</Card.Title>
+						<Card.Title class="text-sm font-medium">Users</Card.Title>
 					</div>
 					<Card.Description class="text-xs"
-						>Unique visitors · {analytics.windowDays}d</Card.Description
+						>Unique users · {analytics.windowDays}d</Card.Description
 					>
 				</Card.Header>
 				<Card.Content>
 					<span class="text-3xl font-semibold tabular-nums">
-						{analytics.visitors?.toLocaleString() ?? '—'}
+						{analytics.visitors?.toLocaleString() ?? 'N/A'}
 					</span>
 				</Card.Content>
 			</Card.Root>
@@ -128,14 +128,14 @@ VERCEL_TEAM_ID=team_…     # optional — team accounts only</pre>
 				</Card.Header>
 				<Card.Content>
 					<span class="text-3xl font-semibold tabular-nums">
-						{analytics.pageviews?.toLocaleString() ?? '—'}
+						{analytics.pageviews?.toLocaleString() ?? 'N/A'}
 					</span>
 				</Card.Content>
 			</Card.Root>
 
 			<Card.Root class="transition-shadow duration-300 hover:shadow-lg">
 				<Card.Header class="pb-2">
-					<Card.Title class="text-sm font-medium">Daily Visitors</Card.Title>
+					<Card.Title class="text-sm font-medium">Daily Users</Card.Title>
 					<Card.Description class="text-xs">Trend · {analytics.windowDays}d</Card.Description>
 				</Card.Header>
 				<Card.Content>
@@ -144,7 +144,7 @@ VERCEL_TEAM_ID=team_…     # optional — team accounts only</pre>
 							viewBox="0 0 {W} {H}"
 							class="h-16 w-full"
 							role="img"
-							aria-label="Daily visitors trend"
+							aria-label="Daily users trend"
 						>
 							<polyline
 								points={trendPath}
@@ -221,7 +221,7 @@ VERCEL_TEAM_ID=team_…     # optional — team accounts only</pre>
 			</AnalyticsBreakdownCard>
 			<AnalyticsBreakdownCard
 				title="Referrers"
-				description="Where visitors come from"
+				description="Where users come from"
 				rows={analytics.referrers}
 				metric="visitors"
 			>
@@ -229,7 +229,7 @@ VERCEL_TEAM_ID=team_…     # optional — team accounts only</pre>
 			</AnalyticsBreakdownCard>
 			<AnalyticsBreakdownCard
 				title="Countries"
-				description="Visitor geography"
+				description="User geography"
 				rows={analytics.countries}
 				metric="visitors"
 			>
@@ -245,7 +245,7 @@ VERCEL_TEAM_ID=team_…     # optional — team accounts only</pre>
 			</AnalyticsBreakdownCard>
 			<AnalyticsBreakdownCard
 				title="Operating Systems"
-				description="Visitor platforms"
+				description="User platforms"
 				rows={analytics.operatingSystems}
 				metric="visitors"
 			>

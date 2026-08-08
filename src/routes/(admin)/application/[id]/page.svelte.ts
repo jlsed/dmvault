@@ -47,7 +47,7 @@ export class ApplicationDetailState {
 	/**
 	 * One-shot submit gate: the save form only posts when the review dialog's
 	 * Confirm button armed this flag (implicit Enter-key submits never pass).
-	 * Plain boolean — not UI state.
+	 * Plain boolean - not UI state.
 	 */
 	confirmingSave = false;
 

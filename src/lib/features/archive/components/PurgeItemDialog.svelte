@@ -48,7 +48,7 @@
 				</Dialog.Title>
 				<Dialog.Description>
 					This action is <strong>irreversible</strong>. The record and all associated data will be
-					wiped immediately — it will not wait for the 30-day retention window.
+					wiped immediately. It will not wait for the 30-day retention window.
 				</Dialog.Description>
 			</Dialog.Header>
 

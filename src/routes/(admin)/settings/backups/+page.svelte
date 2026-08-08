@@ -19,7 +19,7 @@
 
 	let { data }: PageProps = $props();
 
-	// The schedule row is stable for the lifetime of this page — capture once.
+	// The schedule row is stable for the lifetime of this page, capture once.
 	const pageState = new BackupsPageState(untrack(() => data.schedule));
 
 	const hasActiveJob = $derived(

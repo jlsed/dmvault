@@ -34,7 +34,7 @@ export function formatDueDate(dateStr: string | null | undefined): string {
 	return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-// ─── Zod Schemas for Dashboard RPC Outputs ────────────────────────────────────
+// Zod Schemas for Dashboard RPC Outputs
 
 export const InventionTypeCountSchema = z.object({
 	type_name: z.string(),

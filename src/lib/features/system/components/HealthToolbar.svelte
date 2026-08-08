@@ -4,7 +4,7 @@
 	import { IconRefresh } from '@tabler/icons-svelte';
 	import { POLL_INTERVALS } from '../types';
 
-	/** Structural contract — satisfied by SystemHealthPageState. */
+	/** Structural contract - satisfied by SystemHealthPageState. */
 	export interface HealthToolbarState {
 		autoPoll: boolean;
 		intervalMs: number;

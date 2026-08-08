@@ -21,7 +21,7 @@
 		clients: ClientProfile[];
 		inventionTypes: LookupEntry[];
 		teamRoles: string[];
-		/** Caller's own role — non-admins may only assign their own team (RLS WITH CHECK). */
+		/** Caller's own role - non-admins may only assign their own team (RLS WITH CHECK). */
 		viewerRole: string;
 		showErrors: boolean;
 	}
@@ -283,7 +283,7 @@
 			</p>
 		{:else if form.skipFiles}
 			<p class="text-sm text-muted-foreground">
-				No documents — skipped. You can upload them later from the application page.
+				No documents (skipped). You can upload them later from the application page.
 			</p>
 		{:else}
 			<p class="text-sm text-muted-foreground">No documents staged.</p>

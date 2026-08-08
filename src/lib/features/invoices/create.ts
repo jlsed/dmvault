@@ -31,7 +31,7 @@ export const InvoiceApplicationOptionSchema = z.object({
 
 export type InvoiceApplicationOption = z.infer<typeof InvoiceApplicationOptionSchema>;
 
-/** Resilient row-by-row parsing — one malformed row never sinks the page. */
+/** Resilient row-by-row parsing - one malformed row never sinks the page. */
 export function parsePickerRows<T>(rows: unknown[], schema: z.ZodType<T>, label: string): T[] {
 	const parsed: T[] = [];
 	for (const row of rows) {
@@ -57,7 +57,7 @@ export const LINE_ITEM_TYPE_LABELS: Record<LineItemType, string> = {
 };
 
 /**
- * One editable line item on the New Invoice form. `id` is client-only —
+ * One editable line item on the New Invoice form. `id` is client-only -
  * it keys {#each} blocks and drag-and-drop; the server assigns `sort_order`
  * from the array position instead.
  */
@@ -153,7 +153,7 @@ export const UpdateClientTinSchema = z.object({
 
 export type UpdateClientTinPayload = z.infer<typeof UpdateClientTinSchema>;
 
-// ─── VAT breakdown (ported from legacy — VAT-inclusive pricing) ──────────────
+// ─── VAT breakdown (ported from legacy - VAT-inclusive pricing) ──────────────
 
 export interface VatBreakdown {
 	/** Sum of vatable line item totals ÷ 1.12 (net of VAT). */
@@ -162,7 +162,7 @@ export interface VatBreakdown {
 	vatAmount: number;
 	/** Sum of non-vatable (VAT-exempt) line items. */
 	vatExemptSales: number;
-	/** Zero-rated sales (always 0 — kept for BIR form parity). */
+	/** Zero-rated sales (always 0 - kept for BIR form parity). */
 	zeroRatedSales: number;
 	/** Grand total of all line items. */
 	totalAmount: number;

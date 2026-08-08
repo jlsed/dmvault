@@ -47,7 +47,7 @@
 			{#if db.error}
 				{db.error}
 			{:else}
-				Supabase PostgreSQL — query latency {db.latencyMs}ms
+				Supabase PostgreSQL - query latency {db.latencyMs}ms
 			{/if}
 		</Card.Description>
 	</Card.Header>

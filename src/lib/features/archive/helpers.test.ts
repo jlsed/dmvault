@@ -303,7 +303,7 @@ describe('buildBatchRestorePayload', () => {
 	it('skips parents missing from the item list (permission-filtered)', () => {
 		const items = flattenArchivedItems(makePayload(), NOW);
 		const app = items.find((i) => i.kind === 'application')!;
-		// Client row absent — e.g. caller lacks clients.archive.
+		// Client row absent - e.g. caller lacks clients.archive.
 		const withoutClient = items.filter((i) => i.kind !== 'client');
 
 		const { payload } = buildBatchRestorePayload([app], withoutClient);

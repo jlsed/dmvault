@@ -7,7 +7,7 @@
 
 	/**
 	 * One-time recovery-key acknowledgment step. Must be rendered INSIDE a
-	 * `<form>` — the confirm button submits it. Shown only after the client
+	 * `<form>` - the confirm button submits it. Shown only after the client
 	 * has generated/rotated the key payload via WASM; unmounting resets the
 	 * copy/confirmation state.
 	 */
@@ -21,7 +21,7 @@
 		submitting: boolean;
 		submitLabel: string;
 		submittingLabel: string;
-		/** Called on final submit — the parent marks the key payload ready. */
+		/** Called on final submit - the parent marks the key payload ready. */
 		onacknowledge: () => void;
 		onback: () => void;
 	}

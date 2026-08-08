@@ -34,7 +34,7 @@
 		if (!password || unlocking) return;
 		unlocking = true;
 		errorMessage = null;
-		// Argon2id (64 MB × 3) runs inside WASM — expect ~1s
+		// Argon2id (64 MB × 3) runs inside WASM - expect ~1s
 		const result = await unlockVaultWithPassword(password);
 		unlocking = false;
 		if (result.success) {
@@ -55,7 +55,7 @@
 			</Dialog.Title>
 			<Dialog.Description>
 				Enter your encryption vault password to decrypt files on this device. The password never
-				leaves your browser — it only derives the key that unwraps your private key.
+				leaves your browser - it only derives the key that unwraps your private key.
 			</Dialog.Description>
 		</Dialog.Header>
 

@@ -1,5 +1,5 @@
 /**
- * Intake draft persistence — two tiers:
+ * Intake draft persistence - two tiers:
  *
  *   localStorage  → the JSON field snapshot (small, synchronous reads)
  *   IndexedDB     → staged File blobs (large binary data localStorage cannot
@@ -45,7 +45,7 @@ export function saveDraftSnapshot(userId: string, draft: IntakeDraft): void {
 	try {
 		localStorage.setItem(draftKey(userId), JSON.stringify(draft));
 	} catch (e) {
-		// Quota errors are non-fatal — the wizard still works, the draft just
+		// Quota errors are non-fatal - the wizard still works, the draft just
 		// stops persisting until storage frees up.
 		console.warn('Failed to persist intake draft:', e);
 	}
@@ -55,7 +55,7 @@ export function clearDraftSnapshot(userId: string): void {
 	try {
 		localStorage.removeItem(draftKey(userId));
 	} catch {
-		/* storage unavailable — nothing to clear */
+		/* storage unavailable - nothing to clear */
 	}
 }
 

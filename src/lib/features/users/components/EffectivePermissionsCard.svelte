@@ -101,7 +101,7 @@
 			<div
 				class="rounded-lg border border-blue-200 bg-blue-50/50 p-4 text-sm text-blue-700 dark:border-blue-800/40 dark:bg-blue-950/20 dark:text-blue-300"
 			>
-				System Admin accounts automatically hold every permission — this account bypasses all
+				System Admin accounts automatically hold every permission. This account bypasses all
 				permission checks.
 			</div>
 		{:else}

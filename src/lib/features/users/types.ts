@@ -173,7 +173,7 @@ export interface GrantDiff {
 
 /**
  * Diffs the current grant ids against the submitted set. Server decides what
- * to delete/insert — never a wipe-and-reinsert, so untouched rows keep their
+ * to delete/insert, never a wipe-and-reinsert, so untouched rows keep their
  * granted_at/granted_by. Pure.
  */
 export function computeGrantDiff(
@@ -276,7 +276,7 @@ export type UserProfileDetail = z.infer<typeof UserProfileDetailSchema>;
 
 /**
  * Editable profile fields. Role/status are editable in the UI but gated by
- * viewer capability — the server re-derives role vs. the caller's own role
+ * viewer capability, the server re-derives role vs. the caller's own role
  * (only System Admins may change roles, never their own).
  */
 export interface UserEditData {

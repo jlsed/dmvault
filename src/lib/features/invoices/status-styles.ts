@@ -2,7 +2,7 @@ import type { InvoiceStatus } from './types';
 
 /**
  * Dynamic HSL configuration per invoice status. Hue/saturation/lightness
- * triplets consumed by InvoiceStatusBadge as `hsl(...)` / `hsl(... / alpha)` —
+ * triplets consumed by InvoiceStatusBadge as `hsl(...)` / `hsl(... / alpha)` -
  * readable on light & dark surfaces. Receivable lifecycle progresses
  * neutral (draft) → cool (issued) → warm (partial/overdue) → green (paid).
  */

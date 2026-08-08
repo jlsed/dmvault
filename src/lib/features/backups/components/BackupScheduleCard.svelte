@@ -12,7 +12,7 @@
 	import { BACKUP_FREQUENCIES, type BackupFrequency } from '../types';
 
 	/**
-	 * Schedule gate editor — the workflow cron is fixed (nightly 02:00 UTC);
+	 * Schedule gate editor - the workflow cron is fixed (nightly 02:00 UTC);
 	 * these values decide which nights actually execute. Edits take effect on
 	 * the next nightly check and are audit-logged server-side.
 	 */

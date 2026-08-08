@@ -9,7 +9,7 @@
 	import AtpValidityBadge from './AtpValidityBadge.svelte';
 
 	/**
-	 * Live BIR invoice preview — renders the company header and printer/ATP
+	 * Live BIR invoice preview, renders the company header and printer/ATP
 	 * footer exactly as they will appear on official invoices, updating in
 	 * real time as the form changes so staff can verify line wrapping and
 	 * alignment before saving.
@@ -46,7 +46,7 @@
 	</Card.Header>
 
 	<Card.Content class="p-5">
-		<!-- Company header — mirrors the BIR invoice document -->
+		<!-- Company header - mirrors the BIR invoice document -->
 		<div class="mb-5 border-b pb-4 text-center">
 			<h2 class="text-lg leading-snug font-bold break-words">
 				{values.company_name || 'Company Name'}
@@ -104,7 +104,7 @@
 			</div>
 		</div>
 
-		<!-- BIR footer — printer & ATP block -->
+		<!-- BIR footer - printer & ATP block -->
 		<div class="mt-6 border-t pt-3 text-xs text-muted-foreground">
 			{#if hasFooter}
 				{#if values.printer_name}

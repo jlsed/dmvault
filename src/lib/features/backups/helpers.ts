@@ -7,7 +7,7 @@ import type {
 } from './types';
 
 /**
- * Fixed run slot — mirrors the cron in `.github/workflows/backup.yml`
+ * Fixed run slot, mirrors the cron in `.github/workflows/backup.yml`
  * (02:00 UTC = 10:00 Asia/Manila). The workflow fires nightly; the schedule
  * row decides which nights actually execute.
  */
@@ -51,7 +51,7 @@ export function isBackupDue(rule: BackupScheduleFields, day: Date): boolean {
 
 /**
  * Next execution instant (02:00 UTC on the next due day), or null when paused.
- * Scans forward at most 40 days — covers every weekly/monthly rule, and
+ * Scans forward at most 40 days, covers every weekly/monthly rule, and
  * `day_of_month` is capped at 28 so no month is skipped.
  */
 export function computeNextRun(rule: BackupScheduleFields, from: Date = new Date()): Date | null {
@@ -74,7 +74,7 @@ export function computeNextRun(rule: BackupScheduleFields, from: Date = new Date
 	return null;
 }
 
-/** "Every Monday · 10:00 AM" — run time renders in the viewer's locale. */
+/** "Every Monday · 10:00 AM", run time renders in the viewer's locale. */
 export function scheduleSummary(rule: BackupScheduleFields): string {
 	const time = runTimeLabel();
 	switch (rule.frequency) {
@@ -175,7 +175,7 @@ export function buildSnapshotOptions(logs: BackupLog[]): BackupSnapshotOption[] 
 		seen.add(folder);
 		options.push({
 			folder,
-			label: `${formatDate(log.created_at)} · ${formatTime(log.created_at)} — DB ${formatBytes(log.db_file_size)} / Files ${formatBytes(log.storage_size)}`
+			label: `${formatDate(log.created_at)} · ${formatTime(log.created_at)} - DB ${formatBytes(log.db_file_size)} / Files ${formatBytes(log.storage_size)}`
 		});
 	}
 	return options;

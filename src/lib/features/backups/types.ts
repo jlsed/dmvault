@@ -34,7 +34,7 @@ export const BackupScheduleSchema = z.object({
 
 export type BackupSchedule = z.infer<typeof BackupScheduleSchema>;
 
-/** Editable schedule values — the shape the schedule card binds to. */
+/** Editable schedule values, the shape the schedule card binds to. */
 export interface BackupScheduleFields {
 	frequency: BackupFrequency;
 	day_of_week: number;
@@ -43,7 +43,7 @@ export interface BackupScheduleFields {
 }
 
 /**
- * Strict payload for the updateSchedule action — a mass-assignment guard:
+ * Strict payload for the updateSchedule action - a mass-assignment guard:
  * only these four fields may ever be written to backup_schedule.
  * All values arrive as form strings; `enabled` is 'true'/'false'.
  */

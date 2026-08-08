@@ -67,7 +67,7 @@ export const actions = {
 			return fail(400, { archiveError: 'A valid application ID is required.' });
 		const applicationId = parsedId.data;
 
-		// RLS-enforced write via the authenticating user's session client — no
+		// RLS-enforced write via the authenticating user's session client - no
 		// service-role/admin client, so PostgreSQL policies decide what passes.
 		const now = new Date().toISOString();
 		const { data: archived, error: archiveError } = await supabase

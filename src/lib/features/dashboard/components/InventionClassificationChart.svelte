@@ -88,7 +88,7 @@
 								</div>
 								<div class="min-w-0">
 									<div class="flex items-center gap-1.5">
-										<h4 class="truncate text-xs font-semibold text-foreground">{item.category}</h4>
+										<h4 class="truncate text-xs font-semibold text-foreground">{item.category || 'N/A'}</h4>
 									</div>
 									<p class="truncate text-[10px] text-muted-foreground">
 										{item.count} active cases

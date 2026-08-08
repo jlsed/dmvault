@@ -21,7 +21,7 @@
 
 	const pageState = new UserAccessPageState();
 
-	// Server data is the source of truth — re-seed editable state on every
+	// Server data is the source of truth, re-seed editable state on every
 	// load/invalidation. untrack() keeps the effect from subscribing to
 	// pageState internals (activeRole/editable sets) that syncData touches, so
 	// opening a drawer or toggling a row never triggers a destructive re-seed.
@@ -113,7 +113,7 @@
 				<p class="text-xs text-muted-foreground">
 					Overrides stack on top of the
 					<span class="font-medium">{data.target.role}</span>
-					role preset. Inherited grants are locked — change the role or edit its preset to adjust them.
+					role preset. Inherited grants are locked. Change the role or edit its preset to adjust them.
 				</p>
 			</div>
 

@@ -84,7 +84,7 @@
 				if (result.type === 'success') {
 					confirmNewPassword = '';
 					toast.success('Password changed', {
-						description: 'Other devices were signed out — this device stays signed in.'
+						description: 'Other devices were signed out - this device stays signed in.'
 					});
 				}
 			}
@@ -127,7 +127,7 @@
 				<Alert.Root variant="destructive">
 					<IconAlertCircle />
 					<Alert.Description>
-						Encryption keys are not configured for this account — password change is unavailable.
+						Encryption keys are not configured for this account - password change is unavailable.
 					</Alert.Description>
 				</Alert.Root>
 			{/if}

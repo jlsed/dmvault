@@ -42,7 +42,7 @@
 				</p>
 			{:else}
 				<p class="text-sm text-muted-foreground">
-					Modifier not recorded — this change predates modification tracking.
+					Modifier not recorded. This change predates modification tracking.
 				</p>
 			{/if}
 			<p class="border-t pt-1.5 text-xs text-muted-foreground">

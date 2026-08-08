@@ -6,7 +6,7 @@
 	import type { InvoiceDraft } from '../drafts';
 
 	/**
-	 * Resume/discard prompt for an auto-saved New Invoice draft — the invoice
+	 * Resume/discard prompt for an auto-saved New Invoice draft - the invoice
 	 * counterpart of the intake wizard's ResumeDraftDialog.
 	 */
 	interface Props {
@@ -55,7 +55,7 @@
 				You have an unsaved invoice draft
 				{#if draft}
 					from {formatDate(draft.savedAt)} at {formatTime(draft.savedAt)}
-				{/if}. Your progress was auto-saved — pick up where you left off, or start fresh.
+				{/if}. Your progress was auto-saved. Pick up where you left off, or start fresh.
 			</Dialog.Description>
 		</Dialog.Header>
 

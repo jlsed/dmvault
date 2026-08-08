@@ -49,7 +49,7 @@ export class FormsPageState {
 	// ── Wizard navigation ──────────────────────────────────────────────────
 	currentStep = $state(0);
 	maxVisitedStep = $state(0);
-	/** Steps where the user pressed Continue/Submit — gates error display. */
+	/** Steps where the user pressed Continue/Submit - gates error display. */
 	attemptedSteps = $state<boolean[]>(STEP_LABELS.map(() => false));
 
 	// ── Draft persistence ──────────────────────────────────────────────────
@@ -308,7 +308,7 @@ export class FormsPageState {
 		const failures: string[] = [];
 		let uploaded = 0;
 		for (const [index, staged] of this.files.entries()) {
-			this.uploadProgress = `Encrypting & uploading ${index + 1}/${this.files.length} — ${staged.file.name}`;
+			this.uploadProgress = `Encrypting & uploading ${index + 1}/${this.files.length} - ${staged.file.name}`;
 			const result = await uploadEncryptedFile({
 				supabase,
 				applicationId,

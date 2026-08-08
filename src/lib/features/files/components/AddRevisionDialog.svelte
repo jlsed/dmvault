@@ -71,7 +71,7 @@
 
 		uploading = false;
 		if (result.success) {
-			toast.success(`Revision uploaded — "${file.file_name}" is now at v${result.data}.`);
+			toast.success(`Revision uploaded - "${file.file_name}" is now at v${result.data}.`);
 			await invalidate(invalidateKey);
 			handleOpenChange(false);
 		} else {
@@ -89,7 +89,7 @@
 			</Dialog.Title>
 			<Dialog.Description>
 				Upload a new version of <span class="font-medium">{file?.file_name}</span>. The current
-				version (v{file?.current_version}) stays in the ledger — every user with access can decrypt
+				version (v{file?.current_version}) stays in the ledger - every user with access can decrypt
 				the new version.
 			</Dialog.Description>
 		</Dialog.Header>

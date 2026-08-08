@@ -13,7 +13,7 @@
 
 	interface Props {
 		sort: UserSort;
-		/** 0 hides the badge — pass 0 when the sort is the default */
+		/** 0 hides the badge, pass 0 when the sort is the default */
 		activeCount: number;
 		onSortChange: (sort: UserSort) => void;
 	}

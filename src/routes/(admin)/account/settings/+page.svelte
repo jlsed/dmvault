@@ -12,7 +12,7 @@
 
 	let { data }: PageProps = $props();
 
-	// The loaded feed is stable for the page lifetime — capture once, then
+	// The loaded feed is stable for the page lifetime, capture once, then
 	// re-sync on invalidation (audited actions refresh `data.activity`).
 	const pageState = new AccountSettingsPageState(untrack(() => data.activity));
 

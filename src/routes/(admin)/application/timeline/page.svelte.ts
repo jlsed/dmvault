@@ -5,7 +5,7 @@ import type { TimelineView } from '$lib/features/timeline/types';
 
 /**
  * Page-local UI state for the timeline. URL search params remain the single
- * source of truth for filters/sort/pagination/view/month — this class only
+ * source of truth for filters/sort/pagination/view/month - this class only
  * owns the debounced search draft and refresh spinner.
  */
 export class TimelinePageState {

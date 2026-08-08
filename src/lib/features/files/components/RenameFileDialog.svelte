@@ -73,7 +73,7 @@
 					Rename File
 				</Dialog.Title>
 				<Dialog.Description>
-					Only the display name changes — the encrypted content and its hash chain are untouched.
+					Only the display name changes - the encrypted content and its hash chain are untouched.
 				</Dialog.Description>
 			</Dialog.Header>
 

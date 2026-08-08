@@ -1,7 +1,7 @@
 /**
  * Share pipeline: re-wraps a file's DEK for another user's public key
  * (X25519 ECDH, fresh ephemeral pair) entirely inside WASM, then inserts the
- * new `file_dek` grant. The file ciphertext is never touched — sharing is a
+ * new `file_dek` grant. The file ciphertext is never touched - sharing is a
  * metadata-only operation.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -17,7 +17,7 @@ import {
 import { hexToBytes, initWasm } from './vault';
 import { logAudit } from '$lib/services/audit-client';
 
-/** Fetches the public-key directory (users who have an encryption keypair —
+/** Fetches the public-key directory (users who have an encryption keypair -
  * the only valid encrypt/share recipients). */
 export async function fetchKeyDirectory(supabase: SupabaseClient): Promise<KeyDirectoryEntry[]> {
 	const { data, error } = await supabase.schema('api').rpc('list_key_directory');
@@ -91,7 +91,7 @@ export interface ShareAllSummary {
 }
 
 /** Shares every file of an application with one user. Files without an own
- * DEK are skipped — only grant-holders can extend access. */
+ * DEK are skipped - only grant-holders can extend access. */
 export async function shareAllFilesWithUser(params: {
 	supabase: SupabaseClient;
 	files: FileMetadata[];

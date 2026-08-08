@@ -7,16 +7,50 @@
 	import { getUserDisplayName, type AdminUser } from '../types';
 	import { formatDate } from '$lib/utils/formatter';
 	import { goto } from '$app/navigation';
-	import { IconDotsVertical, IconEye, IconId, IconKey } from '@tabler/icons-svelte';
+	import {
+		IconArchive,
+		IconDotsVertical,
+		IconEye,
+		IconId,
+		IconKey,
+		IconLockPassword,
+		IconRestore,
+		IconUserShield
+	} from '@tabler/icons-svelte';
 
 	interface Props {
 		user: AdminUser;
 		onQuickView: (user: AdminUser) => void;
 		/** Caller holds permissions.manage → shows the Edit Access entry point. */
 		canManageAccess?: boolean;
+		/** Caller holds users.archive → shows Archive/Restore (never for self). */
+		canArchive?: boolean;
+		/** Caller holds users.reset_password → shows Reset Password (active accounts). */
+		canResetPassword?: boolean;
+		/** Caller may change THIS row's role (System Admin, never their own). */
+		canChangeRole?: boolean;
+		/** Row belongs to the caller, self-targeting actions stay hidden. */
+		isSelf?: boolean;
+		onArchive: (user: AdminUser) => void;
+		onResetPassword: (user: AdminUser) => void;
+		onChangeRole: (user: AdminUser) => void;
 	}
 
-	let { user, onQuickView, canManageAccess = false }: Props = $props();
+	let {
+		user,
+		onQuickView,
+		canManageAccess = false,
+		canArchive = false,
+		canResetPassword = false,
+		canChangeRole = false,
+		isSelf = false,
+		onArchive,
+		onResetPassword,
+		onChangeRole
+	}: Props = $props();
+
+	const showResetPassword = $derived(canResetPassword && user.is_active && user.email !== null);
+	const showArchive = $derived(canArchive && !isSelf);
 </script>
 
 <Table.Row
@@ -67,6 +101,31 @@
 						<DropdownMenu.Item onclick={() => goto(`/users/${user.user_id}/permissions`)}>
 							<IconKey /> Edit Access
 						</DropdownMenu.Item>
+					{/if}
+					{#if canChangeRole}
+						<DropdownMenu.Item onclick={() => onChangeRole(user)}>
+							<IconUserShield /> Change Role
+						</DropdownMenu.Item>
+					{/if}
+					{#if showResetPassword}
+						<DropdownMenu.Item
+							class="text-yellow-600 focus:bg-yellow-500/10 focus:text-yellow-600 focus:**:text-yellow-600 dark:text-yellow-400 dark:focus:bg-yellow-500/20 dark:focus:text-yellow-400 dark:focus:**:text-yellow-400"
+							onclick={() => onResetPassword(user)}
+						>
+							<IconLockPassword /> Reset Password
+						</DropdownMenu.Item>
+					{/if}
+					{#if showArchive}
+						<DropdownMenu.Separator />
+						{#if user.is_active}
+							<DropdownMenu.Item variant="destructive" onclick={() => onArchive(user)}>
+								<IconArchive /> Archive User
+							</DropdownMenu.Item>
+						{:else}
+							<DropdownMenu.Item onclick={() => onArchive(user)}>
+								<IconRestore /> Restore User
+							</DropdownMenu.Item>
+						{/if}
 					{/if}
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>

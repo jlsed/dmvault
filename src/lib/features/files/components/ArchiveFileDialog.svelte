@@ -69,7 +69,7 @@
 				</Dialog.Title>
 				<Dialog.Description>
 					This file will be hidden from the application immediately. Its encrypted blob and ledger
-					stay intact — restoring the application (or the file) brings it back.
+					stay intact - restoring the application (or the file) brings it back.
 				</Dialog.Description>
 			</Dialog.Header>
 

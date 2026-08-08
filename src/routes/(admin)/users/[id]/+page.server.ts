@@ -69,7 +69,7 @@ export const load = (async ({ params, parent, locals: { supabase } }) => {
 	}
 
 	// Security summary: the target's own activity. RLS returns zero rows
-	// without audit_logs.view — checked first so the UI can show a locked
+	// without audit_logs.view, checked first so the UI can show a locked
 	// state instead of a misleading empty feed.
 	const activity = can.viewActivity
 		? groupUserActivity(await fetchUserActivity(supabase, params.id))
@@ -179,7 +179,7 @@ export const actions = {
 	/**
 	 * Archives or restores the account via the actions toolbar button.
 	 * users.archive gate; an admin can never archive their OWN account
-	 * (lockout guard). Audit-logged — the legacy system archived silently.
+	 * (lockout guard). Audit-logged, the legacy system archived silently.
 	 */
 	setUserStatus: async ({
 		params,

@@ -14,7 +14,7 @@
 	import { formatDuration, statusLabel, statusTone } from '../helpers';
 	import type { BackupLog } from '../types';
 
-	/** Execution history — newest first, last 50 runs. */
+	/** Execution history, newest first, last 50 runs. */
 	interface Props {
 		logs: BackupLog[];
 	}
@@ -122,7 +122,7 @@
 									<Empty.Media variant="icon"><IconCloudUp /></Empty.Media>
 									<Empty.Title>No backups yet</Empty.Title>
 									<Empty.Description>
-										Run a manual backup or wait for the next scheduled run — executions appear here.
+										Run a manual backup or wait for the next scheduled run. Executions appear here.
 									</Empty.Description>
 								</Empty.Header>
 							</Empty.Root>

@@ -48,7 +48,7 @@
 
 	const canCreate = $derived(hasPermission(data.permissions ?? [], 'invoices.create'));
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
-	// True only when leaving this route — search/sort/filter/pagination are
+	// True only when leaving this route - search/sort/filter/pagination are
 	// same-route goto() calls and keep showing skeleton rows instead
 	const isNavigatingAway = $derived(
 		navigating.to !== null && navigating.to.route.id !== page.route.id
@@ -83,11 +83,11 @@
 		state.updateParams({ sort: serializeSorts(updated) });
 	}
 
-	/** Compact chip label for a date range, e.g. "Jan 1 – Jan 31". */
+	/** Compact chip label for a date range, e.g. "Jan 1 - Jan 31". */
 	function rangeLabel(from: string | null, to: string | null): string {
 		const fmt = (iso: string) =>
 			new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-		if (from && to) return `${fmt(from)} – ${fmt(to)}`;
+		if (from && to) return `${fmt(from)} - ${fmt(to)}`;
 		if (from) return `From ${fmt(from)}`;
 		return `Until ${fmt(to as string)}`;
 	}

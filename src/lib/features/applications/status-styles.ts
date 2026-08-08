@@ -1,9 +1,9 @@
 import type { ApplicationStatus } from './types';
 
 /**
- * Dynamic HSL configuration per application status.
- * Hue/saturation/lightness triplets consumed by StatusBadge as
- * `hsl(...)` / `hsl(... / alpha)` — readable on light & dark surfaces.
+ * Returns the raw HSL triplet (e.g. `'221.2 83.2% 53.3%'`) for an application
+ * status. Components inject this into CSS inline styles so they can build
+ * `hsl(...)` / `hsl(... / alpha)` - readable on light & dark surfaces.
  * Pipeline order progresses cool (early) → warm-green (done).
  */
 export const STATUS_STYLES: Record<ApplicationStatus, { hsl: string }> = {

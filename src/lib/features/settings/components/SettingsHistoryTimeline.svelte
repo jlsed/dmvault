@@ -7,7 +7,7 @@
 	import type { SettingsTimeline } from '../helpers';
 
 	/**
-	 * Audit & Change History tab — the current registration plus every past
+	 * Audit & Change History tab, the current registration plus every past
 	 * revision with its effective date range, the staff member responsible,
 	 * and a field-level old → new diff. Append-only, trigger-recorded.
 	 */
@@ -45,20 +45,20 @@
 			<dl class="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">TIN</dt>
-					<dd class="font-mono text-sm font-medium">{timeline.current.tin || '—'}</dd>
+					<dd class="font-mono text-sm font-medium">{timeline.current.tin || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">VAT Status</dt>
-					<dd class="text-sm font-medium">{timeline.current.vat_status || '—'}</dd>
+					<dd class="text-sm font-medium">{timeline.current.vat_status || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">ATP Number</dt>
-					<dd class="font-mono text-sm font-medium">{timeline.current.atp_number || '—'}</dd>
+					<dd class="font-mono text-sm font-medium">{timeline.current.atp_number || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">ATP Date Issued</dt>
 					<dd class="text-sm font-medium">
-						{timeline.current.atp_date_issued ? formatDate(timeline.current.atp_date_issued) : '—'}
+						{timeline.current.atp_date_issued ? formatDate(timeline.current.atp_date_issued) : 'N/A'}
 					</dd>
 				</div>
 			</dl>
@@ -112,13 +112,13 @@
 										<span
 											class="rounded bg-red-500/10 px-1.5 py-0.5 font-mono text-xs break-all text-red-600 dark:text-red-400"
 										>
-											{change.oldValue ?? '—'}
+											{change.oldValue ?? 'N/A'}
 										</span>
 										<IconArrowRight class="size-3 shrink-0 text-muted-foreground" />
 										<span
 											class="rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-xs break-all text-emerald-600 dark:text-emerald-400"
 										>
-											{change.newValue ?? '—'}
+											{change.newValue ?? 'N/A'}
 										</span>
 									</li>
 								{/each}

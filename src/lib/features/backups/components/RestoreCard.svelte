@@ -6,7 +6,7 @@
 	import { IconAlertTriangle, IconRestore } from '@tabler/icons-svelte';
 	import type { BackupSnapshotOption } from '../types';
 
-	/** Restore entry point — picking a snapshot opens the confirm dialog. */
+	/** Restore entry point - picking a snapshot opens the confirm dialog. */
 	interface Props {
 		snapshots: BackupSnapshotOption[];
 		canManage: boolean;

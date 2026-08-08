@@ -10,7 +10,7 @@
 	import { formatDuration, statusLabel, statusTone } from '../helpers';
 	import type { BackupLog } from '../types';
 
-	/** Health of the most recent backup run — the page's at-a-glance banner. */
+	/** Health of the most recent backup run, the page's at-a-glance banner. */
 	interface Props {
 		lastLog: BackupLog | null;
 	}

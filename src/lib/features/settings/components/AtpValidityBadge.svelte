@@ -35,7 +35,7 @@
 				'inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-amber-600 dark:text-amber-400',
 				className
 			)}
-			title="Renew the Authority to Print before it lapses — expired ATPs invalidate new official receipts"
+			title="Renew the Authority to Print before it lapses. Expired ATPs invalidate new official receipts"
 		>
 			<IconClockExclamation class="size-3.5" />
 			ATP expires in {validity.daysRemaining} day{validity.daysRemaining === 1 ? '' : 's'}
@@ -46,7 +46,7 @@
 				'inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-red-600 dark:text-red-400',
 				className
 			)}
-			title="This Authority to Print has lapsed — BIR requires renewal before issuing official invoices"
+			title="This Authority to Print has lapsed. BIR requires renewal before issuing official invoices"
 		>
 			<IconAlertTriangle class="size-3.5" />
 			ATP expired {formatDate(validity.expiryDate)}

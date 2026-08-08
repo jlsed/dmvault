@@ -31,7 +31,7 @@
 
 	let { hasRecoveryKey: initialHasKey, recoveryConfirmedAt, userSecret }: Props = $props();
 
-	// Local mirror — flips to true once a regeneration completes on this page.
+	// Local mirror, flips to true once a regeneration completes on this page.
 	let hasRecoveryKey = $state(untrack(() => initialHasKey));
 
 	type Phase = 'idle' | 'password' | 'display';
@@ -123,7 +123,7 @@
 			<Alert.Root class="border-amber-500/30 bg-amber-500/10">
 				<IconAlertTriangle class="text-amber-600 dark:text-amber-400" />
 				<Alert.Description class="text-amber-800 dark:text-amber-200">
-					Store this key somewhere safe. It will <strong>never be shown again</strong> — your old recovery
+					Store this key somewhere safe. It will <strong>never be shown again</strong>. Your old recovery
 					key stopped working the moment this one was created.
 				</Alert.Description>
 			</Alert.Root>
@@ -275,7 +275,7 @@
 			</Button>
 			{#if !userSecret}
 				<p class="text-xs text-muted-foreground">
-					Encryption keys are not configured for this account — recovery is unavailable.
+					Encryption keys are not configured for this account - recovery is unavailable.
 				</p>
 			{/if}
 		{/if}

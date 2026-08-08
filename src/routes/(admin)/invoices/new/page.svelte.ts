@@ -53,7 +53,7 @@ export class NewInvoicePageState {
 	// ── Overlays + submission ──────────────────────────────────────────────
 	tinDialogOpen = $state(false);
 	submitting = $state(false);
-	/** Gates inline invalid hints — set on the first submit attempt. */
+	/** Gates inline invalid hints - set on the first submit attempt. */
 	attemptedSubmit = $state(false);
 
 	constructor(
@@ -111,7 +111,7 @@ export class NewInvoicePageState {
 
 	selectClient(client: InvoiceClientOption | null): void {
 		this.clientId = client?.client_id ?? '';
-		// The application picker is scoped to the client — reset it on change.
+		// The application picker is scoped to the client - reset it on change.
 		if (
 			this.applicationId &&
 			!this.clientApplications.some((a) => a.application_id === this.applicationId)

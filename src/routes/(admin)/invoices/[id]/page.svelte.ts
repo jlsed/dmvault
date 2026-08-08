@@ -50,7 +50,7 @@ export class InvoiceDetailPageState {
 	async recordPayment(values: PaymentFormValues) {
 		this.actionLoading = true;
 		try {
-			// Upload the proof image first — the payment row only references the
+			// Upload the proof image first - the payment row only references the
 			// path after the blob actually landed in the bucket.
 			let proofPath: string | null = null;
 			if (values.proofFile) {

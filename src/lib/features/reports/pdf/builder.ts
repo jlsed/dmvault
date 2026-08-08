@@ -159,7 +159,7 @@ export class PdfReportBuilder {
 		this.doc.text(subtitle, LAYOUT.marginX, this.y);
 		this.y += 6;
 
-		// Period and generated date — right-aligned
+		// Period and generated date - right-aligned
 		const rightX = LAYOUT.marginX + LAYOUT.contentWidth;
 		this.doc.setFont('helvetica', 'bold');
 		this.doc.setFontSize(11);

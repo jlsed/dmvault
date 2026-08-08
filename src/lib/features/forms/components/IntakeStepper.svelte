@@ -104,7 +104,7 @@
 							{:else if idx === currentStep}
 								{STEP_DESCRIPTIONS[idx]}
 							{:else if clickable}
-								Visited — click to revisit
+								Visited. Click to revisit
 							{:else}
 								{STEP_DESCRIPTIONS[idx]}
 							{/if}

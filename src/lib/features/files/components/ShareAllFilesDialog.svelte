@@ -15,9 +15,9 @@
 		open: boolean;
 		files: ApplicationFile[];
 		myDeks: Map<string, FileDek>;
-		/** Dialog title — "Share All Files" on the application page. */
+		/** Dialog title - "Share All Files" on the application page. */
 		title?: string;
-		/** Description scope phrase — "every file of this application" by default. */
+		/** Description scope phrase - "every file of this application" by default. */
 		scopeLabel?: string;
 		onClose: () => void;
 	}
@@ -118,7 +118,7 @@
 						<option value="" disabled>Select a user…</option>
 						{#each others as user (user.user_id)}
 							<option value={user.user_id}>
-								{formatName(user.first_name ?? '', user.middle_name, user.last_name ?? '')} — {user.role}
+								{formatName(user.first_name ?? '', user.middle_name, user.last_name ?? '')} - {user.role}
 							</option>
 						{/each}
 					</select>

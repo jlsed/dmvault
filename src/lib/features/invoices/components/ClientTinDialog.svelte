@@ -11,7 +11,7 @@
 
 	/**
 	 * Inline TIN editor for the New Invoice page. Lets staff complete a
-	 * client's BIR TIN without navigating away — the invoice draft (and all
+	 * client's BIR TIN without navigating away - the invoice draft (and all
 	 * line items) stay exactly as they were.
 	 */
 	interface Props {
@@ -92,7 +92,7 @@
 					disabled={submitting}
 				/>
 				<p class="text-xs text-muted-foreground">
-					Auto-formatted as you type. Saved to the client profile — visible on all future invoices
+					Auto-formatted as you type. Saved to the client profile, visible on all future invoices
 					for this client.
 				</p>
 			</div>

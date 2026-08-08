@@ -8,7 +8,7 @@
 
 	interface Props {
 		roles: RoleWithPermissions[];
-		/** Currently selected role name ('' = none). Bindable — mirrors the form store. */
+		/** Currently selected role name ('' = none). Bindable, mirrors the form store. */
 		value: string;
 		invalid?: boolean;
 	}
@@ -86,11 +86,11 @@
 					{/if}
 					{#if role.name === 'System Admin'}
 						<span class="text-xs text-muted-foreground italic">
-							Bypasses every permission check — grant only to trusted administrators.
+							Bypasses every permission check; grant only to trusted administrators.
 						</span>
 					{:else if role.permissions.length === 0}
 						<span class="flex items-center gap-1 text-xs text-muted-foreground italic">
-							<IconShieldOff class="size-3.5" /> No permissions — access must be granted manually.
+							<IconShieldOff class="size-3.5" /> No permissions. Access must be granted manually.
 						</span>
 					{:else}
 						<span class="flex flex-wrap gap-1 pt-0.5">

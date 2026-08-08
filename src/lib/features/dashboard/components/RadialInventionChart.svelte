@@ -101,7 +101,7 @@
 								{enrichedStats[activeHoverIndex].percentage}%
 							</span>
 							<span class="text-[10px] font-semibold text-muted-foreground">
-								{enrichedStats[activeHoverIndex].type}
+								{enrichedStats[activeHoverIndex].type || 'N/A'}
 							</span>
 						{:else}
 							<span class="font-heading text-2xl font-extrabold text-foreground"
@@ -125,13 +125,13 @@
 							onmouseenter={() => (activeHoverIndex = idx)}
 							onmouseleave={() => (activeHoverIndex = null)}
 							role="region"
-							aria-label={`Invention stat for ${stat.type}`}
+							aria-label={`Invention stat for ${stat.type || 'N/A'}`}
 						>
 							<div class="flex min-w-0 items-center gap-2.5">
 								<span class="size-2.5 shrink-0 rounded-full" style="background-color: {stat.color}"
 								></span>
 								<div class="min-w-0">
-									<p class="truncate text-xs font-semibold text-foreground">{stat.type}</p>
+									<p class="truncate text-xs font-semibold text-foreground">{stat.type || 'N/A'}</p>
 								</div>
 							</div>
 

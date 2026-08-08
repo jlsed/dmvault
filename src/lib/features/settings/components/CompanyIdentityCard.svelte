@@ -11,7 +11,7 @@
 
 	/**
 	 * Company identity fields (name, address, TIN, VAT status, contact).
-	 * Read-only until `editing` — mirrors the client/user detail pages.
+	 * Read-only until `editing`, mirrors the client/user detail pages.
 	 */
 	interface Props {
 		editing: boolean;
@@ -118,23 +118,23 @@
 			<dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
 				<div class="space-y-1 sm:col-span-2">
 					<dt class="text-xs font-medium text-muted-foreground">Company Name</dt>
-					<dd class="text-sm font-medium">{companyName || '—'}</dd>
+					<dd class="text-sm font-medium">{companyName || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1 sm:col-span-2">
 					<dt class="text-xs font-medium text-muted-foreground">Registered Address</dt>
-					<dd class="text-sm font-medium whitespace-pre-wrap">{registeredAddress || '—'}</dd>
+					<dd class="text-sm font-medium whitespace-pre-wrap">{registeredAddress || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">TIN</dt>
-					<dd class="font-mono text-sm font-medium">{tin || '—'}</dd>
+					<dd class="font-mono text-sm font-medium">{tin || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">VAT Status</dt>
-					<dd class="text-sm font-medium">{vatStatus || '—'}</dd>
+					<dd class="text-sm font-medium">{vatStatus || 'N/A'}</dd>
 				</div>
 				<div class="space-y-1 sm:col-span-2">
 					<dt class="text-xs font-medium text-muted-foreground">Contact Info</dt>
-					<dd class="text-sm font-medium">{contactInfo || '—'}</dd>
+					<dd class="text-sm font-medium">{contactInfo || 'N/A'}</dd>
 				</div>
 			</dl>
 		{/if}

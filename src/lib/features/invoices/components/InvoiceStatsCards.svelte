@@ -5,7 +5,7 @@
 
 	interface Props {
 		stats: InvoiceStats;
-		/** e.g. "August 2026" — label under the Revenue card. */
+		/** e.g. "August 2026" - label under the Revenue card. */
 		monthLabel: string;
 	}
 

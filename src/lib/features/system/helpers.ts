@@ -1,7 +1,7 @@
 import type { HealthSample, LiveSample, TrendRange, VitalName } from './types';
 
 /**
- * System Health pure helpers — storage thresholds, latency grading, sparkline
+ * System Health pure helpers - storage thresholds, latency grading, sparkline
  * bucketing/geometry, uptime math, and statuspage mappings. No Svelte imports
  * so everything stays unit-testable.
  */
@@ -38,7 +38,7 @@ export function getLatencyLevel(ms: number): { label: string; level: LatencyLeve
 
 /** "842ms" → "842ms", "1240ms" → "1.24s". */
 export function formatMs(ms: number | null): string {
-	if (ms === null) return '—';
+	if (ms === null) return 'N/A';
 	if (ms < 1000) return `${Math.round(ms)}ms`;
 	return `${(ms / 1000).toFixed(2)}s`;
 }
@@ -212,7 +212,7 @@ export function rateVital(name: VitalName, p75: number | null): VitalRating {
 
 /** CLS is unitless; everything else renders as ms/s. */
 export function formatVitalValue(name: VitalName, value: number | null): string {
-	if (value === null) return '—';
+	if (value === null) return 'N/A';
 	if (name === 'CLS') return value.toFixed(2);
 	return formatMs(value);
 }

@@ -184,7 +184,7 @@ export class ClientVaultState {
 	/**
 	 * Encrypts and uploads dropped files to one application. Recipients
 	 * auto-resolve to the uploader plus the application's assigned team and
-	 * System Admins (key-directory role match) — no vault unlock needed.
+	 * System Admins (key-directory role match) - no vault unlock needed.
 	 * Uploads run through a serialized queue so concurrent drops never race.
 	 */
 	startUploads(app: ClientVaultApplication, fileList: FileList | File[]): void {

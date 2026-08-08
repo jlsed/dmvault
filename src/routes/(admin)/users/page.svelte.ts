@@ -5,14 +5,22 @@ import type { AdminUser } from '$lib/features/users/types';
 
 /**
  * Page-local UI state for the users list. URL search params remain the
- * single source of truth for filters/sort/pagination — this class only owns
- * overlays (sheet) and the debounced search draft.
+ * single source of truth for filters/sort/pagination, this class only owns
+ * overlays (sheet, row-action dialogs) and the debounced search draft.
  */
 export class UsersPageState {
 	sheetOpen = $state(false);
 	selectedUser: AdminUser | null = $state(null);
+	archiveOpen = $state(false);
+	archiveTarget: AdminUser | null = $state(null);
+	resetOpen = $state(false);
+	resetTarget: AdminUser | null = $state(null);
+	roleOpen = $state(false);
+	roleTarget: AdminUser | null = $state(null);
 	searchDraft = $state('');
 	refreshing = $state(false);
+	/** True while the archive/restore action is in flight (dialog spinner). */
+	archiving = $state(false);
 
 	private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -23,6 +31,36 @@ export class UsersPageState {
 	openQuickView(user: AdminUser): void {
 		this.selectedUser = user;
 		this.sheetOpen = true;
+	}
+
+	openArchive(user: AdminUser): void {
+		this.archiveTarget = user;
+		this.archiveOpen = true;
+	}
+
+	closeArchive(): void {
+		this.archiveOpen = false;
+		this.archiveTarget = null;
+	}
+
+	openReset(user: AdminUser): void {
+		this.resetTarget = user;
+		this.resetOpen = true;
+	}
+
+	closeReset(): void {
+		this.resetOpen = false;
+		this.resetTarget = null;
+	}
+
+	openRole(user: AdminUser): void {
+		this.roleTarget = user;
+		this.roleOpen = true;
+	}
+
+	closeRole(): void {
+		this.roleOpen = false;
+		this.roleTarget = null;
 	}
 
 	/** Row double-click alternative: jump straight to the full profile page. */

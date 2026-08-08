@@ -37,7 +37,7 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 			)
 			.eq('client_id', clientId)
 			.single(),
-		// The filings card is supplementary — degrade to an empty list instead
+		// The filings card is supplementary - degrade to an empty list instead
 		// of failing the whole profile page when this query errors.
 		fetchClientApplications(supabase, clientId).catch((err: unknown) => {
 			console.error('Failed to load client application filings:', err);

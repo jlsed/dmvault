@@ -165,11 +165,11 @@
 									{app.title}
 								</p>
 								<p class="flex items-center gap-2 text-[11px] text-muted-foreground">
-									<span>{app.client_name}</span>
+									<span>{app.client_name || 'N/A'}</span>
 									<span>•</span>
-									<span class="font-medium text-foreground">{app.type_name}</span>
+									<span class="font-medium text-foreground">{app.type_name || 'N/A'}</span>
 									<span>•</span>
-									<span>Team: {app.team_assigned}</span>
+									<span>Team: {app.team_assigned || 'N/A'}</span>
 								</p>
 							</div>
 						</div>

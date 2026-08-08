@@ -62,7 +62,7 @@
 		<p class="text-sm whitespace-pre-wrap">{remarks}</p>
 	{:else}
 		<p class="text-sm text-muted-foreground italic">
-			{canEdit ? 'No remarks yet — click Edit to add one.' : 'No remarks provided.'}
+			{canEdit ? 'No remarks yet. Click Edit to add one.' : 'No remarks provided.'}
 		</p>
 	{/if}
 </div>

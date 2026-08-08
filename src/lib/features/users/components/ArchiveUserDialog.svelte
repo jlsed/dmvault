@@ -44,7 +44,7 @@
 			>
 				<IconAlertTriangle class="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
 				<p class="text-sm text-amber-800 dark:text-amber-200">
-					Active sessions aren't revoked instantly — the account is blocked at the next auth check.
+					Active sessions aren't revoked instantly. The account is blocked at the next auth check.
 					The action is recorded in the audit log.
 				</p>
 			</div>

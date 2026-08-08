@@ -123,7 +123,7 @@
 			<div>
 				<h3 class="font-heading text-lg font-semibold tracking-tight">Diagnostics Trends</h3>
 				<p class="text-xs text-muted-foreground">
-					15-minute cron probes{pageState.liveSamples.length > 1 ? ' + live auto-poll overlay' : ''} —
+					15-minute cron probes{pageState.liveSamples.length > 1 ? ' + live auto-poll overlay' : ''} -
 					correlate slowdowns with latency spikes and connection saturation.
 				</p>
 			</div>

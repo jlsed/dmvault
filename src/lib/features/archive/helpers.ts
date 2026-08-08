@@ -157,7 +157,7 @@ export interface RestoreSelection {
 /**
  * Builds the restore payload for one item, optionally including its archived
  * parent (required when the parent is still archived) and linked archived
- * children (the 1-click cascade offer). Parents are emitted before children —
+ * children (the 1-click cascade offer). Parents are emitted before children -
  * the RPC also restores topologically, so this is belt-and-braces ordering.
  */
 export function buildRestorePayload(
@@ -179,7 +179,7 @@ export function buildRestorePayload(
 
 /**
  * Builds a batch restore payload from the selected rows, automatically
- * including any archived parents (recursively) that a restore depends on —
+ * including any archived parents (recursively) that a restore depends on -
  * e.g. selecting an application whose client is archived pulls the client in.
  * Returns the payload plus the auto-included parents so the dialog can
  * disclose them ("This will also restore Client X").

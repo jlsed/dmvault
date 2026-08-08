@@ -83,7 +83,7 @@
 		let uploaded = 0;
 
 		for (const [index, file] of selectedFiles.entries()) {
-			progressText = `Encrypting & uploading ${index + 1}/${selectedFiles.length} — ${file.name}`;
+			progressText = `Encrypting & uploading ${index + 1}/${selectedFiles.length} - ${file.name}`;
 			const result = await uploadEncryptedFile({
 				supabase,
 				applicationId,

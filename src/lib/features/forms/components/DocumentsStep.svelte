@@ -65,7 +65,7 @@
 			<IconFileOff class="mb-3 size-10 text-muted-foreground/50" />
 			<p class="text-sm font-medium text-muted-foreground">No documents to upload</p>
 			<p class="mt-1 text-xs text-muted-foreground/70">
-				This step will be marked complete without files — you can upload them later.
+				This step will be marked complete without files. You can upload them later.
 			</p>
 			<Button
 				type="button"
@@ -124,7 +124,7 @@
 					onclick={() => form.toggleSkipFiles()}
 				>
 					<IconFileOff data-icon="inline-start" />
-					No files to upload — skip this step
+					No files to upload. Skip this step
 				</Button>
 			</div>
 		{/if}

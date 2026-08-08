@@ -35,8 +35,8 @@ export const setupAccountSchema = z
 export type SetupAccountFormData = z.infer<typeof setupAccountSchema>;
 
 /**
- * Forgot-password request. The action always reports success — even for
- * unknown emails or provider errors — to prevent account enumeration.
+ * Forgot-password request. The action always reports success - even for
+ * unknown emails or provider errors - to prevent account enumeration.
  */
 export const forgotPasswordSchema = z.object({
 	email: z.email({ message: 'Please enter a valid email address' })
@@ -47,10 +47,10 @@ export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 /**
  * Password reset via emailed recovery link. One form, two modes:
  *
- * - `recovery` — the client re-wraps the EXISTING master key under the new
+ * - `recovery` - the client re-wraps the EXISTING master key under the new
  *   password (WASM `recover_and_reencrypt_private_key`), preserving all file
  *   access. `public_key` stays empty because the keypair is unchanged.
- * - `fresh` — the client generates a NEW keypair (WASM via
+ * - `fresh` - the client generates a NEW keypair (WASM via
  *   `generateUserSecret`); previously shared files stay locked until a
  *   teammate re-shares them.
  *

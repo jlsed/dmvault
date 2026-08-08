@@ -50,7 +50,7 @@ async function rollbackBlob(supabase: SupabaseClient, storagePath: string): Prom
 	if (error) console.error('Failed to roll back orphaned blob:', error);
 }
 
-/** Uploads and registers one encrypted file. No vault unlock needed — the
+/** Uploads and registers one encrypted file. No vault unlock needed - the
  * fresh DEK is wrapped only against recipients' public keys. */
 export async function uploadEncryptedFile(params: {
 	supabase: SupabaseClient;

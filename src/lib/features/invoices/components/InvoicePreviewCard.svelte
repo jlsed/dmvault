@@ -40,7 +40,7 @@
 				<p class="mb-1 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
 					Sales Invoice
 				</p>
-				<p class="font-mono text-2xl font-bold">{invoice.invoice_number ?? '—'}</p>
+				<p class="font-mono text-2xl font-bold">{invoice.invoice_number ?? 'N/A'}</p>
 			</div>
 			<div class="text-right text-sm">
 				<p><span class="text-muted-foreground">Date:</span> {formatDate(invoice.issue_date)}</p>

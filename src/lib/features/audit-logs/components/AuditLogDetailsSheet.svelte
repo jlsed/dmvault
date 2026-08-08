@@ -118,7 +118,7 @@
 								{#if log.user_profiles?.role}
 									<Badge variant="secondary">{log.user_profiles.role}</Badge>
 								{:else}
-									<span class="text-muted-foreground">—</span>
+									<span class="text-muted-foreground">N/A</span>
 								{/if}
 							</dd>
 						</div>
@@ -129,7 +129,7 @@
 									<IconWorld class="size-3.5 text-muted-foreground" />
 									<span class="font-mono text-xs">{log.ip_address}</span>
 								{:else}
-									<span class="text-muted-foreground">—</span>
+									<span class="text-muted-foreground">N/A</span>
 								{/if}
 							</dd>
 						</div>

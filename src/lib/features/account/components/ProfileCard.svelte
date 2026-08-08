@@ -41,7 +41,7 @@
 
 	let editing = $state(false);
 	let saving = $state(false);
-	// Baseline for dirty tracking — captured once; re-seeded after each save.
+	// Baseline for dirty tracking, captured once; re-seeded after each save.
 	let saved = $state<FormFields>(untrack(snapshot));
 	let form = $state<FormFields>(untrack(snapshot));
 
@@ -96,19 +96,19 @@
 			<dl class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
 				<div>
 					<dt class="text-xs font-medium text-muted-foreground">First Name</dt>
-					<dd class="mt-1 text-sm">{profile?.first_name || '—'}</dd>
+					<dd class="mt-1 text-sm">{profile?.first_name || 'N/A'}</dd>
 				</div>
 				<div>
 					<dt class="text-xs font-medium text-muted-foreground">Last Name</dt>
-					<dd class="mt-1 text-sm">{profile?.last_name || '—'}</dd>
+					<dd class="mt-1 text-sm">{profile?.last_name || 'N/A'}</dd>
 				</div>
 				<div>
 					<dt class="text-xs font-medium text-muted-foreground">Middle Name</dt>
-					<dd class="mt-1 text-sm">{profile?.middle_name || '—'}</dd>
+					<dd class="mt-1 text-sm">{profile?.middle_name || 'N/A'}</dd>
 				</div>
 				<div>
 					<dt class="text-xs font-medium text-muted-foreground">Contact Number</dt>
-					<dd class="mt-1 text-sm">{profile?.contact_number || '—'}</dd>
+					<dd class="mt-1 text-sm">{profile?.contact_number || 'N/A'}</dd>
 				</div>
 				<div>
 					<dt class="text-xs font-medium text-muted-foreground">Email</dt>

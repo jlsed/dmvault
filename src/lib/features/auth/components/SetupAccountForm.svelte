@@ -32,7 +32,7 @@
 		untrack(() => validated),
 		{
 			onSubmit: async ({ cancel }) => {
-				// Recovery key acknowledged — the hidden key fields are populated, post for real.
+				// Recovery key acknowledged - the hidden key fields are populated, post for real.
 				if (keysReady) return;
 
 				clientError = '';
@@ -92,7 +92,7 @@
 		}
 	}
 
-	/** Regenerate keys — changing the password invalidates the previous payload. */
+	/** Regenerate keys - changing the password invalidates the previous payload. */
 	function backToPassword(): void {
 		step = 'password';
 		keysReady = false;
@@ -189,7 +189,7 @@
 			<div class="rounded-md bg-muted/50 p-3">
 				<p class="text-xs text-muted-foreground">
 					<strong>Important:</strong> Your password is used to generate the encryption keys that protect
-					your files. Keep it safe — it cannot be recovered if lost.
+					your files. Keep it safe. It cannot be recovered if lost.
 				</p>
 			</div>
 

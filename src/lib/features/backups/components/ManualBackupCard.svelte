@@ -5,7 +5,7 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { IconPlayerPlay } from '@tabler/icons-svelte';
 
-	/** On-demand snapshot — dispatches the backup workflow immediately. */
+	/** On-demand snapshot, dispatches the backup workflow immediately. */
 	interface Props {
 		canManage: boolean;
 		/** True while any log row is pending/running (server rate-limits too). */
@@ -28,11 +28,12 @@
 		</div>
 	</Card.Header>
 	<Card.Content class="flex flex-1 flex-col gap-4">
-		<p class="text-sm text-muted-foreground">
-			Runs immediately, regardless of the automated schedule. Typically completes within a few
-			minutes — the history table below updates automatically.
-		</p>
-		<form
+			<p class="text-xs text-muted-foreground">
+				Manual backups stream a full database dump and object store snapshot to R2. Takes ~2
+				minutes. The history table below updates automatically.
+			</p>
+
+			<form
 			method="POST"
 			action="?/triggerBackup"
 			class="mt-auto"
@@ -41,8 +42,8 @@
 				return async ({ result, update }) => {
 					running = false;
 					if (result.type === 'success') {
-						toast.success('Backup started.', {
-							description: 'The workflow is running — watch the history table.'
+						toast.success('Backup workflow started', {
+							description: 'The workflow is running - watch the history table.'
 						});
 						await update({ reset: false });
 					} else if (result.type === 'failure') {

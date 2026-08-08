@@ -21,7 +21,7 @@ export const load = (async ({ locals: { supabase } }) => {
 	try {
 		roles = await fetchRolesWithPermissions(supabase);
 	} catch {
-		// Role cards are required to submit — surface the failure loudly.
+		// Role cards are required to submit, surface the failure loudly.
 		error(500, 'Failed to load roles. Please try again later.');
 	}
 
@@ -45,7 +45,7 @@ export const actions = {
 		if (!form.valid) return fail(400, { form });
 
 		// Only System Admins may grant the System Admin role (mirrors the
-		// legacy editRole restriction — prevents privilege escalation chains).
+		// legacy editRole restriction, prevents privilege escalation chains).
 		if (form.data.role === 'System Admin') {
 			const { data: callerProfile } = await supabase.schema('api').rpc('get_my_profile');
 			const caller = Array.isArray(callerProfile) ? callerProfile[0] : callerProfile;
@@ -56,7 +56,7 @@ export const actions = {
 			}
 		}
 
-		// The role must exist — otherwise the profile write fails on the FK.
+		// The role must exist; otherwise the profile write fails on the FK.
 		let roles;
 		try {
 			roles = await fetchRolesWithPermissions(supabase);
@@ -83,7 +83,7 @@ export const actions = {
 
 		// Profile row is auto-created by the handle_new_user trigger; update it
 		// with the invite payload. service_role bypasses RLS, which is required
-		// here — the caller's own RLS grants only cover users.create inserts.
+		// here, the caller's own RLS grants only cover users.create inserts.
 		const { error: profileError } = await admin
 			.schema('api')
 			.from('user_profiles')

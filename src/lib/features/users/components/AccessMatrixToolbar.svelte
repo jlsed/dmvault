@@ -13,7 +13,7 @@
 	let { search = $bindable(''), category = $bindable(''), catalog }: Props = $props();
 
 	const categories = $derived.by(() => {
-		// Catalog is tiny (~30 rows) — a plain two-pass count beats a Map here.
+		// Catalog is tiny (~30 rows), a plain two-pass count beats a Map here.
 		const names = [...new Set(catalog.map((p) => p.category))];
 		return names.map((name) => ({
 			name,

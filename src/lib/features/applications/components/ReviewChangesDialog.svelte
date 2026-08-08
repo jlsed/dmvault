@@ -37,7 +37,7 @@
 	const entries = $derived(Object.entries(changes));
 
 	function display(value: unknown): string {
-		if (value === null || value === undefined || value === '') return '—';
+		if (value === null || value === undefined || value === '') return 'N/A';
 		if (typeof value === 'number') return value.toLocaleString();
 		return String(value);
 	}

@@ -2,7 +2,7 @@
  * Decrypt pipeline: fetch the caller's wrapped DEK + a short-lived signed
  * URL for the ciphertext, then decrypt entirely inside WASM (private key and
  * DEK never enter JS). The decrypted bytes become a Blob for preview or
- * save-to-disk — the only place plaintext ever exists.
+ * save-to-disk - the only place plaintext ever exists.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import * as wasm from '$lib/pkg/rust';

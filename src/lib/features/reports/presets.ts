@@ -146,7 +146,7 @@ export function comparisonLabel(range: ReportRange): string {
 }
 
 /**
- * Options for the Specific Month picker — the most recent `count` calendar
+ * Options for the Specific Month picker - the most recent `count` calendar
  * months, newest first, as 'YYYY-MM' keys with "August 2026" labels.
  */
 export function listRecentMonthKeys(today: Date, count = 24): { value: string; label: string }[] {

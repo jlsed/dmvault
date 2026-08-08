@@ -45,7 +45,7 @@
 		});
 	});
 
-	// Plain let — bind:this needs no rune (and $state would clash with `state`)
+	// Plain let - bind:this needs no rune (and $state would clash with `state`)
 	let saveForm: HTMLFormElement | undefined;
 
 	/** Arms the one-shot submit gate and posts the save form. */
@@ -174,7 +174,7 @@
 		</div>
 	</form>
 
-	<!-- Zero-knowledge files section (own forms — must stay outside the save form) -->
+	<!-- Zero-knowledge files section (own forms - must stay outside the save form) -->
 	{#if hasPermission(page.data.permissions ?? [], 'files.view')}
 		<ApplicationFiles
 			applicationId={app.application_id}

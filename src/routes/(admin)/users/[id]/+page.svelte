@@ -45,7 +45,7 @@
 		dirty && Object.keys(validateUserEditData(editData, phoneParts())).length === 0
 	);
 
-	// Never throws — an invalid form renders an empty payload (Save is
+	// Never throws, an invalid form renders an empty payload (Save is
 	// disabled in that state anyway; the server rejects empty payloads).
 	const payloadJson = $derived.by(() => {
 		try {

@@ -86,7 +86,7 @@
 				</Dialog.Title>
 				<Dialog.Description>
 					These files will be hidden from their applications immediately. Encrypted blobs and
-					ledgers stay intact — restoring brings them back.
+					ledgers stay intact - restoring brings them back.
 				</Dialog.Description>
 			</Dialog.Header>
 

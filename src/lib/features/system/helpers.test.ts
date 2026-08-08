@@ -61,7 +61,7 @@ describe('latency grading', () => {
 	});
 
 	it('formats ms and seconds', () => {
-		expect(formatMs(null)).toBe('—');
+		expect(formatMs(null)).toBe('N/A');
 		expect(formatMs(842)).toBe('842ms');
 		expect(formatMs(1240)).toBe('1.24s');
 	});
@@ -237,6 +237,6 @@ describe('web vitals', () => {
 	it('formats CLS unitless and others as time', () => {
 		expect(formatVitalValue('CLS', 0.08)).toBe('0.08');
 		expect(formatVitalValue('LCP', 2400)).toBe('2.40s');
-		expect(formatVitalValue('FCP', null)).toBe('—');
+		expect(formatVitalValue('FCP', null)).toBe('N/A');
 	});
 });

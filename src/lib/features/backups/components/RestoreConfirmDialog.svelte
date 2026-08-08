@@ -9,7 +9,7 @@
 
 	/**
 	 * Final confirmation for a full system restore. Also chooses whether the
-	 * storage schema metadata (bucket/object rows) is rebuilt — needed for
+	 * storage schema metadata (bucket/object rows) is rebuilt, needed for
 	 * disaster recovery onto a fresh project, skippable for data rollbacks.
 	 */
 	interface Props {
@@ -24,7 +24,7 @@
 	let includeStorage = $state('true');
 
 	const includeStorageLabel = $derived(
-		includeStorage === 'true' ? 'Yes — full disaster recovery' : 'No — app data only'
+		includeStorage === 'true' ? 'Yes - full disaster recovery' : 'No - app data only'
 	);
 
 	function handleOpenChange(isOpen: boolean): void {
@@ -63,8 +63,8 @@
 				</Select.Trigger>
 				<Select.Content>
 					<Select.Group>
-						<Select.Item value="true">Yes — full disaster recovery</Select.Item>
-						<Select.Item value="false">No — app data only</Select.Item>
+						<Select.Item value="true">Yes - full disaster recovery</Select.Item>
+						<Select.Item value="false">No - app data only</Select.Item>
 					</Select.Group>
 				</Select.Content>
 			</Select.Root>

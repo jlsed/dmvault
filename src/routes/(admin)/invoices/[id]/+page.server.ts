@@ -17,14 +17,14 @@ export const load = (async ({ params, depends, parent, locals: { supabase } }) =
 
 	const detail = await fetchInvoiceDetail(supabase, parsedId.data);
 
-	// Null means the row does not exist OR is hidden by RLS — both surface as
+	// Null means the row does not exist OR is hidden by RLS - both surface as
 	// 404 so the invoice's existence is never leaked.
 	if (!detail) error(404, 'Invoice not found.');
 
 	const { permissions } = await parent();
 	const canViewActivity = hasPermission(permissions, 'audit_logs.view');
 
-	// Skipped entirely without audit_logs.view — the UI renders a locked state
+	// Skipped entirely without audit_logs.view - the UI renders a locked state
 	// instead of a misleading empty feed (RLS would silently return zero rows).
 	const activity =
 		canViewActivity && detail.invoice.invoice_number
@@ -72,7 +72,7 @@ export const actions = {
 		const invoiceId = z.uuid().safeParse(formData.get('invoice_id'));
 		if (!invoiceId.success) return fail(400, { message: 'Invalid invoice.' });
 
-		// Only a Draft can be marked as sent — re-read server-side so a stale
+		// Only a Draft can be marked as sent - re-read server-side so a stale
 		// page can never resurrect a Cancelled/Paid invoice into Issued.
 		const { data: current, error: fetchError } = await supabase
 			.schema('api')
@@ -191,7 +191,7 @@ export const actions = {
 		}
 		const payload = parsed.data;
 
-		// The invoice must be a payable one — re-read server-side (stale pages
+		// The invoice must be a payable one - re-read server-side (stale pages
 		// and hand-crafted payloads are never trusted).
 		const { data: invoice, error: fetchError } = await supabase
 			.schema('api')
@@ -211,7 +211,7 @@ export const actions = {
 			});
 		}
 
-		// EWT is always recomputed server-side — never trust client arithmetic.
+		// EWT is always recomputed server-side - never trust client arithmetic.
 		const ewtAmount = payload.ewt_rate
 			? Math.round(payload.amount * payload.ewt_rate * 100) / 100
 			: 0;

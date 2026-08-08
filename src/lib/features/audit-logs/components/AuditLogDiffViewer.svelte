@@ -11,7 +11,7 @@
 	}
 
 	function displayValue(val: unknown): string {
-		if (val === null || val === undefined) return '—';
+		if (val === null || val === undefined) return 'N/A';
 		if (typeof val === 'object') return JSON.stringify(val, null, 2);
 		return String(val);
 	}

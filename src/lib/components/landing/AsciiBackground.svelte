@@ -137,7 +137,7 @@
 					intensity = Math.min(1, intensity + mouseBoost);
 
 					let char = '0';
-					let alpha = 0.07;
+					let alpha = isDark ? 0.07 : 0.08;
 
 					if (intensity > 0.04) {
 						const charIdx = Math.floor(intensity * (ASCII_RAMP.length - 1));
@@ -145,23 +145,23 @@
 
 						if (intensity > 0.6) {
 							// Blob cores: muted slate with rare desaturated warm/cool tints
-							alpha = 0.16 + intensity * 0.16;
+							alpha = isDark ? 0.16 + intensity * 0.16 : 0.2 + intensity * 0.16;
 							if ((r * 7 + c * 13) % 29 === 0) {
-								ctx.fillStyle = isDark ? '#b8995a' : '#a3833f'; // desaturated amber
+								ctx.fillStyle = isDark ? '#b8995a' : '#92400e'; // desaturated amber
 							} else if ((r * 5 + c * 11) % 23 === 0) {
-								ctx.fillStyle = isDark ? '#5f87a8' : '#54748f'; // desaturated cyan
+								ctx.fillStyle = isDark ? '#5f87a8' : '#0e7490'; // desaturated cyan
 							} else {
-								ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
+								ctx.fillStyle = isDark ? '#94a3b8' : '#1e293b';
 							}
 						} else if (intensity > 0.25) {
-							alpha = 0.1 + intensity * 0.12;
-							ctx.fillStyle = isDark ? '#64748b' : '#94a3b8';
+							alpha = isDark ? 0.1 + intensity * 0.12 : 0.13 + intensity * 0.13;
+							ctx.fillStyle = isDark ? '#64748b' : '#334155';
 						} else {
-							alpha = 0.07 + intensity * 0.06;
-							ctx.fillStyle = isDark ? '#475569' : '#b6c2d1';
+							alpha = isDark ? 0.07 + intensity * 0.06 : 0.09 + intensity * 0.08;
+							ctx.fillStyle = isDark ? '#475569' : '#475569';
 						}
 					} else {
-						ctx.fillStyle = isDark ? '#3f4a5c' : '#ccd5e0';
+						ctx.fillStyle = isDark ? '#3f4a5c' : '#64748b';
 					}
 
 					ctx.globalAlpha = alpha;

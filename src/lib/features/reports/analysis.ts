@@ -139,7 +139,7 @@ export function auditHighlights(report: AuditReport): ReportHighlight[] {
 
 	if (danger_events > 0) {
 		items.push({
-			text: `${danger_events} danger-level event${danger_events !== 1 ? 's' : ''} detected in this period — review recommended`,
+			text: `${danger_events} danger-level event${danger_events !== 1 ? 's' : ''} detected in this period, review recommended`,
 			type: 'negative'
 		});
 	} else {
@@ -151,7 +151,7 @@ export function auditHighlights(report: AuditReport): ReportHighlight[] {
 
 	if (warning_events > 0) {
 		items.push({
-			text: `${warning_events} warning-level event${warning_events !== 1 ? 's' : ''} logged — monitor for patterns`,
+			text: `${warning_events} warning-level event${warning_events !== 1 ? 's' : ''} logged, monitor for patterns`,
 			type: 'neutral'
 		});
 	}

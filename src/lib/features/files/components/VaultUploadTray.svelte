@@ -63,7 +63,7 @@
 						<p class="truncate text-[10px] text-muted-foreground">
 							{formatBytes(task.size)} · {task.applicationTitle}
 							{#if task.error}
-								<span class="text-destructive">— {task.error}</span>
+								<span class="text-destructive">- {task.error}</span>
 							{/if}
 						</p>
 					</div>
@@ -83,7 +83,7 @@
 		{#if errorCount > 0}
 			<p class="border-t px-3 py-1.5 text-[10px] text-destructive">
 				{errorCount}
-				{errorCount === 1 ? 'upload' : 'uploads'} failed — no data left this device.
+				{errorCount === 1 ? 'upload' : 'uploads'} failed - no data left this device.
 			</p>
 		{/if}
 	</div>

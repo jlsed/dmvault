@@ -11,12 +11,22 @@
 	import UserFilters from '$lib/features/users/components/UserFilters.svelte';
 	import UserSort from '$lib/features/users/components/UserSort.svelte';
 	import UserSheet from '$lib/features/users/components/UserSheet.svelte';
+	import ArchiveUserDialog from '$lib/features/users/components/ArchiveUserDialog.svelte';
+	import ChangeRoleDialog from '$lib/features/users/components/ChangeRoleDialog.svelte';
+	import ResetPasswordDialog from '$lib/features/users/components/ResetPasswordDialog.svelte';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
 	import { hasPermission } from '$lib/constants/permissions';
-	import { serializeUserSort, USER_SORTABLE_COLUMN_LABELS } from '$lib/features/users/types';
+	import {
+		getUserDisplayName,
+		serializeUserSort,
+		USER_SORTABLE_COLUMN_LABELS
+	} from '$lib/features/users/types';
+	import { canEditTargetRole } from '$lib/features/users/profile';
 	import { navigating, page } from '$app/state';
 	import { invalidate } from '$app/navigation';
+	import { enhance } from '$app/forms';
+	import { toast } from 'svelte-sonner';
 	import { slide } from 'svelte/transition';
 	import { untrack } from 'svelte';
 	import {
@@ -41,9 +51,13 @@
 	const permissions = $derived(data.permissions ?? []);
 	const canCreateUser = $derived(hasPermission(permissions, 'users.create'));
 	const canManageAccess = $derived(hasPermission(permissions, 'permissions.manage'));
+	const canArchiveUsers = $derived(hasPermission(permissions, 'users.archive'));
+	const canResetPasswords = $derived(hasPermission(permissions, 'users.reset_password'));
+	const viewerId = $derived(data.user.id);
+	const viewerRole = $derived(data.profile?.role ?? '');
 
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
-	// True only when leaving this route — search/sort/filter/pagination are
+	// True only when leaving this route, search/sort/filter/pagination are
 	// same-route goto() calls and keep showing skeleton rows instead
 	const isNavigatingAway = $derived(
 		navigating.to !== null && navigating.to.route.id !== page.route.id
@@ -64,6 +78,16 @@
 		state.refreshing = true;
 		await invalidate('db:user-profiles');
 		state.refreshing = false;
+	}
+
+	// ─── Row actions: archive / restore ──────────────────────────────────────
+	// Plain let: read only imperatively (requestSubmit), never rendered. The
+	// $state rune is unusable here, this file has a `state` class instance.
+	let statusForm: HTMLFormElement | undefined;
+
+	function confirmToggleStatus(): void {
+		state.archiving = true;
+		statusForm?.requestSubmit();
 	}
 </script>
 
@@ -250,7 +274,18 @@
 					</Table.Row>
 				{:else}
 					{#each data.users as user (user.user_id)}
-						<UserTableRow {user} {canManageAccess} onQuickView={(u) => state.openQuickView(u)} />
+						<UserTableRow
+							{user}
+							{canManageAccess}
+							canArchive={canArchiveUsers}
+							canResetPassword={canResetPasswords}
+							canChangeRole={canEditTargetRole({ id: viewerId, role: viewerRole }, user.user_id)}
+							isSelf={user.user_id === viewerId}
+							onQuickView={(u) => state.openQuickView(u)}
+							onArchive={(u) => state.openArchive(u)}
+							onResetPassword={(u) => state.openReset(u)}
+							onChangeRole={(u) => state.openRole(u)}
+						/>
 					{/each}
 				{/if}
 			</Table.Body>
@@ -275,3 +310,59 @@
 
 <LoadingOverlay open={isNavigatingAway} label="Loading page…" />
 <UserSheet data={state.selectedUser} bind:sheetOpen={state.sheetOpen} />
+
+<!-- Hidden archive/restore form (mirrors the profile page's setUserStatus) -->
+<form
+	bind:this={statusForm}
+	method="POST"
+	action="?/setUserStatus"
+	class="hidden"
+	use:enhance={() => {
+		const target = state.archiveTarget;
+		return async ({ result }) => {
+			state.archiving = false;
+			if (result.type === 'failure') {
+				toast.error(
+					(result.data?.statusError as string | undefined) ?? 'Failed to update the account status.'
+				);
+				return;
+			}
+			if (result.type === 'error') {
+				toast.error(result.error?.message ?? 'An unexpected error occurred.');
+				return;
+			}
+			state.closeArchive();
+			toast.success(target?.is_active ? 'Account archived.' : 'Account restored.');
+			await invalidate('db:user-profiles');
+		};
+	}}
+>
+	<input type="hidden" name="user_id" value={state.archiveTarget?.user_id ?? ''} />
+	<input
+		type="hidden"
+		name="status"
+		value={state.archiveTarget?.is_active ? 'archived' : 'active'}
+	/>
+</form>
+
+<ArchiveUserDialog
+	bind:open={state.archiveOpen}
+	userName={state.archiveTarget ? getUserDisplayName(state.archiveTarget) : ''}
+	isActive={state.archiveTarget?.is_active ?? false}
+	submitting={state.archiving}
+	onConfirm={confirmToggleStatus}
+	onCancel={() => state.closeArchive()}
+/>
+
+<ChangeRoleDialog
+	bind:open={state.roleOpen}
+	user={state.roleTarget}
+	availableRoles={data.availableRoles}
+	onClose={() => state.closeRole()}
+/>
+
+<ResetPasswordDialog
+	bind:open={state.resetOpen}
+	user={state.resetTarget}
+	onClose={() => state.closeReset()}
+/>

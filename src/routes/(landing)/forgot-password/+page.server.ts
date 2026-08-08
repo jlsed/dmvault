@@ -13,14 +13,14 @@ export const actions = {
 		const form = await superValidate(request, zod(forgotPasswordSchema));
 		if (!form.valid) return fail(400, { form });
 
-		// Server-initiated recovery uses PKCE — the code verifier lives in the
+		// Server-initiated recovery uses PKCE - the code verifier lives in the
 		// SSR cookies, so the email link must land on the server-side
 		// /auth/confirm endpoint (not the client-side /auth/callback page).
 		const { error } = await supabase.auth.resetPasswordForEmail(form.data.email, {
 			redirectTo: `${url.origin}/auth/confirm?type=recovery`
 		});
 
-		// Always report success — even for unknown emails or provider errors —
+		// Always report success, even for unknown emails or provider errors,
 		// to prevent account enumeration.
 		if (error) {
 			console.error('Forgot password error:', error);

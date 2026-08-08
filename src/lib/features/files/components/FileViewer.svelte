@@ -101,7 +101,7 @@
 				{/if}
 			</Dialog.Title>
 			<Dialog.Description
-				>Decrypted in your browser — plaintext never touches the server.</Dialog.Description
+				>Decrypted in your browser - plaintext never touches the server.</Dialog.Description
 			>
 		</Dialog.Header>
 

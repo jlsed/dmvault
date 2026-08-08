@@ -5,7 +5,7 @@
 	import type { InvoiceClientOption } from '../create';
 
 	/**
-	 * Searchable client picker — fuzzy-matches display name, TIN, and email.
+	 * Searchable client picker - fuzzy-matches display name, TIN, and email.
 	 * Surfaces each client's TIN status inline so billing staff can spot
 	 * BIR-incomplete records before selecting them.
 	 */

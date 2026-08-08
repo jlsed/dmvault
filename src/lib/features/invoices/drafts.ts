@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { LINE_ITEM_TYPES, type LineItemDraft } from './create';
 
 /**
- * New-invoice draft persistence — a single localStorage JSON snapshot
+ * New-invoice draft persistence - a single localStorage JSON snapshot
  * (no IndexedDB tier: unlike the intake wizard there are no staged files).
  * Keys are namespaced per user so staff sharing a browser never see each
  * other's in-progress invoices.
@@ -52,7 +52,7 @@ export function saveInvoiceDraft(userId: string, draft: InvoiceDraft): void {
 	try {
 		localStorage.setItem(invoiceDraftKey(userId), JSON.stringify(draft));
 	} catch (e) {
-		// Quota errors are non-fatal — the form still works, the draft just
+		// Quota errors are non-fatal - the form still works, the draft just
 		// stops persisting until storage frees up.
 		console.warn('Failed to persist invoice draft:', e);
 	}
@@ -62,7 +62,7 @@ export function clearInvoiceDraft(userId: string): void {
 	try {
 		localStorage.removeItem(invoiceDraftKey(userId));
 	} catch {
-		/* storage unavailable — nothing to clear */
+		/* storage unavailable - nothing to clear */
 	}
 }
 

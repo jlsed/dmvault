@@ -56,7 +56,7 @@
 	);
 
 	// Re-sync the section whenever the server load refreshes (upload, revision,
-	// archive, rename) — server data remains the source of truth.
+	// archive, rename) - server data remains the source of truth.
 	$effect(() => {
 		const currentFiles = files;
 		const currentDeks = deks;

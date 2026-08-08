@@ -54,7 +54,7 @@ describe('verifyLedgerChain', () => {
 		const result = verifyLedgerChain(chain, sign);
 		expect(result.valid).toBe(false);
 		expect(result.firstBrokenSequence).toBe(3);
-		// v3 fails the recompute; v4 fails too — its stored previous_block still
+		// v3 fails the recompute; v4 fails too - its stored previous_block still
 		// points to v3's ORIGINAL hash, so the link mismatch is surfaced.
 		expect(result.blocks.map((b) => b.ok)).toEqual([true, true, false, false]);
 	});

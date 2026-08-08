@@ -21,7 +21,7 @@
 		unit,
 		color = 'hsl(217, 91%, 60%)',
 		current,
-		emptyHint = 'Collecting samples — the 15-minute cron probe populates this chart.'
+		emptyHint = 'Collecting samples - the 15-minute cron probe populates this chart.'
 	}: Props = $props();
 
 	const W = 260;
@@ -32,7 +32,7 @@
 	const hasData = $derived(series.some((v) => v !== null));
 
 	function fmt(v: number | null): string {
-		if (v === null) return '—';
+		if (v === null) return 'N/A';
 		return unit === 'ms' ? formatMs(v) : String(Math.round(v));
 	}
 </script>

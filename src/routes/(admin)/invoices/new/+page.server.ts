@@ -103,7 +103,7 @@ export const actions = {
 		}
 		const payload = parsed.data;
 
-		// The application must belong to the chosen client — the combobox
+		// The application must belong to the chosen client - the combobox
 		// enforces this in the UI, but the payload itself is never trusted.
 		const { data: application, error: appError } = await supabase
 			.schema('api')
@@ -125,7 +125,7 @@ export const actions = {
 			});
 		}
 
-		// VAT is always computed server-side — never trust client arithmetic.
+		// VAT is always computed server-side - never trust client arithmetic.
 		const breakdown = computeVatBreakdown(payload.line_items);
 
 		const { data: invoice, error: invoiceError } = await supabase
@@ -209,7 +209,7 @@ export const actions = {
 			return fail(400, { message: parsed.error.issues[0]?.message ?? 'Invalid TIN.' });
 		}
 
-		// Server-computed audit diff — the client never supplies the old value.
+		// Server-computed audit diff - the client never supplies the old value.
 		const { data: current, error: fetchError } = await supabase
 			.schema('api')
 			.from('client_profiles')

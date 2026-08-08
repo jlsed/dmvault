@@ -19,7 +19,7 @@ export const STEP_DESCRIPTIONS = [
 
 /**
  * Form-facing snapshot of one staged upload. `id` correlates the in-memory
- * File with its IndexedDB draft blob — it is never sent to the server.
+ * File with its IndexedDB draft blob - it is never sent to the server.
  */
 export interface StagedFile {
 	id: string;
@@ -257,7 +257,7 @@ export function getStepIssues(
 
 export const DRAFT_VERSION = 1;
 
-/** JSON-serializable draft — File blobs live in IndexedDB, correlated by id. */
+/** JSON-serializable draft - File blobs live in IndexedDB, correlated by id. */
 export interface IntakeDraft {
 	version: number;
 	savedAt: string;

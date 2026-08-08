@@ -667,6 +667,14 @@
       `/files/[id]` ("View Client Details" keeps `/client/[id]`). New: `vault.ts` pure helpers
       (+16 unit tests), `ClientVaultState` companion, 9 components. check/lint/test(515)/build:
       **0 errors**.
+- [x] **Sidebar vault-status card** (2026-08-08): the "Zero-knowledge encryption" mini card in
+      `AppSidebar.svelte` now shows the live vault session state. New
+      `crypto/vault-session.svelte.ts` — global reactive `$state` mirror of the WASM-held unlock
+      flag (SSR-safe: `unlock_vault` is browser-only, so it can never be `true` server-side);
+      `crypto/vault.ts` writes through at every session boundary (password unlock, `autoUnlock`
+      after key bootstrap, `lockVault()` on logout); the sidebar pre-inits WASM and syncs on
+      mount (same pattern as `/files/[id]`). Card: emerald dot/icon + "Vault open" vs amber dot
+      + "Vault locked", `aria-live="polite"`. check/lint/test(513): **0 errors**.
 
 
 ## Immediate Next Steps

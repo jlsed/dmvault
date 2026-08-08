@@ -10,7 +10,7 @@
 	import { IconChecks, IconClockDollar } from '@tabler/icons-svelte';
 
 	/**
-	 * AR aging breakdown — open receivables bucketed by days past due. Clicking a
+	 * AR aging breakdown - open receivables bucketed by days past due. Clicking a
 	 * bucket toggles the table's `aging` filter (the same helper feeds both, so
 	 * counts always match the filtered rows). Bucket amounts sum to the "Total
 	 * Outstanding" headline metric.
@@ -75,7 +75,7 @@
 			class="mt-4 flex items-center gap-2 rounded-lg border border-dashed border-border/70 bg-muted/30 px-4 py-6 text-sm text-muted-foreground"
 		>
 			<IconChecks class="size-4 text-emerald-500" />
-			No open receivables — every issued invoice is settled.
+			No open receivables. Every issued invoice is settled.
 		</div>
 	{:else}
 		<!-- Segmented proportion bar -->

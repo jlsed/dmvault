@@ -34,9 +34,9 @@
 		canRevision: boolean;
 		canShare: boolean;
 		canArchive: boolean;
-		/** Uploader, revisor, or System Admin — gates Rename. */
+		/** Uploader, revisor, or System Admin - gates Rename. */
 		canRename: boolean;
-		/** Uploader or System Admin — gates View Access. */
+		/** Uploader or System Admin - gates View Access. */
 		canManageAccess: boolean;
 		onToggleSelect: () => void;
 		onPreview: () => void;

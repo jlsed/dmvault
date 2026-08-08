@@ -21,7 +21,7 @@
 >
 	<div class="w-full max-w-sm">
 		{#if data.mfaRequired}
-			<!-- Recovery sessions are AAL1 — elevate to AAL2 before the password
+			<!-- Recovery sessions are AAL1 - elevate to AAL2 before the password
 			     update is allowed (Supabase MFA requirement). -->
 			<div class="flex w-full max-w-sm flex-col gap-6">
 				<div class="flex flex-col items-center gap-2 text-center">

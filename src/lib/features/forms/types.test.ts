@@ -10,7 +10,7 @@ import {
 
 // ─── getStepIssues ───────────────────────────────────────────────────────────
 
-describe('getStepIssues — step 0 (client)', () => {
+describe('getStepIssues - step 0 (client)', () => {
 	it('requires a client type when nothing is set', () => {
 		const issues = getStepIssues(0, emptyClientForm(), emptyApplicationForm(), [], false);
 		expect(issues).toHaveLength(1);
@@ -57,7 +57,7 @@ describe('getStepIssues — step 0 (client)', () => {
 	});
 });
 
-describe('getStepIssues — steps 1–3', () => {
+describe('getStepIssues - steps 1-3', () => {
 	const filledClient = { ...emptyClientForm(), clientId: crypto.randomUUID() };
 
 	it('requires title and type on step 1', () => {

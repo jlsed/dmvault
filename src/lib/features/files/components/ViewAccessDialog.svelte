@@ -52,7 +52,7 @@
 				name: user
 					? formatName(user.first_name ?? '', user.middle_name, user.last_name ?? '')
 					: 'Unknown user',
-				role: user?.role ?? '—',
+				role: user?.role ?? 'N/A',
 				grantedAt: formatDate(entry.created_at)
 			};
 		});

@@ -19,7 +19,7 @@ import { insertAuditLog } from '$lib/server/services/audit';
 import { createEphemeralClient } from '$lib/server/supabase/server';
 import { formatName } from '$lib/utils/formatter';
 
-/** Display name for audit trails — profile name, falling back to email. */
+/** Display name for audit trails, profile name, falling back to email. */
 async function resolveActorName(supabase: SupabaseClient, session: Session): Promise<string> {
 	const { data: profile } = await supabase
 		.schema('api')
@@ -66,8 +66,8 @@ export const load = (async ({ locals: { supabase, safeGetSession }, parent }) =>
 	const verifiedTotp = (factors?.totp ?? []).filter((f) => f.status === 'verified');
 	const mfaEnrolledAt = verifiedTotp.map((f) => f.created_at).sort()[0] ?? null;
 
-	// Sessions + personal audit trail — degrade gracefully (page still renders
-	// the security cards if either read fails).
+	// Sessions + personal audit trail, degrade gracefully (page still renders
+	// profile + security actions even if feed read fails).
 	let sessions: Awaited<ReturnType<typeof enrichSessions>> = [];
 	try {
 		const raw = await fetchMySessions(supabase);
@@ -235,7 +235,7 @@ export const actions = {
 
 		return message(
 			form,
-			'Password changed. Other devices were signed out — this device stays signed in.'
+			'Password changed. Other devices were signed out - this device stays signed in.'
 		);
 	},
 

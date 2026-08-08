@@ -18,7 +18,7 @@ export type FileCategory = (typeof FILE_CATEGORIES)[number];
 
 /**
  * Mirrors `private.file_metadata` via `api.file_metadata` (unarchived rows).
- * Everything here is ciphertext-adjacent metadata — no plaintext, no keys.
+ * Everything here is ciphertext-adjacent metadata - no plaintext, no keys.
  */
 export const FileMetadataSchema = z.object({
 	file_id: z.uuid(),
@@ -45,7 +45,7 @@ export interface ApplicationFile extends FileMetadata {
 	uploader_name: string;
 }
 
-/** Mirrors `private.file_dek` — a wrapped DEK grant (never the raw DEK). */
+/** Mirrors `private.file_dek` - a wrapped DEK grant (never the raw DEK). */
 export const FileDekSchema = z.object({
 	dek_id: z.uuid(),
 	file_id: z.uuid(),
@@ -58,7 +58,7 @@ export const FileDekSchema = z.object({
 
 export type FileDek = z.infer<typeof FileDekSchema>;
 
-/** Mirrors `private.file_ledger` — one block per version, hash-chained. */
+/** Mirrors `private.file_ledger` - one block per version, hash-chained. */
 export const FileLedgerSchema = z.object({
 	block_id: z.uuid(),
 	file_id: z.uuid(),
@@ -73,7 +73,7 @@ export const FileLedgerSchema = z.object({
 
 export type FileLedger = z.infer<typeof FileLedgerSchema>;
 
-/** Row of `api.list_key_directory()` — a valid share/encrypt recipient. */
+/** Row of `api.list_key_directory()` - a valid share/encrypt recipient. */
 export const KeyDirectoryEntrySchema = z.object({
 	user_id: z.uuid(),
 	public_key: z.string(),
@@ -262,7 +262,7 @@ export const ClientVaultProfileSchema = z.object({
 export type ClientVaultProfile = z.infer<typeof ClientVaultProfileSchema>;
 
 /**
- * Application row backing one vault section. Richer than `ClientFiling` —
+ * Application row backing one vault section. Richer than `ClientFiling` -
  * the dropzone needs `team_assigned` to resolve auto-share recipients.
  */
 export const ClientVaultApplicationSchema = z.object({

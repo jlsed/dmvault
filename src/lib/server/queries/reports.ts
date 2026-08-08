@@ -15,9 +15,9 @@ import { getPresetRange, REPORT_PRESETS, type ReportPreset } from '$lib/features
 export interface ReportQuery {
 	report: ReportType;
 	preset: ReportPreset;
-	/** 'YYYY-MM' — only meaningful when preset = 'specific-month'. */
+	/** 'YYYY-MM' - only meaningful when preset = 'specific-month'. */
 	month: string | null;
-	/** Explicit bounds — only meaningful when preset = 'custom'. */
+	/** Explicit bounds - only meaningful when preset = 'custom'. */
 	from: string | null;
 	to: string | null;
 	/** Resolved effective range (falls back to this month on bad input). */
@@ -49,7 +49,7 @@ export function parseReportQuery(searchParams: URLSearchParams, today: Date): Re
 
 	const range =
 		getPresetRange(preset, today, { monthKey: month, from, to }) ??
-		// Unresolvable preset inputs (e.g. specific-month without a month) — fall
+		// Unresolvable preset inputs (e.g. specific-month without a month) - fall
 		// back to the default window rather than erroring the page.
 		(getPresetRange('this-month', today) as ReportRange);
 

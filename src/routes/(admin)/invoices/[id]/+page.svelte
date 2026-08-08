@@ -20,12 +20,12 @@
 	let { data }: PageProps = $props();
 
 	const invoice = $derived(data.invoice);
-	// The invoice id is stable for the lifetime of this page — capture once.
+	// The invoice id is stable for the lifetime of this page - capture once.
 	const pageState = new InvoiceDetailPageState(untrack(() => data.invoice));
 
 	const balance = $derived(getInvoiceBalance(invoice));
 	const agingAlertDays = $derived(getAgingAlertDays(invoice));
-	// Terminal statuses hide every action — nothing left to do on the invoice.
+	// Terminal statuses hide every action - nothing left to do on the invoice.
 	const actionsHidden = $derived(
 		invoice.status === 'Paid' || invoice.status === 'Cancelled' || invoice.status === 'Void'
 	);
@@ -40,7 +40,7 @@
 			</Button>
 			<div>
 				<div class="flex flex-wrap items-center gap-2">
-					<h1 class="font-mono text-lg font-bold">{invoice.invoice_number ?? '—'}</h1>
+					<h1 class="font-mono text-lg font-bold">{invoice.invoice_number ?? 'N/A'}</h1>
 					<InvoiceStatusBadge status={invoice.status} />
 					<AgingAlertBadge days={agingAlertDays} />
 				</div>
