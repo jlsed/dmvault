@@ -56,7 +56,7 @@
 			<p class="mt-1 text-xs text-muted-foreground">
 				{clientName}
 				<span class="text-muted-foreground/60">·</span>
-				<span class="font-mono">{application.application_number ?? 'No App #'}</span>
+				<span class="font-mono">{application.application_number ?? 'No IPOPHIL ID'}</span>
 			</p>
 		</div>
 

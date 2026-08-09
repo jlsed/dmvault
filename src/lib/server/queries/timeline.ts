@@ -22,7 +22,7 @@ import {
 } from '$lib/features/timeline/types';
 import { todayLocalISO, type MonthRef } from '$lib/features/timeline/helpers';
 
-export const TIMELINE_PAGE_SIZE = 10;
+export const TIMELINE_PAGE_SIZE = 3;
 
 export interface TimelineQueryParams {
 	page: number;

@@ -5,6 +5,7 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Label } from '$lib/shadcn/components/ui/label';
+	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import { Textarea } from '$lib/shadcn/components/ui/textarea';
 	import DatePicker from '$lib/shared/components/DatePicker.svelte';
 	import { sortAssigneesForTeam } from '../helpers';
@@ -34,6 +35,7 @@
 	let description = $state('');
 	let assignedTo = $state(UNASSIGNED);
 	let dueDate = $state<string | null>(null);
+	let submitting = $state(false);
 
 	const sortedAssignees = $derived(sortAssigneesForTeam(assignees, teamAssigned));
 	const assigneeLabel = $derived(
@@ -52,6 +54,7 @@
 		description = '';
 		assignedTo = UNASSIGNED;
 		dueDate = null;
+		submitting = false;
 	}
 </script>
 
@@ -74,6 +77,7 @@
 			method="POST"
 			action="?/addTask"
 			use:enhance={timelineEnhance({
+				onSubmittingChange: (s) => (submitting = s),
 				onSuccess: () => {
 					open = false;
 				}
@@ -144,8 +148,16 @@
 			</div>
 
 			<Dialog.Footer>
-				<Button variant="outline" type="button" onclick={() => (open = false)}>Cancel</Button>
-				<Button type="submit" disabled={title.trim() === ''}>Add Task</Button>
+				<Button variant="outline" type="button" disabled={submitting} onclick={() => (open = false)}>
+					Cancel
+				</Button>
+				<Button type="submit" disabled={title.trim() === '' || submitting}>
+					{#if submitting}
+						<Spinner data-icon="inline-start" /> Adding…
+					{:else}
+						Add Task
+					{/if}
+				</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

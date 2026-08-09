@@ -4,6 +4,8 @@ import type { SubmitFunction } from '@sveltejs/kit';
 interface TimelineEnhanceOptions {
 	/** Runs after a successful action (e.g. close the dialog, exit edit mode). */
 	onSuccess?: () => void;
+	/** Fires true when the request starts, false when the result arrives (double-submit guard). */
+	onSubmittingChange?: (submitting: boolean) => void;
 }
 
 /**
@@ -13,7 +15,9 @@ interface TimelineEnhanceOptions {
  */
 export function timelineEnhance(options: TimelineEnhanceOptions = {}): SubmitFunction {
 	return () => {
+		options.onSubmittingChange?.(true);
 		return async ({ result, update }) => {
+			options.onSubmittingChange?.(false);
 			if (result.type === 'failure') {
 				const message = (result.data as { formError?: string } | undefined)?.formError;
 				toast.error(message ?? 'Something went wrong. Please try again.');
