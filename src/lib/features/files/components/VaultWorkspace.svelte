@@ -30,6 +30,7 @@
 	import ShareFileDialog from './ShareFileDialog.svelte';
 	import ShareAllFilesDialog from './ShareAllFilesDialog.svelte';
 	import VerifyIntegrityDialog from './VerifyIntegrityDialog.svelte';
+	import FileIntegrityScanDialog from './FileIntegrityScanDialog.svelte';
 	import ViewAccessDialog from './ViewAccessDialog.svelte';
 	import RenameFileDialog from './RenameFileDialog.svelte';
 	import ArchiveFileDialog from './ArchiveFileDialog.svelte';
@@ -173,6 +174,7 @@
 		share: (file) => vault.withVault(() => vault.openShare(file)),
 		viewAccess: (file) => vault.openAccess(file),
 		verify: (file) => vault.openVerify(file),
+		integrityScan: (file) => vault.withVault(() => vault.openScan(file)),
 		rename: (file) => vault.openRename(file),
 		archive: (file) => vault.openArchive(file),
 		viewLineage: (file) => vault.openLineage(file),
@@ -327,6 +329,12 @@
 	bind:open={vault.verifyOpen}
 	file={vault.verifyFile}
 	onClose={() => (vault.verifyOpen = false)}
+/>
+<FileIntegrityScanDialog
+	bind:open={vault.scanOpen}
+	file={vault.scanFile}
+	dek={vault.scanFile ? vault.dekFor(vault.scanFile.file_id) : undefined}
+	onClose={() => (vault.scanOpen = false)}
 />
 <ViewAccessDialog
 	bind:open={vault.accessOpen}

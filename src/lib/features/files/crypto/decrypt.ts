@@ -21,6 +21,8 @@ export interface DecryptedPayload {
 	blob: Blob;
 	/** False when the decrypted bytes' SHA-256 differs from original_hash. */
 	hashMatches: boolean;
+	/** SHA-256 hex of the decrypted bytes, computed inside WASM during decrypt. */
+	fileHashHex: string;
 }
 
 export async function decryptFile(params: {
@@ -62,6 +64,7 @@ export async function decryptFile(params: {
 		}
 
 		const hashMatches = result.file_hash_hex === file.original_hash;
+		const fileHashHex = result.file_hash_hex;
 		const decryptedData = new Uint8Array(result.decrypted_data);
 		const blob = new Blob([decryptedData.buffer], { type: file.mime_type });
 		result.free();
@@ -70,7 +73,7 @@ export async function decryptFile(params: {
 			eventType: FILE_AUDIT_EVENTS.decrypt,
 			details: `decrypted file "${file.file_name}" (v${file.current_version})`
 		});
-		return { success: true, data: { blob, hashMatches } };
+		return { success: true, data: { blob, hashMatches, fileHashHex } };
 	} catch (e) {
 		return { success: false, error: e instanceof Error ? e.message : 'Decryption failed.' };
 	}

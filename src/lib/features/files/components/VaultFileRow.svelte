@@ -22,6 +22,7 @@
 		IconPhoto,
 		IconShare,
 		IconShieldCheck,
+		IconShieldSearch,
 		IconUsers
 	} from '@tabler/icons-svelte';
 
@@ -46,6 +47,7 @@
 		onShare: () => void;
 		onViewAccess: () => void;
 		onVerify: () => void;
+		onIntegrityScan: () => void;
 		onRename: () => void;
 		onArchive: () => void;
 		onViewLineage: () => void;
@@ -69,6 +71,7 @@
 		onShare,
 		onViewAccess,
 		onVerify,
+		onIntegrityScan,
 		onRename,
 		onArchive,
 		onViewLineage
@@ -239,6 +242,9 @@
 				</DropdownMenu.Item>
 				<DropdownMenu.Item onclick={onVerify}>
 					<IconShieldCheck /> Verify Integrity
+				</DropdownMenu.Item>
+				<DropdownMenu.Item disabled={!canDownload || !hasDek} onclick={onIntegrityScan}>
+					<IconShieldSearch /> File Integrity Scan
 				</DropdownMenu.Item>
 			</DropdownMenu.Group>
 			<DropdownMenu.Separator />

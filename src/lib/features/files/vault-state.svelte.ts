@@ -83,6 +83,8 @@ export class VaultWorkspaceState {
 	batchShareOpen = $state(false);
 	verifyOpen = $state(false);
 	verifyFile = $state<ApplicationFile | null>(null);
+	scanOpen = $state(false);
+	scanFile = $state<ApplicationFile | null>(null);
 	accessOpen = $state(false);
 	accessFile = $state<ApplicationFile | null>(null);
 	renameOpen = $state(false);
@@ -361,6 +363,11 @@ export class VaultWorkspaceState {
 	openVerify(file: ApplicationFile): void {
 		this.verifyFile = file;
 		this.verifyOpen = true;
+	}
+
+	openScan(file: ApplicationFile): void {
+		this.scanFile = file;
+		this.scanOpen = true;
 	}
 
 	openAccess(file: ApplicationFile): void {

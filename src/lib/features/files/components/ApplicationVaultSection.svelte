@@ -24,6 +24,7 @@
 		share(file: ApplicationFile): void;
 		viewAccess(file: ApplicationFile): void;
 		verify(file: ApplicationFile): void;
+		integrityScan(file: ApplicationFile): void;
 		rename(file: ApplicationFile): void;
 		archive(file: ApplicationFile): void;
 		viewLineage(file: ApplicationFile): void;
@@ -248,6 +249,7 @@
 								onShare={() => handlers.share(file)}
 								onViewAccess={() => handlers.viewAccess(file)}
 								onVerify={() => handlers.verify(file)}
+								onIntegrityScan={() => handlers.integrityScan(file)}
 								onRename={() => handlers.rename(file)}
 								onArchive={() => handlers.archive(file)}
 								onViewLineage={() => handlers.viewLineage(file)}
