@@ -188,8 +188,8 @@
 	}
 </script>
 
-<!-- Document toolbar (sticky - it stays reachable over long vaults) -->
-<Card.Root class="sticky top-4 z-20 gap-0 overflow-hidden py-0 shadow-md">
+<!-- Document toolbar (sticky below the h-16 navbar - it stays reachable over long vaults) -->
+<Card.Root class="sticky top-20 z-20 gap-0 overflow-hidden py-0 shadow-md">
 	<VaultDocumentsToolbar
 		searchQuery={vault.searchDraft}
 		categories={presentCategories}

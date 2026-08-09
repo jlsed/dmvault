@@ -14,21 +14,26 @@
 		IconChevronDown,
 		IconLogout,
 		IconMoon,
+		IconSearch,
 		IconSun,
-		IconUserCog
+		IconUserCog,
+		IconX
 	} from '@tabler/icons-svelte';
 	import { mode, toggleMode } from 'mode-watcher';
 	import { lockVault } from '$lib/features/files/crypto/vault';
 	import NotificationBell from '$lib/features/notifications/components/NotificationBell.svelte';
+	import UniversalSearch from '$lib/features/search/components/UniversalSearch.svelte';
 
 	interface Props {
 		user: User;
 		profile: UserProfile | null;
+		permissions: string[];
 	}
 
-	let { user, profile }: Props = $props();
+	let { user, profile, permissions }: Props = $props();
 
 	let loggingOut = $state(false);
+	let mobileSearchOpen = $state(false);
 
 	const title = $derived(getNavTitle(page.url.pathname));
 	const displayName = $derived(
@@ -39,16 +44,42 @@
 		const last = profile?.last_name?.[0] ?? '';
 		return (first + last || (user.email?.[0] ?? '?')).toUpperCase();
 	});
+
+	// Any navigation (search result picked, sidebar link) closes the mobile search row.
+	$effect(() => {
+		if (page.url.pathname) mobileSearchOpen = false;
+	});
 </script>
 
+<!-- z-50 keeps the navbar (and the UniversalSearch dropdown inside it) above page-level
+	 sticky chrome: vault toolbar (z-20), new-filing bar (z-30), edit docks (z-40).
+	 Portaled overlays (dialogs, sheets, select/dropdown content) still paint above
+	 it via DOM order at the same z-50. -->
 <header
-	class="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b border-border/40 bg-background/80 px-4 backdrop-blur-md"
+	class="sticky top-0 z-50 flex h-16 shrink-0 items-center gap-2 border-b border-border/40 bg-background/80 px-4 backdrop-blur-md"
 >
 	<Sidebar.Trigger class="-ms-1" />
 	<Separator orientation="vertical" class="me-2 data-[orientation=vertical]:h-4" />
 	<h1 class="font-heading text-lg font-semibold">{title}</h1>
 
+	<div class="hidden flex-1 justify-center px-4 md:flex">
+		<UniversalSearch {permissions} />
+	</div>
+
 	<div class="ms-auto flex items-center gap-2">
+		<Button
+			variant="ghost"
+			size="icon"
+			class="md:hidden"
+			aria-label={mobileSearchOpen ? 'Close search' : 'Search'}
+			onclick={() => (mobileSearchOpen = !mobileSearchOpen)}
+		>
+			{#if mobileSearchOpen}
+				<IconX class="size-5" />
+			{:else}
+				<IconSearch class="size-5" />
+			{/if}
+		</Button>
 		<NotificationBell userId={user.id} />
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
@@ -125,6 +156,14 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</div>
+	<!-- Mobile search row: drops down over the page below the sticky header -->
+	{#if mobileSearchOpen}
+		<div
+			class="absolute inset-x-0 top-full border-b border-border/40 bg-background/95 px-4 py-2 backdrop-blur-md md:hidden"
+		>
+			<UniversalSearch {permissions} class="max-w-none" autofocus shortcut={false} />
+		</div>
+	{/if}
 </header>
 
 <LoadingOverlay open={loggingOut} label="Signing you out…" />

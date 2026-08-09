@@ -128,7 +128,7 @@
 
 					<!-- Right: sticky live preview -->
 					<div class="w-full shrink-0 xl:w-96">
-						<div class="sticky top-6">
+						<div class="sticky top-22">
 							<InvoicePreviewPane
 								values={pageState.form}
 								dirty={pageState.editing && pageState.dirty}

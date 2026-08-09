@@ -101,7 +101,7 @@
 
 		<!-- Right: sticky payment rail -->
 		<div class="w-full shrink-0 xl:w-80">
-			<div class="sticky top-6 space-y-4">
+			<div class="sticky top-22 space-y-4">
 				<PaymentSummaryCard {invoice} />
 				<PaymentHistoryCard
 					payments={data.payments}
