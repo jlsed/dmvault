@@ -138,6 +138,13 @@ export type CryptoResult<T = undefined> =
 /** Supabase Storage bucket holding encrypted application file blobs. */
 export const FILE_BUCKET = 'application-files';
 
+/**
+ * Maximum plaintext file size accepted for upload (20 MiB). Enforced BEFORE
+ * encryption: the whole file is buffered into WASM memory, so oversize files
+ * must be rejected before their bytes are ever read.
+ */
+export const MAX_FILE_SIZE_BYTES = 20 * 1024 ** 2;
+
 /** Schema for client profile rows fetched on the /files page with application teams. */
 export const ClientProfileWithAppsSchema = z.object({
 	client_id: z.uuid(),

@@ -12,12 +12,14 @@ import * as wasm from '$lib/pkg/rust';
 import {
 	FILE_BUCKET,
 	FILE_AUDIT_EVENTS,
+	MAX_FILE_SIZE_BYTES,
 	type CryptoResult,
 	type FileCategory,
 	type FileDek,
 	type FileMetadata,
 	type KeyDirectoryEntry
 } from '../types';
+import { fileSizeLimitError } from '../vault';
 import { hexToBytes, initWasm } from './vault';
 import { toBinaryCiphertext } from './ciphertext';
 import { logAudit } from '$lib/services/audit-client';
@@ -61,6 +63,10 @@ export async function uploadEncryptedFile(params: {
 	category?: FileCategory;
 }): Promise<CryptoResult<string>> {
 	const { supabase, applicationId, file, recipients, uploaderId, category } = params;
+	// Size gate first: reject before the file bytes are buffered into WASM.
+	if (file.size > MAX_FILE_SIZE_BYTES) {
+		return { success: false, error: fileSizeLimitError() };
+	}
 	try {
 		await initWasm();
 		const fileId = crypto.randomUUID();
@@ -144,6 +150,10 @@ export async function uploadRevision(params: {
 	uploaderId: string;
 }): Promise<CryptoResult<number>> {
 	const { supabase, file, newFile, myDek, uploaderId } = params;
+	// Size gate first: reject before the file bytes are buffered into WASM.
+	if (newFile.size > MAX_FILE_SIZE_BYTES) {
+		return { success: false, error: fileSizeLimitError() };
+	}
 	try {
 		await initWasm();
 		const data = new Uint8Array(await newFile.arrayBuffer());

@@ -1,5 +1,6 @@
 import { goto, invalidate } from '$app/navigation';
 import { page } from '$app/state';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { toast } from 'svelte-sonner';
 import { SvelteMap, SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
@@ -12,12 +13,19 @@ import type {
 	VaultFileSort,
 	VaultUploadTask
 } from './types';
-import { DEFAULT_VAULT_SORT, FILE_CATEGORIES } from './types';
-import { resolveTeamRecipients } from './vault';
-import { fetchKeyDirectory } from './crypto/share';
+import { DEFAULT_VAULT_SORT, FILE_CATEGORIES, MAX_FILE_SIZE_BYTES } from './types';
+import {
+	buildUploadNotificationMessage,
+	fileSizeLimitError,
+	resolveTeamNotificationRecipients,
+	resolveTeamRecipients
+} from './vault';
+import { fetchKeyDirectory, resolveShareActor } from './crypto/share';
 import { uploadEncryptedFile } from './crypto/upload';
 import { decryptFile, saveBlob } from './crypto/decrypt';
 import { isVaultUnlocked } from './crypto/vault';
+import { notifyUser } from '$lib/services/notification-client';
+import { formatBytes } from '$lib/utils/formatter';
 
 export interface VaultWorkspaceConfig {
 	/** Route invalidation key owning the surrounding file list. */
@@ -215,7 +223,28 @@ export class VaultWorkspaceState {
 		const files = [...fileList];
 		if (files.length === 0) return;
 
-		const tasks: VaultUploadTask[] = files.map((file) => ({
+		// Size gate first: oversize files surface as immediate error tasks and
+		// never enter the encryption queue (their bytes are buffered whole in
+		// WASM memory, so the rejection must precede any read).
+		const accepted: File[] = [];
+		const rejectedTasks: VaultUploadTask[] = [];
+		for (const file of files) {
+			if (file.size > MAX_FILE_SIZE_BYTES) {
+				rejectedTasks.push({
+					id: crypto.randomUUID(),
+					applicationId: app.application_id,
+					applicationTitle: app.title_of_invention,
+					fileName: file.name,
+					size: file.size,
+					status: 'error',
+					error: fileSizeLimitError()
+				});
+			} else {
+				accepted.push(file);
+			}
+		}
+
+		const tasks: VaultUploadTask[] = accepted.map((file) => ({
 			id: crypto.randomUUID(),
 			applicationId: app.application_id,
 			applicationTitle: app.title_of_invention,
@@ -223,9 +252,19 @@ export class VaultWorkspaceState {
 			size: file.size,
 			status: 'encrypting'
 		}));
-		this.uploads = [...this.uploads, ...tasks];
+		this.uploads = [...this.uploads, ...rejectedTasks, ...tasks];
 
-		this.uploadQueue = this.uploadQueue.then(() => this.runUploads(app, files, tasks));
+		if (rejectedTasks.length > 0) {
+			const limit = formatBytes(MAX_FILE_SIZE_BYTES);
+			toast.error(
+				rejectedTasks.length === 1
+					? `"${rejectedTasks[0].fileName}" exceeds the ${limit} size limit.`
+					: `${rejectedTasks.length} files exceed the ${limit} size limit.`
+			);
+		}
+		if (accepted.length === 0) return;
+
+		this.uploadQueue = this.uploadQueue.then(() => this.runUploads(app, accepted, tasks));
 	}
 
 	private async runUploads(
@@ -247,6 +286,7 @@ export class VaultWorkspaceState {
 		}
 
 		let uploaded = 0;
+		const uploadedNames: string[] = [];
 		const failures: string[] = [];
 		for (const [index, file] of files.entries()) {
 			const task = tasks[index];
@@ -260,6 +300,7 @@ export class VaultWorkspaceState {
 			});
 			if (result.success) {
 				uploaded++;
+				uploadedNames.push(file.name);
 				this.updateTask(task.id, 'done');
 			} else {
 				failures.push(`${file.name}: ${result.error}`);
@@ -274,10 +315,41 @@ export class VaultWorkspaceState {
 					: `${uploaded} files uploaded to "${app.title_of_invention}".`,
 				failures.length > 0 ? { description: `${failures.length} failed.` } : undefined
 			);
+			await this.notifyTeamOfUploads(supabase, app, currentUserId, uploadedNames);
 			await invalidate(this.invalidateKey);
 		}
 		if (failures.length > 0) {
 			toast.error('Some uploads failed.', { description: failures[0] });
+		}
+	}
+
+	/**
+	 * Fans out one notification per assigned team member (uploader excluded)
+	 * after a successful upload batch. Best-effort: `notifyUser` swallows its
+	 * own errors, so a failed insert never blocks the upload flow.
+	 */
+	private async notifyTeamOfUploads(
+		supabase: SupabaseClient,
+		app: ClientVaultApplication,
+		uploaderId: string,
+		fileNames: string[]
+	): Promise<void> {
+		const teamRecipients = resolveTeamNotificationRecipients(
+			this.directory ?? [],
+			app.team_assigned,
+			uploaderId
+		);
+		if (teamRecipients.length === 0) return;
+
+		const actor = await resolveShareActor(supabase);
+		const message = buildUploadNotificationMessage(actor.name, app.title_of_invention, fileNames);
+		for (const recipient of teamRecipients) {
+			await notifyUser(supabase, recipient.user_id, {
+				actorId: actor.id,
+				title: fileNames.length === 1 ? 'New File Uploaded' : 'New Files Uploaded',
+				message,
+				link: `/application/${app.application_id}`
+			});
 		}
 	}
 

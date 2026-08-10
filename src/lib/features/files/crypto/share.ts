@@ -111,7 +111,9 @@ export async function shareFileWithUser(params: {
 			actorId: shareActor.id,
 			title: 'File Shared With You',
 			message: `${shareActor.name} shared a file with you: ${file.file_name}`,
-			link: `/files/${file.application_id}`
+			// /files/[id] is the CLIENT vault (client_id), so the application detail
+			// page is the correct deep link for an application-scoped file.
+			link: `/application/${file.application_id}`
 		});
 
 		await logAudit({

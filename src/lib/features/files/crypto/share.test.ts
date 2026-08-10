@@ -111,7 +111,7 @@ describe('shareFileWithUser', () => {
 			actorId: ACTOR_ID,
 			title: 'File Shared With You',
 			message: 'J. P. Sedillo shared a file with you: patent-spec.pdf',
-			link: `/files/${APP_ID}`
+			link: `/application/${APP_ID}`
 		});
 	});
 

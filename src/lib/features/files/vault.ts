@@ -5,6 +5,7 @@
  * Svelte, Supabase, or WASM.
  */
 import { formatBytes } from '$lib/utils/formatter';
+import { MAX_FILE_SIZE_BYTES } from './types';
 import type {
 	ApplicationFile,
 	ClientVaultApplication,
@@ -168,6 +169,46 @@ export function resolveTeamRecipients(
 			)
 		: [];
 	return self ? [self, ...others] : others;
+}
+
+/**
+ * Resolves upload-notification recipients: the application's assigned team
+ * only, minus the uploader. Unlike `resolveTeamRecipients` (encryption
+ * access), System Admins are NOT notified unless they hold the team role.
+ * Empty when the application has no team assigned.
+ */
+export function resolveTeamNotificationRecipients(
+	directory: KeyDirectoryEntry[],
+	teamAssigned: string | null,
+	currentUserId: string
+): KeyDirectoryEntry[] {
+	if (!teamAssigned) return [];
+	return directory.filter(
+		(entry) => entry.user_id !== currentUserId && entry.role === teamAssigned
+	);
+}
+
+/**
+ * Builds the upload-notification message. File names are human-readable per
+ * the notification convention (no UUIDs); long batches cap at three names
+ * with a "+N more" suffix.
+ */
+export function buildUploadNotificationMessage(
+	actorName: string,
+	applicationTitle: string,
+	fileNames: string[]
+): string {
+	const shown = fileNames.slice(0, 3).join(', ');
+	const extra = fileNames.length - 3;
+	const list = extra > 0 ? `${shown}, +${extra} more` : shown;
+	return fileNames.length === 1
+		? `${actorName} uploaded a file to "${applicationTitle}": ${list}`
+		: `${actorName} uploaded ${fileNames.length} files to "${applicationTitle}": ${list}`;
+}
+
+/** Standard rejection message for oversize uploads (checked pre-encryption). */
+export function fileSizeLimitError(): string {
+	return `File exceeds the ${formatBytes(MAX_FILE_SIZE_BYTES)} size limit.`;
 }
 
 /** One row of the side-by-side version metadata diff. */

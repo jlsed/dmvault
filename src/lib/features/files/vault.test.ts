@@ -8,11 +8,14 @@ import type {
 import {
 	activeCategoriesOf,
 	applicationMatchesQuery,
+	buildUploadNotificationMessage,
 	buildVersionDiffRows,
 	countFilesByCategory,
 	filePassesVaultFilters,
+	fileSizeLimitError,
 	filterAndSortVaultFiles,
 	formatVersionGap,
+	resolveTeamNotificationRecipients,
 	resolveTeamRecipients,
 	sortVaultFiles,
 	truncateHash
@@ -238,5 +241,56 @@ describe('resolveTeamRecipients', () => {
 	it('returns the team even when the uploader holds no key', () => {
 		const recipients = resolveTeamRecipients(directory, 'Trademark Team', 'ghost');
 		expect(recipients.map((r) => r.user_id)).toEqual(['admin', 'other']);
+	});
+});
+
+// --- Upload notifications ----------------------------------------------------
+
+describe('resolveTeamNotificationRecipients', () => {
+	const directory = [
+		makeEntry({ user_id: 'self', role: 'Patent Team' }),
+		makeEntry({ user_id: 'mate', role: 'Patent Team' }),
+		makeEntry({ user_id: 'admin', role: 'System Admin' }),
+		makeEntry({ user_id: 'other', role: 'Trademark Team' })
+	];
+
+	it('returns assigned team members minus the uploader, excluding System Admins', () => {
+		const recipients = resolveTeamNotificationRecipients(directory, 'Patent Team', 'self');
+		expect(recipients.map((r) => r.user_id)).toEqual(['mate']);
+	});
+
+	it('returns nobody when the application has no team assigned', () => {
+		expect(resolveTeamNotificationRecipients(directory, null, 'self')).toEqual([]);
+	});
+
+	it('matches only the assigned team role', () => {
+		const recipients = resolveTeamNotificationRecipients(directory, 'Trademark Team', 'self');
+		expect(recipients.map((r) => r.user_id)).toEqual(['other']);
+	});
+});
+
+describe('buildUploadNotificationMessage', () => {
+	it('uses the singular form for a single file', () => {
+		expect(buildUploadNotificationMessage('J. Doe', 'Water Filter', ['spec.pdf'])).toBe(
+			'J. Doe uploaded a file to "Water Filter": spec.pdf'
+		);
+	});
+
+	it('lists up to three file names for multi-file batches', () => {
+		expect(
+			buildUploadNotificationMessage('J. Doe', 'Water Filter', ['a.pdf', 'b.pdf', 'c.pdf'])
+		).toBe('J. Doe uploaded 3 files to "Water Filter": a.pdf, b.pdf, c.pdf');
+	});
+
+	it('caps longer batches with a "+N more" suffix', () => {
+		expect(
+			buildUploadNotificationMessage('J. Doe', 'Water Filter', ['a', 'b', 'c', 'd', 'e'])
+		).toBe('J. Doe uploaded 5 files to "Water Filter": a, b, c, +2 more');
+	});
+});
+
+describe('fileSizeLimitError', () => {
+	it('mentions the human-readable limit', () => {
+		expect(fileSizeLimitError()).toBe('File exceeds the 20.0 MB size limit.');
 	});
 });

@@ -14,10 +14,13 @@
 	let { notification, onClose }: Props = $props();
 
 	function openLink(): void {
-		if (notification?.link) {
-			onClose();
-			goto(notification.link);
-		}
+		// Capture the link BEFORE onClose(): closing nulls the parent's
+		// `selected`, and this reactive prop would already read as null by the
+		// time goto() ran. The old order threw a TypeError and never navigated.
+		const link = notification?.link;
+		if (!link) return;
+		onClose();
+		void goto(link);
 	}
 </script>
 
