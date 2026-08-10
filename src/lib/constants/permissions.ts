@@ -31,11 +31,12 @@ export const PERMISSION_KEYS = [
 	'forms.view',
 	'forms.submit',
 	'audit_logs.view',
-	'settings.view',
 	'settings.company',
 	'permissions.manage',
 	'archive.purge',
-	'system.health'
+	'system.health',
+	'system.details',
+	'system.backups'
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];

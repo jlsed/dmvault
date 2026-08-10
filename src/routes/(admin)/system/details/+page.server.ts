@@ -11,7 +11,7 @@ export const load = (async ({ parent, locals: { supabase } }) => {
 	const { permissions } = await parent();
 
 	// Page-level gate, RLS independently enforces the same rule on every read.
-	if (!hasPermission(permissions, 'settings.view')) {
+	if (!hasPermission(permissions, 'system.details')) {
 		error(403, 'You do not have access to company settings.');
 	}
 

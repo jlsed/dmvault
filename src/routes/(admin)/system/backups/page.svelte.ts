@@ -6,7 +6,7 @@ import type {
 } from '$lib/features/backups/types';
 
 /**
- * Companion state for /settings/backups, the schedule draft with dirty
+ * Companion state for /system/backups, the schedule draft with dirty
  * tracking (re-baselined after every accepted save) plus the restore
  * confirmation dialog target.
  */

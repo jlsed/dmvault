@@ -96,15 +96,15 @@ export const adminNav: NavGroup[] = [
 			},
 			{
 				title: 'Company Details',
-				href: '/settings',
+				href: '/system/details',
 				icon: IconBuilding,
-				permission: 'settings.view'
+				permission: 'system.details'
 			},
 			{
 				title: 'Backups & Recovery',
-				href: '/settings/backups',
+				href: '/system/backups',
 				icon: IconDatabaseExport,
-				permission: 'settings.view'
+				permission: 'system.backups'
 			},
 			{
 				title: 'Archives',
@@ -132,6 +132,20 @@ export const routeTitles: Record<string, string> = {
 /** True when `pathname` is exactly `href` or a nested route under it. */
 export function isNavItemActive(pathname: string, href: string): boolean {
 	return pathname === href || pathname.startsWith(href + '/');
+}
+
+/**
+ * The single sidebar href that should render active for `pathname` — the
+ * longest matching item wins, so a nested page never lights up its parent
+ * entry too (e.g. /system/backups must not also highlight a hypothetical
+ * /system item, and /application/timeline highlights only Case Timeline).
+ * Detail pages still light their section (only one prefix matches).
+ */
+export function getActiveNavHref(pathname: string): string | null {
+	const match = adminNavItems
+		.filter((item) => isNavItemActive(pathname, item.href))
+		.sort((a, b) => b.href.length - a.href.length)[0];
+	return match?.href ?? null;
 }
 
 /**

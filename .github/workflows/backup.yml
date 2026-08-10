@@ -2,7 +2,7 @@ name: Automated & Manual Backup (Supabase to Cloudflare R2)
 
 # The cron below NEVER changes — it fires nightly at 02:00 UTC (10:00 Asia/Manila).
 # Whether a scheduled night actually runs a backup is decided at runtime by the
-# `private.backup_schedule` row, editable from the app's /settings/backups page
+# `private.backup_schedule` row, editable from the app's /system/backups page
 # (daily / weekly / monthly / paused). Manual dispatches always run.
 on:
   schedule:
@@ -56,7 +56,7 @@ jobs:
           DUE=false
           REASON="today does not match the $FREQUENCY schedule"
           if [ "$ENABLED" != "t" ]; then
-            REASON="automated backups are paused in /settings/backups"
+            REASON="automated backups are paused in /system/backups"
           elif [ "$FREQUENCY" = "daily" ]; then
             DUE=true
           elif [ "$FREQUENCY" = "weekly" ] && [ "$TODAY_DOW" = "$DAY_OF_WEEK" ]; then

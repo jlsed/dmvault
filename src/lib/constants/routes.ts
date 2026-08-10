@@ -14,7 +14,6 @@ export const protectedRoutes = [
 	'/users',
 	'/invoices',
 	'/reports',
-	'/settings',
 	'/archive',
 	'/system',
 	'/account'

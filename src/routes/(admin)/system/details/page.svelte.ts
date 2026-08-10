@@ -11,7 +11,7 @@ import type {
 import { isValidTin } from '$lib/utils/tin';
 
 /**
- * Companion state for /settings, edit-in-place flow with dirty tracking,
+ * Companion state for /system/details, edit-in-place flow with dirty tracking,
  * inline TIN validation, and a live preview feed. The saved snapshot is
  * re-synced from the accepted form after every successful save.
  */

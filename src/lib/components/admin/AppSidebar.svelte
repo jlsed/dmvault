@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import dmvLogoDark from '$lib/assets/dmv-logo.svg';
 	import dmvLogoLight from '$lib/assets/dmv-logo-light.svg';
-	import { adminNav, filterNavByPermissions, isNavItemActive } from '$lib/constants/navigation';
+	import { adminNav, filterNavByPermissions, getActiveNavHref } from '$lib/constants/navigation';
 	import { initWasm, isVaultUnlocked } from '$lib/features/files/crypto/vault';
 	import { vaultSession } from '$lib/features/files/crypto/vault-session.svelte';
 	import * as Sidebar from '$lib/shadcn/components/ui/sidebar';
@@ -10,6 +10,10 @@
 
 	// Hide pages the user has no view permission for; groups left empty vanish.
 	const visibleNav = $derived(filterNavByPermissions(adminNav, page.data.permissions ?? []));
+
+	// Exactly one button stays lit: the longest matching href (a nested page
+	// must not also highlight its parent sidebar entry).
+	const activeHref = $derived(getActiveNavHref(page.url.pathname));
 
 	// Pre-initialize WASM so the card mirrors the real vault session — the
 	// unlocked key survives client-side navigation in WASM linear memory.
@@ -54,10 +58,7 @@
 					<Sidebar.Menu>
 						{#each group.items as item (item.href)}
 							<Sidebar.MenuItem>
-								<Sidebar.MenuButton
-									isActive={isNavItemActive(page.url.pathname, item.href)}
-									tooltipContent={item.title}
-								>
+								<Sidebar.MenuButton isActive={item.href === activeHref} tooltipContent={item.title}>
 									{#snippet child({ props })}
 										<a href={item.href} {...props}>
 											<item.icon />

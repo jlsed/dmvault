@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { adminNav, canAccessRoute, filterNavByPermissions, getDefaultRoute } from './navigation';
+import {
+	adminNav,
+	canAccessRoute,
+	filterNavByPermissions,
+	getActiveNavHref,
+	getDefaultRoute
+} from './navigation';
 import { PERMISSION_KEYS } from './permissions';
 
 const ALL_PERMISSIONS: string[] = [...PERMISSION_KEYS];
@@ -96,6 +102,15 @@ describe('canAccessRoute', () => {
 		expect(canAccessRoute(['files.view'], '/archive')).toBe(false);
 	});
 
+	it('gates the system pages on their own dedicated keys', () => {
+		expect(canAccessRoute(['system.details'], '/system/details')).toBe(true);
+		expect(canAccessRoute(['system.backups'], '/system/backups')).toBe(true);
+		expect(canAccessRoute(['system.backups'], '/system/details')).toBe(false);
+		expect(canAccessRoute(['system.health'], '/system/backups')).toBe(false);
+		expect(canAccessRoute([], '/system/details')).toBe(false);
+		expect(canAccessRoute([], '/system/backups')).toBe(false);
+	});
+
 	it('always allows personal and session routes', () => {
 		expect(canAccessRoute([], '/account/settings')).toBe(true);
 		expect(canAccessRoute([], '/logout')).toBe(true);
@@ -103,6 +118,29 @@ describe('canAccessRoute', () => {
 
 	it('defaults unmapped routes to allow', () => {
 		expect(canAccessRoute([], '/some/future/page')).toBe(true);
+	});
+});
+
+describe('getActiveNavHref', () => {
+	it('lights the exact item for top-level routes', () => {
+		expect(getActiveNavHref('/dashboard')).toBe('/dashboard');
+		expect(getActiveNavHref('/system/details')).toBe('/system/details');
+		expect(getActiveNavHref('/system/backups')).toBe('/system/backups');
+		expect(getActiveNavHref('/system/health')).toBe('/system/health');
+	});
+
+	it('prefers a nested item over its parent section', () => {
+		// The sidebar must light Case Timeline only, never Applications too.
+		expect(getActiveNavHref('/application/timeline')).toBe('/application/timeline');
+	});
+
+	it('keeps the section lit on detail pages', () => {
+		expect(getActiveNavHref('/client/b47ac10b-58cc-4372-a567-0e02b2c3d479')).toBe('/client');
+		expect(getActiveNavHref('/invoices/new')).toBe('/invoices');
+	});
+
+	it('returns null for routes with no sidebar entry', () => {
+		expect(getActiveNavHref('/account/settings')).toBeNull();
 	});
 });
 
