@@ -77,7 +77,8 @@
 		"@vercel/analytics": "^2.0.1",
 		"@vercel/speed-insights": "^2.0.0",
 		"jspdf": "^4.2.1",
-		"qrcode": "^1.5.4"
+		"qrcode": "^1.5.4",
+		"resend": "^6.18.1"
 	},
 	"overrides": {
 		"cookie": "^0.7.0"

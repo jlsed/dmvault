@@ -92,7 +92,13 @@ export const RestoreOutcomeSchema = z.object({
 	kind: z.enum(['client', 'application', 'file']),
 	id: z.string().uuid(),
 	restored: z.boolean(),
-	reason: z.enum(['not_found', 'no_permission', 'parent_archived']).nullable()
+	reason: z.enum(['not_found', 'no_permission', 'parent_archived']).nullable(),
+	/**
+	 * Display name carried by cascade-restored file rows (un-archived by the
+	 * app→files trigger while restoring their parent application). Absent on
+	 * payload rows, which resolve names client-side from the archive items.
+	 */
+	name: z.string().optional()
 });
 
 export const RestoreOutcomeListSchema = z.array(RestoreOutcomeSchema);

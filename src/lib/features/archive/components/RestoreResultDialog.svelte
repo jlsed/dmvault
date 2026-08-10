@@ -23,7 +23,11 @@
 
 	function nameFor(outcome: RestoreOutcome): string {
 		const found = items.find((i) => i.kind === outcome.kind && i.id === outcome.id);
-		return found?.name ?? `${ARCHIVE_KIND_LABELS[outcome.kind]} ${outcome.id.slice(0, 8)}…`;
+		return (
+			found?.name ??
+			outcome.name ??
+			`${ARCHIVE_KIND_LABELS[outcome.kind]} ${outcome.id.slice(0, 8)}…`
+		);
 	}
 </script>
 

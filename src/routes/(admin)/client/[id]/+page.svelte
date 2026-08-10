@@ -22,6 +22,7 @@
 	const permissions = $derived((page.data.permissions as string[]) ?? []);
 	const canEditClient = $derived(hasPermission(permissions, 'clients.edit'));
 	const canViewApplications = $derived(hasPermission(permissions, 'applications.view'));
+	const canViewFiles = $derived(hasPermission(permissions, 'files.view'));
 
 	const client = $derived(data.client);
 	const clientName = $derived(getClientDisplayName(client));
@@ -89,7 +90,13 @@
 		<input type="hidden" name="payload" value={JSON.stringify(editData)} />
 
 		<!-- Actions Bar -->
-		<ClientActionsToolbar {isEditing} canEdit={canEditClient} onToggleEdit={toggleEdit} />
+		<ClientActionsToolbar
+			{isEditing}
+			clientId={client.client_id}
+			canEdit={canEditClient}
+			{canViewFiles}
+			onToggleEdit={toggleEdit}
+		/>
 
 		<!-- Two-column Detail Cards -->
 		<ClientDetailSections {client} {isEditing} bind:editData />

@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
 
-const { generateLink } = vi.hoisted(() => ({ generateLink: vi.fn() }));
+const { generateLink, sendPasswordResetEmail } = vi.hoisted(() => ({
+	generateLink: vi.fn(),
+	sendPasswordResetEmail: vi.fn()
+}));
 
 vi.mock('$lib/server/supabase/admin', () => ({
 	createServiceClient: () => ({ auth: { admin: { generateLink } } })
 }));
+
+vi.mock('$lib/server/services/email', () => ({ sendPasswordResetEmail }));
 
 const ADMIN_ID = 'a47ac10b-58cc-4372-a567-0e02b2c3d499';
 const TARGET_ID = 'b47ac10b-58cc-4372-a567-0e02b2c3d401';
@@ -269,7 +274,7 @@ describe('resetPassword action', () => {
 		expect(generateLink).not.toHaveBeenCalled();
 	});
 
-	it('generates a recovery link routed through the client callback', async () => {
+	it('emails the recovery link routed through the client callback', async () => {
 		const { supabase, insert } = makeSupabase({ permissions: ['users.reset_password'] });
 		generateLink.mockResolvedValue({
 			data: {
@@ -277,6 +282,7 @@ describe('resetPassword action', () => {
 			},
 			error: null
 		});
+		sendPasswordResetEmail.mockResolvedValue({ success: true });
 
 		const result = await actions.resetPassword(
 			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
@@ -287,10 +293,14 @@ describe('resetPassword action', () => {
 			email: 'ada@example.com',
 			options: { redirectTo: 'http://localhost/auth/callback?type=recovery' }
 		});
-		expect(result).toMatchObject({
-			success: true,
+		// The link goes to the user's inbox, never back to the admin's browser.
+		expect(sendPasswordResetEmail).toHaveBeenCalledWith({
+			to: 'ada@example.com',
+			recipientName: 'Ada Lovelace',
 			resetLink: 'https://supabase.test/auth/v1/verify?token=abc&type=recovery'
 		});
+		expect(result).toMatchObject({ success: true, emailedTo: 'ada@example.com' });
+		expect(result).not.toHaveProperty('resetLink');
 		expect(insert).toHaveBeenCalledWith(
 			expect.objectContaining({ event_type: 'Reset Account Password', severity_level: 'warning' })
 		);
@@ -299,6 +309,25 @@ describe('resetPassword action', () => {
 	it('surfaces provider errors instead of a silent success', async () => {
 		const { supabase, insert } = makeSupabase({ permissions: ['users.reset_password'] });
 		generateLink.mockResolvedValue({ data: null, error: { message: 'rate limited' } });
+
+		const result = await actions.resetPassword(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ status: 500 });
+		expect(sendPasswordResetEmail).not.toHaveBeenCalled();
+		expect(insert).not.toHaveBeenCalled();
+	});
+
+	it('fails without an audit entry when the reset email cannot be sent', async () => {
+		const { supabase, insert } = makeSupabase({ permissions: ['users.reset_password'] });
+		generateLink.mockResolvedValue({
+			data: {
+				properties: { action_link: 'https://supabase.test/auth/v1/verify?token=abc&type=recovery' }
+			},
+			error: null
+		});
+		sendPasswordResetEmail.mockResolvedValue({ success: false, error: 'invalid API key' });
 
 		const result = await actions.resetPassword(
 			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never

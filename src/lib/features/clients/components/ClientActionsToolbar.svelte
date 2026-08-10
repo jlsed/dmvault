@@ -5,11 +5,21 @@
 
 	interface Props {
 		isEditing: boolean;
+		/** Client id used to deep-link into the client's file vault (`/files/[id]`). */
+		clientId: string;
 		canEdit?: boolean;
+		/** Caller holds files.view → show the View Files shortcut. */
+		canViewFiles?: boolean;
 		onToggleEdit: () => void;
 	}
 
-	let { isEditing, canEdit = false, onToggleEdit }: Props = $props();
+	let {
+		isEditing,
+		clientId,
+		canEdit = false,
+		canViewFiles = false,
+		onToggleEdit
+	}: Props = $props();
 </script>
 
 <div class="flex items-center gap-3 rounded-xl border bg-card p-3 text-card-foreground shadow-sm">
@@ -17,11 +27,18 @@
 		Actions
 	</Badge>
 
-	<!-- View Files Button -->
-	<Button variant="outline" size="sm" type="button" class="h-8 gap-2 text-xs font-medium">
-		<Folder class="size-3.5 text-muted-foreground" />
-		View Files
-	</Button>
+	<!-- View Files Button → client vault (/files/[id]) -->
+	{#if canViewFiles}
+		<Button
+			variant="outline"
+			size="sm"
+			href={`/files/${clientId}`}
+			class="h-8 gap-2 text-xs font-medium"
+		>
+			<Folder class="size-3.5 text-muted-foreground" />
+			View Files
+		</Button>
+	{/if}
 
 	<!-- Edit Action Button or Currently Editing Badge -->
 	{#if isEditing}

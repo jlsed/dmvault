@@ -15,6 +15,7 @@ import { getUserDisplayName } from '$lib/features/users/types';
 import { hasPermission } from '$lib/constants/permissions';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { insertAuditLog } from '$lib/server/services/audit';
+import { sendPasswordResetEmail } from '$lib/server/services/email';
 import { formatName } from '$lib/utils/formatter';
 
 const UserIdSchema = z.uuid();
@@ -236,8 +237,9 @@ export const actions = {
 	},
 
 	/**
-	 * Generates a password recovery link for the account. users.reset_password
-	 * gate; archived accounts must be restored first.
+	 * Generates a password recovery link for the account and emails it to the
+	 * user via Resend. users.reset_password gate; archived accounts must be
+	 * restored first.
 	 *
 	 * Why generateLink instead of resetPasswordForEmail: the SSR client uses
 	 * PKCE, so an emailed `?code=` link can only be exchanged with the code
@@ -246,6 +248,8 @@ export const actions = {
 	 * client-side verifier (same mechanics as invite links): it lands on
 	 * /auth/callback with hash-fragment tokens, then routes to /reset-password
 	 * where the recovery-key flow preserves (or rotates) the encryption keys.
+	 * We deliver that action link ourselves through Resend instead of handing
+	 * it to the admin for manual copy-paste.
 	 */
 	resetPassword: async ({
 		request,
@@ -291,15 +295,27 @@ export const actions = {
 			});
 		}
 
+		// Deliver the link straight to the user's inbox; the admin never sees it.
+		const emailResult = await sendPasswordResetEmail({
+			to: target.email,
+			recipientName: getUserDisplayName(target),
+			resetLink: actionLink
+		});
+		if (!emailResult.success) {
+			return fail(500, {
+				resetError: `The recovery link was generated but the email could not be sent: ${emailResult.error}`
+			});
+		}
+
 		const actor = await resolveActorName(supabase, session.user.email);
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
-			details: `${actor.name} generated a password reset link for ${getUserDisplayName(target)} (${target.email})`,
+			details: `${actor.name} emailed a password reset link to ${getUserDisplayName(target)} (${target.email})`,
 			severityLevel: 'warning',
 			ipAddress: clientIp(getClientAddress),
 			eventType: 'Reset Account Password'
 		});
 
-		return { success: true, resetLink: actionLink };
+		return { success: true, emailedTo: target.email };
 	}
 } satisfies Actions;

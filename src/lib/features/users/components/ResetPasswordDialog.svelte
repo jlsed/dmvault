@@ -1,11 +1,9 @@
 <script lang="ts">
 	import * as Dialog from '$lib/shadcn/components/ui/dialog';
 	import { Button } from '$lib/shadcn/components/ui/button';
-	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import { enhance } from '$app/forms';
-	import { toast } from 'svelte-sonner';
-	import { IconAlertTriangle, IconCheck, IconCopy, IconLockPassword } from '@tabler/icons-svelte';
+	import { IconAlertTriangle, IconMailCheck, IconMailForward } from '@tabler/icons-svelte';
 	import { getUserDisplayName, type AdminUser } from '../types';
 
 	interface Props {
@@ -18,15 +16,13 @@
 
 	let submitting = $state(false);
 	let errorMessage = $state<string | null>(null);
-	let resetLink = $state<string | null>(null);
-	let copied = $state(false);
+	let emailedTo = $state<string | null>(null);
 
 	// Reset the wizard every time the dialog opens for a (new) target.
 	$effect(() => {
 		if (open) {
 			errorMessage = null;
-			resetLink = null;
-			copied = false;
+			emailedTo = null;
 		}
 	});
 
@@ -34,59 +30,31 @@
 		open = isOpen;
 		if (!isOpen) {
 			errorMessage = null;
-			resetLink = null;
-			copied = false;
+			emailedTo = null;
 			onClose();
-		}
-	}
-
-	async function copyLink(): Promise<void> {
-		if (!resetLink) return;
-		try {
-			await navigator.clipboard.writeText(resetLink);
-			copied = true;
-			toast.success('Recovery link copied to clipboard.');
-			setTimeout(() => (copied = false), 2000);
-		} catch {
-			toast.error('Could not copy automatically. Select and copy the link manually.');
 		}
 	}
 </script>
 
 <Dialog.Root {open} onOpenChange={handleOpenChange}>
 	<Dialog.Content class="sm:max-w-md">
-		{#if resetLink}
-			<!-- Phase 2: hand the generated link to the admin -->
+		{#if emailedTo}
+			<!-- Phase 2: the link was emailed straight to the user -->
 			<Dialog.Header>
-				<Dialog.Title>Recovery link ready</Dialog.Title>
+				<Dialog.Title>Reset email sent</Dialog.Title>
 				<Dialog.Description>
-					Send this link to {user ? getUserDisplayName(user) : 'the user'} through a trusted channel.
-					It is single-use and time-limited.
+					A password reset link is on its way to {user ? getUserDisplayName(user) : 'the user'}.
 				</Dialog.Description>
 			</Dialog.Header>
 
 			<div class="mt-4 flex flex-col gap-3">
-				<div class="flex items-center gap-2">
-					<Input
-						readonly
-						value={resetLink}
-						class="font-mono text-xs"
-						onclick={(e: MouseEvent) =>
-							e.currentTarget instanceof HTMLInputElement && e.currentTarget.select()}
-					/>
-					<Button
-						type="button"
-						variant="outline"
-						size="icon"
-						onclick={copyLink}
-						aria-label="Copy recovery link"
-					>
-						{#if copied}
-							<IconCheck class="size-4 text-green-600" />
-						{:else}
-							<IconCopy class="size-4" />
-						{/if}
-					</Button>
+				<div
+					class="flex items-start gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4"
+				>
+					<IconMailCheck class="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+					<p class="text-sm break-all text-emerald-800 dark:text-emerald-200">
+						Email sent to <strong>{emailedTo}</strong>. The link is single-use and time-limited.
+					</p>
 				</div>
 				<p class="text-xs text-muted-foreground">
 					The link opens the password reset page. If the user enters their recovery key there,
@@ -98,7 +66,7 @@
 				<Button type="button" onclick={() => handleOpenChange(false)}>Done</Button>
 			</Dialog.Footer>
 		{:else}
-			<!-- Phase 1: confirm generation -->
+			<!-- Phase 1: confirm + send the reset email -->
 			<form
 				method="POST"
 				action="?/resetPassword"
@@ -107,12 +75,12 @@
 					errorMessage = null;
 					return async ({ result }) => {
 						submitting = false;
-						if (result.type === 'success' && typeof result.data?.resetLink === 'string') {
-							resetLink = result.data.resetLink;
+						if (result.type === 'success' && typeof result.data?.emailedTo === 'string') {
+							emailedTo = result.data.emailedTo;
 						} else if (result.type === 'failure') {
 							errorMessage =
 								(result.data?.resetError as string | undefined) ??
-								'Failed to generate the recovery link.';
+								'Failed to send the reset email.';
 						} else {
 							errorMessage = 'An unexpected error occurred.';
 						}
@@ -124,7 +92,7 @@
 				<Dialog.Header>
 					<Dialog.Title>Reset Password</Dialog.Title>
 					<Dialog.Description>
-						Generate a password recovery link for
+						Email a password reset link to
 						{user ? getUserDisplayName(user) : 'this user'}
 						{user?.email ? ` (${user.email})` : ''}. Their current password stops working once the
 						reset is completed.
@@ -157,9 +125,9 @@
 					</Button>
 					<Button type="submit" disabled={submitting}>
 						{#if submitting}
-							<Spinner data-icon="inline-start" /> Generating…
+							<Spinner data-icon="inline-start" /> Sending…
 						{:else}
-							<IconLockPassword data-icon="inline-start" /> Generate Reset Link
+							<IconMailForward data-icon="inline-start" /> Send Reset Email
 						{/if}
 					</Button>
 				</Dialog.Footer>

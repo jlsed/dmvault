@@ -111,7 +111,10 @@ export const actions = {
 
 			for (const outcome of restored) {
 				const label = ARCHIVE_KIND_LABELS[outcome.kind];
-				const name = names.get(`${outcome.kind}:${outcome.id}`);
+				// Cascade-restored files carry their name from the RPC (the actor may
+				// not be able to read the row through RLS); payload rows resolve via
+				// the post-restore lookup above.
+				const name = outcome.name ?? names.get(`${outcome.kind}:${outcome.id}`);
 				await insertAuditLog(supabase, {
 					actorId: session.user.id,
 					details: `${actorName} restored ${label.toLowerCase()} ${outcome.id}${name ? ` (${name})` : ''}`,
