@@ -82,33 +82,57 @@ If you did not expect this reset, contact your system administrator immediately.
 }
 
 /**
- * Emails an admin-generated password recovery link to the target user.
+ * Sends a transactional email through Resend. When `to` is omitted the message
+ * is addressed to the sender itself — pair it with `bcc` for one-to-many
+ * digests that keep recipient addresses private in a single Resend API call
+ * (e.g. the weekly deadline digest).
+ *
  * Fails closed: any provider/configuration problem returns success: false so
  * the caller surfaces the error instead of implying the email went out.
+ */
+export async function sendEmail(params: {
+	to?: string;
+	bcc?: string[];
+	subject: string;
+	html: string;
+	text: string;
+}): Promise<EmailResult> {
+	const apiKey = env.RESEND_API_KEY;
+	if (!apiKey) {
+		console.error('Email aborted: RESEND_API_KEY is not configured.');
+		return { success: false, error: 'The email service is not configured on the server.' };
+	}
+
+	const from = env.RESEND_FROM_EMAIL ?? DEFAULT_FROM;
+	const resend = new Resend(apiKey);
+	const { error } = await resend.emails.send({
+		from,
+		to: params.to ?? from,
+		bcc: params.bcc,
+		subject: params.subject,
+		html: params.html,
+		text: params.text
+	});
+
+	if (error) {
+		console.error('Resend email error:', error);
+		return { success: false, error: error.message ?? 'The email provider rejected the request.' };
+	}
+	return { success: true };
+}
+
+/**
+ * Emails an admin-generated password recovery link to the target user.
  */
 export async function sendPasswordResetEmail(params: {
 	to: string;
 	recipientName: string;
 	resetLink: string;
 }): Promise<EmailResult> {
-	const apiKey = env.RESEND_API_KEY;
-	if (!apiKey) {
-		console.error('Password reset email aborted: RESEND_API_KEY is not configured.');
-		return { success: false, error: 'The email service is not configured on the server.' };
-	}
-
-	const resend = new Resend(apiKey);
-	const { error } = await resend.emails.send({
-		from: env.RESEND_FROM_EMAIL ?? DEFAULT_FROM,
+	return sendEmail({
 		to: params.to,
 		subject: 'Reset your DMVault password',
 		html: buildResetPasswordHtml(params.recipientName, params.resetLink),
 		text: buildResetPasswordText(params.recipientName, params.resetLink)
 	});
-
-	if (error) {
-		console.error('Resend password reset email error:', error);
-		return { success: false, error: error.message ?? 'The email provider rejected the request.' };
-	}
-	return { success: true };
 }

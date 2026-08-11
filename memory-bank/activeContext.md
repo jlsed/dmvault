@@ -716,6 +716,27 @@
       `20260808000001_extend_file_category_enum.sql` — `private.file_category` gained
       'Formality' / 'Official Action' / 'Client Correspondence' (applied via MCP).
       18 unit tests added; check/lint/test(569 server + 2 client)/build: **0 errors**.
+- [x] **Weekly deadline digest — `deadline-checker` edge function → GitHub Actions cron** (2026-08-11):
+      Ported novault's `deadline-checker` edge function (source retrieved live via Supabase MCP)
+      to the repo's established cron pattern — user offered an edge function "if much better",
+      but DMVault deliberately has zero edge functions (separate Deno deploy pipeline, no shared
+      code/tests, still needs an external trigger; the legacy one was even `verify_jwt: false`),
+      so it landed as **GitHub Actions → CRON_SECRET endpoint** like the other 3 crons. New
+      `/api/cron/deadline-reminders`: non-Completed, non-archived applications with deadline
+      overdue-or-within-7-days on the **Asia/Manila** calendar (`todayInManilaISO` — the
+      `0 16 * * 0` run is still Sunday in UTC); per-app in-app notifications to the assigned
+      team (`team_assigned` = role name) + all System Admins, 6-day re-run dedup
+      (user_id+link+title-ilike window); ONE Resend digest email to all recipients via **bcc**
+      (user decision — same single API call as the legacy `to:` array, addresses now private)
+      through a new generic `sendEmail` in `email.ts` (`sendPasswordResetEmail` refactored onto
+      it). Improvements over legacy: UUID `/application/<id>` links (legacy application_number
+      links 404 under DMVault's UUID-only routing), one `auth.admin.listUsers()` instead of N+1
+      `getUserById`, HTML-escaped interpolations (legacy injected titles raw), HTML+plaintext
+      bodies, overdue rows with 'Overdue' badge (user decision), `Sent Deadline Reminders`
+      audit entry, 500-on-email-failure so the Action run visibly fails. Pure logic in
+      `$lib/server/services/deadline-reminders.ts`; workflow
+      `.github/workflows/deadline-reminders.yml` (Monday 12am PHT, user decision) with
+      `workflow_dispatch`. 22 unit tests; check/lint/test(620 server): **0 errors**.
 
 
 ## Immediate Next Steps
