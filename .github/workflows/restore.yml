@@ -32,7 +32,18 @@ jobs:
           sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
           curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-17 rclone
+          sudo apt-get install -y postgresql-client-17 unzip
+
+          # rclone: pin a current release — same reason as backup.yml (Ubuntu's
+          # 1.60.x apt build gets "501 NotImplemented" from Cloudflare R2).
+          RCLONE_VERSION="v1.75.0"
+          curl -fsSLO "https://downloads.rclone.org/${RCLONE_VERSION}/rclone-${RCLONE_VERSION}-linux-amd64.zip"
+          curl -fsSL "https://downloads.rclone.org/${RCLONE_VERSION}/SHA256SUMS" \
+            | grep " rclone-${RCLONE_VERSION}-linux-amd64.zip$" \
+            | sha256sum -c -
+          unzip -o -q "rclone-${RCLONE_VERSION}-linux-amd64.zip"
+          sudo install -m 0755 "rclone-${RCLONE_VERSION}-linux-amd64/rclone" /usr/local/bin/rclone
+          rclone version
 
       - name: Execute Restore Pipeline
         run: |
@@ -139,7 +150,9 @@ jobs:
               --verbose \
               --s3-disable-checksum \
               --s3-no-check-bucket \
-              --no-update-modtime; then
+              --s3-list-version 2 \
+              --no-update-modtime \
+              --retries 5; then
               echo "Error: rclone storage sync failed for bucket: $BUCKET"
               exit 1
             fi
