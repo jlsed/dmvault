@@ -299,7 +299,8 @@ export const actions = {
 		const emailResult = await sendPasswordResetEmail({
 			to: target.email,
 			recipientName: getUserDisplayName(target),
-			resetLink: actionLink
+			resetLink: actionLink,
+			siteUrl: url.origin
 		});
 		if (!emailResult.success) {
 			return fail(500, {

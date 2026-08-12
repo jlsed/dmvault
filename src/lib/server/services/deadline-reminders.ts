@@ -1,4 +1,5 @@
 import { daysBetween } from '$lib/features/timeline/helpers';
+import { buildEmailButton, buildEmailLayout, escapeHtml } from './email-layout';
 
 /**
  * Weekly deadline digest — pure logic for the /api/cron/deadline-reminders
@@ -178,15 +179,6 @@ export function buildNotification(
 
 // ─── Email content ───────────────────────────────────────────────────────────
 
-/** Local copy — keeps this module free of the Resend/env imports in email.ts. */
-function escapeHtml(value: string): string {
-	return value
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;');
-}
-
 export function buildDeadlineEmailSubject(total: number, overdueCount: number): string {
 	const base = `⏰ Action Required: ${total} Deadline${total === 1 ? '' : 's'} This Week`;
 	return overdueCount > 0 ? `${base} (${overdueCount} overdue)` : base;
@@ -206,20 +198,20 @@ function buildEmailRow({ app, daysLeft }: ApplicationWithDays, origin: string): 
 
 	return `
         <tr>
-          <td style="padding: 14px 16px; border-bottom: 1px solid #e4e4e7; white-space: nowrap;">
-            <a href="${link}" target="_blank" style="color: #18181b; font-weight: 600;">${appNum}</a>
+          <td style="padding: 14px 12px; border-bottom: 1px solid #EBEBEB; white-space: nowrap;">
+            <a href="${link}" target="_blank" style="color: #3e4e4f; font-weight: 600;">${appNum}</a>
           </td>
-          <td style="padding: 14px 16px; border-bottom: 1px solid #e4e4e7; color: #3f3f46;">
+          <td style="padding: 14px 12px; border-bottom: 1px solid #EBEBEB; color: #3e4e4f;">
             ${escapeHtml(app.title_of_invention)}
           </td>
-          <td style="padding: 14px 16px; border-bottom: 1px solid #e4e4e7; color: #52525b; white-space: nowrap;">
+          <td style="padding: 14px 12px; border-bottom: 1px solid #EBEBEB; color: rgba(65, 74, 87, 0.71); white-space: nowrap;">
             ${team}
           </td>
-          <td style="padding: 14px 16px; border-bottom: 1px solid #e4e4e7; color: #3f3f46; white-space: nowrap;">
+          <td style="padding: 14px 12px; border-bottom: 1px solid #EBEBEB; color: #3e4e4f; white-space: nowrap;">
             ${formatDeadlineDate(app.deadline)}<br />
-            <span style="font-size: 12px; color: #71717a;">${relativeLabel(daysLeft)}</span>
+            <span style="font-size: 12px; color: rgba(65, 74, 87, 0.71);">${relativeLabel(daysLeft)}</span>
           </td>
-          <td style="padding: 14px 16px; border-bottom: 1px solid #e4e4e7; white-space: nowrap;">
+          <td style="padding: 14px 12px; border-bottom: 1px solid #EBEBEB; white-space: nowrap;">
             <span style="display: inline-block; padding: 4px 10px; border-radius: 9999px; font-size: 12px; font-weight: 600; background-color: ${badge.background}; color: ${badge.color};">${badge.label}</span>
           </td>
         </tr>`;
@@ -227,10 +219,11 @@ function buildEmailRow({ app, daysLeft }: ApplicationWithDays, origin: string): 
 
 /**
  * Single digest email listing every deadline, sent once to all recipients
- * (bcc) — one Resend API call per run regardless of team size. Visual
- * language mirrors the DMVault password-reset email (zinc palette, dark
- * header card). Input rows are rendered in the order given — the endpoint
- * sorts by deadline ascending so overdue items surface first.
+ * (bcc) — one Resend API call per run regardless of team size. Rendered in
+ * the shared DMV IP Consulting shell from email-layout.ts (same visual
+ * language as the password-reset email). Input rows are rendered in the
+ * order given — the endpoint sorts by deadline ascending so overdue items
+ * surface first.
  */
 export function buildDeadlineEmailHtml(
 	applications: ApplicationWithDays[],
@@ -238,44 +231,31 @@ export function buildDeadlineEmailHtml(
 ): string {
 	const overdueCount = applications.filter(({ daysLeft }) => daysLeft < 0).length;
 	const rows = applications.map((entry) => buildEmailRow(entry, origin)).join('');
+	const count = applications.length;
 
-	return `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /></head>
-<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,Helvetica,sans-serif;">
-  <div style="max-width:720px;margin:0 auto;padding:32px 16px;">
-    <div style="background-color:#09090b;border-radius:12px 12px 0 0;padding:24px 32px;">
-      <span style="color:#fafafa;font-size:18px;font-weight:700;letter-spacing:0.08em;">DMVAULT</span>
-    </div>
-    <div style="background-color:#ffffff;border:1px solid #e4e4e7;border-top:none;border-radius:0 0 12px 12px;padding:32px;">
-      <h1 style="margin:0 0 16px;font-size:20px;font-weight:700;color:#18181b;">Weekly deadline digest</h1>
-      <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#3f3f46;">
-        The following ${applications.length} application${applications.length === 1 ? '' : 's'}
-        ${applications.length === 1 ? 'has' : 'have'} a statutory deadline within the next 7 days${overdueCount > 0 ? ` — <strong style="color:#BA2C2C;">${overdueCount} ${overdueCount === 1 ? 'is' : 'are'} already overdue</strong>` : ''}.
-      </p>
-      <table style="width:100%;border-collapse:collapse;font-size:14px;">
-        <thead>
-          <tr>
-            <th style="padding:10px 16px;border-bottom:2px solid #e4e4e7;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:#71717a;">Application</th>
-            <th style="padding:10px 16px;border-bottom:2px solid #e4e4e7;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:#71717a;">Title</th>
-            <th style="padding:10px 16px;border-bottom:2px solid #e4e4e7;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:#71717a;">Team</th>
-            <th style="padding:10px 16px;border-bottom:2px solid #e4e4e7;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:#71717a;">Deadline</th>
-            <th style="padding:10px 16px;border-bottom:2px solid #e4e4e7;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:#71717a;">Status</th>
-          </tr>
-        </thead>
-        <tbody>${rows}
-        </tbody>
-      </table>
-      <p style="margin:24px 0 0;text-align:center;">
-        <a href="${origin}/application/timeline" style="display:inline-block;background-color:#09090b;color:#fafafa;font-size:14px;font-weight:600;text-decoration:none;padding:12px 28px;border-radius:8px;">Review the timeline</a>
-      </p>
-    </div>
-    <p style="margin:16px 0 0;font-size:12px;color:#a1a1aa;text-align:center;">
-      This is an automated weekly reminder from DMVault. Please do not reply.
-    </p>
-  </div>
-</body>
-</html>`;
+	return buildEmailLayout({
+		heroTitle: 'Weekly Deadline Digest',
+		heroSubtitle: `The following <strong>${count} application${count === 1 ? '' : 's'}</strong> ${count === 1 ? 'has' : 'have'} a statutory deadline within the next 7 days${overdueCount > 0 ? ` — <strong style="color: #F5B8B8;">${overdueCount} ${overdueCount === 1 ? 'is' : 'are'} already overdue</strong>` : ''}.`,
+		content: `<table width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; border-collapse: collapse; font-size: 14px; text-align: left;">
+      <thead>
+        <tr>
+          <th style="padding: 10px 12px; border-bottom: 2px solid #EBEBEB; text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: rgba(65, 74, 87, 0.71);">Application</th>
+          <th style="padding: 10px 12px; border-bottom: 2px solid #EBEBEB; text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: rgba(65, 74, 87, 0.71);">Title</th>
+          <th style="padding: 10px 12px; border-bottom: 2px solid #EBEBEB; text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: rgba(65, 74, 87, 0.71);">Team</th>
+          <th style="padding: 10px 12px; border-bottom: 2px solid #EBEBEB; text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: rgba(65, 74, 87, 0.71);">Deadline</th>
+          <th style="padding: 10px 12px; border-bottom: 2px solid #EBEBEB; text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: rgba(65, 74, 87, 0.71);">Status</th>
+        </tr>
+      </thead>
+      <tbody>${rows}
+      </tbody>
+    </table>
+    <div style="margin: 32px 0 0 0;">
+      ${buildEmailButton({ href: `${origin}/application/timeline`, label: 'Review the Timeline' })}
+    </div>`,
+		footerNote:
+			'You are receiving this digest because you are on the assigned team of one or more listed applications or hold the System Admin role. This is an automated weekly reminder — please do not reply.',
+		siteUrl: origin
+	});
 }
 
 /** Plaintext companion — improves deliverability and covers plain-text clients. */
@@ -299,5 +279,5 @@ ${lines.join('\n\n')}
 
 Review the timeline: ${origin}/application/timeline
 
-- DMVault (automated weekly reminder, do not reply)`;
+- DMV IP Consulting (automated weekly reminder, do not reply)`;
 }

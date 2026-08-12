@@ -17,6 +17,7 @@ import {
 	type DeadlineApplication,
 	type TeamMember
 } from './deadline-reminders';
+import { EMAIL_LOGO_URL } from './email-layout';
 
 const ADMIN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const PATENT_USER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -195,6 +196,15 @@ describe('buildDeadlineEmailHtml', () => {
 		);
 		expect(html).toContain('Unassigned');
 		expect(html).toContain('No App.');
+	});
+
+	it('wraps the digest in the DMV-branded shell with a timeline call-to-action', () => {
+		const html = buildDeadlineEmailHtml([{ app: makeApp(), daysLeft: 2 }], origin);
+		expect(html).toContain(EMAIL_LOGO_URL);
+		expect(html).toContain('DMV IP CONSULTING');
+		expect(html).toContain('background-color: #3e4e4f');
+		expect(html).toContain(`${origin}/application/timeline`);
+		expect(html).toContain('Review the Timeline');
 	});
 });
 

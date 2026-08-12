@@ -297,7 +297,8 @@ describe('resetPassword action', () => {
 		expect(sendPasswordResetEmail).toHaveBeenCalledWith({
 			to: 'ada@example.com',
 			recipientName: 'Ada Lovelace',
-			resetLink: 'https://supabase.test/auth/v1/verify?token=abc&type=recovery'
+			resetLink: 'https://supabase.test/auth/v1/verify?token=abc&type=recovery',
+			siteUrl: 'http://localhost'
 		});
 		expect(result).toMatchObject({ success: true, emailedTo: 'ada@example.com' });
 		expect(result).not.toHaveProperty('resetLink');
