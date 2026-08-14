@@ -8,7 +8,6 @@ import type {
 	ClientVaultApplication,
 	FileCategory,
 	FileDek,
-	KeyDirectoryEntry,
 	VaultFileSort,
 	VaultUploadTask
 } from '$lib/features/files/types';
@@ -48,7 +47,6 @@ export class ClientVaultState {
 
 	// ── Dropzone upload tray ────────────────────────────────────────────
 	uploads = $state<VaultUploadTask[]>([]);
-	private directory: KeyDirectoryEntry[] | null = null;
 	private uploadQueue: Promise<void> = Promise.resolve();
 
 	// ── Vault gate ──────────────────────────────────────────────────────
@@ -210,11 +208,12 @@ export class ClientVaultState {
 		tasks: VaultUploadTask[]
 	): Promise<void> {
 		const supabase = createBrowserSupabaseClient();
-		if (this.directory === null) {
-			this.directory = await fetchKeyDirectory(supabase);
-		}
+		// Always resolve recipients against a FRESH key directory: a memoized
+		// snapshot can wrap DEKs for retired public keys or skip users who
+		// generated their keypair after the snapshot was taken.
+		const directory = await fetchKeyDirectory(supabase);
 		const currentUserId = page.data.user?.id ?? '';
-		const recipients = resolveTeamRecipients(this.directory, app.team_assigned, currentUserId);
+		const recipients = resolveTeamRecipients(directory, app.team_assigned, currentUserId);
 
 		if (recipients.length === 0) {
 			for (const task of tasks) this.updateTask(task.id, 'error', 'No encryption keys found.');

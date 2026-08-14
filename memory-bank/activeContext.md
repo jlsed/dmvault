@@ -737,6 +737,38 @@
       `$lib/server/services/deadline-reminders.ts`; workflow
       `.github/workflows/deadline-reminders.yml` (Monday 12am PHT, user decision) with
       `workflow_dispatch`. 22 unit tests; check/lint/test(620 server): **0 errors**.
+- [x] **Filing-date integrity: `/reports` Total Filings not updating** (2026-08-14): User report:
+      "This Month" Total Filings stayed flat despite applications being filed; only `created_at`
+      was ever recorded. Investigation: `private.get_report_filings_impl` already counts by
+      `filling_date` correctly (verified live prosrc) — the gap was the WRITE path: `filling_date`
+      was only populated when manually typed in the detail edit form, so filed rows (app-number
+      assigned, status ≥ Filing) carried NULL and never counted. Fix migration
+      `20260814000002_applications_filling_date_integrity.sql`: (1) BEFORE INSERT/UPDATE trigger
+      `private.ip_applications_default_filling_date()` (`SET search_path = ''`) defaults
+      `NEW.filling_date := CURRENT_DATE` when filing is evidenced (`application_number IS NOT NULL`
+      or status ≥ 'Filing') and no date given — clearing the date on a filed row re-defaults, so
+      filing date can never be lost; (2) backfill of already-filed NULL rows with
+      `filling_date := updated_at::date` (best proxy for filing moment; created_at = intake).
+      MCP-verified live: Aug filings 0 → 2 (Patent 1 + Utility Model 1), Jul 2 → 3; trigger
+      behaviors (auto-date on Filing insert, clear-guard, Client Intake untouched, explicit date
+      preserved); test rows removed; advisors: no new warnings.
+- [x] **Real-time vault file lists (live share/upload across users)** (2026-08-14):
+      `20260814000003_files_realtime.sql`: AFTER triggers on `private.file_metadata` (upload,
+      revision, rename, archive, delete) and `private.file_dek` (share grant / service-role
+      revocation) → `realtime.send(slim_ping, 'files_changed', 'application:<id>:files', private)`
+      (`SECURITY DEFINER`, pinned `search_path=''`). Ping-only payload (file_id, application_id,
+      kind, op — no names, no grant subject user_id); every cell still arrives through RLS.
+      Topic-join gate `private.can_stream_application_files()` (`files.view` + System Admin /
+      assigned team / uploader / wrapped-DEK holder — mirrors `file_metadata_select`) enforced
+      via RLS `application_files_receive_permitted` on `realtime.messages` (SELECT only, topic
+      regex `^application:<uuid>:files$`, no client publish). Client: `VaultFileEventBroadcastSchema`
+      + `filesRealtimeTopic()` in `files/types.ts`; `VaultWorkspaceState.syncRealtime()` keeps one
+      private channel per application section (diffed set — invalidation re-syncs are no-ops),
+      Zod-validated pings debounce 800ms into `invalidate(invalidateKey)`. Wired once in
+      `VaultWorkspace.svelte` ($effect + onDestroy), covering BOTH `/files/[id]` and
+      `/application/[id]`. 12 new tests in `files/vault-realtime.test.ts`; MCP-verified live
+      (2 triggers / 3 functions / 1 policy; topic regex + join-gate smoke-tested); svelte-check:
+      **0 errors**; files suite **62/62 passing**.
 
 
 ## Immediate Next Steps

@@ -29,6 +29,8 @@
 	const currentUserId = $derived(page.data.user?.id ?? '');
 	const others = $derived((directory ?? []).filter((d) => d.user_id !== currentUserId));
 
+	// Refetch on EVERY open: recipients can rotate their keypairs between
+	// opens, and a stale directory would re-wrap the DEK for a retired key.
 	$effect(() => {
 		if (open && directory === null) {
 			void fetchKeyDirectory(supabase).then((d) => (directory = d));
@@ -40,6 +42,7 @@
 		if (!isOpen) {
 			targetId = '';
 			errorMessage = null;
+			directory = null;
 			onClose();
 		}
 	}

@@ -1,6 +1,6 @@
 import { goto, invalidate } from '$app/navigation';
 import { page } from '$app/state';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { toast } from 'svelte-sonner';
 import { SvelteMap, SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
@@ -14,6 +14,7 @@ import type {
 	VaultUploadTask
 } from './types';
 import { DEFAULT_VAULT_SORT, FILE_CATEGORIES, MAX_FILE_SIZE_BYTES } from './types';
+import { filesRealtimeTopic, VaultFileEventBroadcastSchema } from './types';
 import {
 	buildUploadNotificationMessage,
 	fileSizeLimitError,
@@ -26,6 +27,9 @@ import { decryptFile, saveBlob } from './crypto/decrypt';
 import { isVaultUnlocked } from './crypto/vault';
 import { notifyUser } from '$lib/services/notification-client';
 import { formatBytes } from '$lib/utils/formatter';
+
+/** Collapses realtime write bursts (bulk share, multi-upload) into one refetch. */
+const REALTIME_REFRESH_DEBOUNCE_MS = 800;
 
 export interface VaultWorkspaceConfig {
 	/** Route invalidation key owning the surrounding file list. */
@@ -71,7 +75,6 @@ export class VaultWorkspaceState {
 	uploads = $state<VaultUploadTask[]>([]);
 	/** Category applied to each dropped batch (the "Upload as" picker). */
 	uploadCategory = $state<FileCategory>('Other');
-	private directory: KeyDirectoryEntry[] | null = null;
 	private uploadQueue: Promise<void> = Promise.resolve();
 
 	// ── Vault gate ──────────────────────────────────────────────────────
@@ -104,6 +107,12 @@ export class VaultWorkspaceState {
 	lineageFile = $state<ApplicationFile | null>(null);
 
 	downloading = $state(false);
+
+	// ── Realtime (live file list) ─────────────────────────────────────
+	/** One private channel per visible application section. Plain Map, as the
+	 * channel objects are not reactive state. */
+	private realtimeChannels = new Map<string, RealtimeChannel>();
+	private realtimeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	private readonly invalidateKey: string;
 	private readonly mirrorFiltersToUrl: boolean;
@@ -273,11 +282,13 @@ export class VaultWorkspaceState {
 		tasks: VaultUploadTask[]
 	): Promise<void> {
 		const supabase = createBrowserSupabaseClient();
-		if (this.directory === null) {
-			this.directory = await fetchKeyDirectory(supabase);
-		}
+		// Always resolve recipients against a FRESH key directory: teammates can
+		// (re)generate their keypairs at any time, and a memoized snapshot would
+		// skip new key holders or wrap DEKs for retired public keys - grants that
+		// appear in the access list yet can never be decrypted.
+		const directory = await fetchKeyDirectory(supabase);
 		const currentUserId = page.data.user?.id ?? '';
-		const recipients = resolveTeamRecipients(this.directory, app.team_assigned, currentUserId);
+		const recipients = resolveTeamRecipients(directory, app.team_assigned, currentUserId);
 
 		if (recipients.length === 0) {
 			for (const task of tasks) this.updateTask(task.id, 'error', 'No encryption keys found.');
@@ -315,7 +326,7 @@ export class VaultWorkspaceState {
 					: `${uploaded} files uploaded to "${app.title_of_invention}".`,
 				failures.length > 0 ? { description: `${failures.length} failed.` } : undefined
 			);
-			await this.notifyTeamOfUploads(supabase, app, currentUserId, uploadedNames);
+			await this.notifyTeamOfUploads(supabase, app, currentUserId, uploadedNames, directory);
 			await invalidate(this.invalidateKey);
 		}
 		if (failures.length > 0) {
@@ -332,10 +343,11 @@ export class VaultWorkspaceState {
 		supabase: SupabaseClient,
 		app: ClientVaultApplication,
 		uploaderId: string,
-		fileNames: string[]
+		fileNames: string[],
+		directory: KeyDirectoryEntry[]
 	): Promise<void> {
 		const teamRecipients = resolveTeamNotificationRecipients(
-			this.directory ?? [],
+			directory,
 			app.team_assigned,
 			uploaderId
 		);
@@ -460,6 +472,73 @@ export class VaultWorkspaceState {
 	openLineage(file: ApplicationFile): void {
 		this.lineageFile = file;
 		this.lineageOpen = true;
+	}
+
+	// ── Realtime (live file list) ───────────────────────────────────────
+
+	/**
+	 * Keeps one private realtime channel per visible application section
+	 * (`application:<id>:files`). AFTER triggers on `file_metadata` (upload,
+	 * revision, rename, archive, delete) and `file_dek` (share grant /
+	 * revocation) broadcast a slim ping; arrival debounces into a single
+	 * `invalidate()` so the server load refetches under RLS - scroll,
+	 * collapse, selection, and open dialogs all survive the swap.
+	 *
+	 * Diffs the channel set, so re-running with the same ids (every server
+	 * refresh swaps the `applications` prop identity) is a no-op. Call from
+	 * a component `$effect` so it stays browser-only.
+	 */
+	syncRealtime(applicationIds: string[]): void {
+		const supabase = createBrowserSupabaseClient();
+		const wanted = new Set(applicationIds);
+		for (const [id, channel] of this.realtimeChannels) {
+			if (!wanted.has(id)) {
+				void supabase.removeChannel(channel);
+				this.realtimeChannels.delete(id);
+			}
+		}
+		for (const id of wanted) {
+			if (!this.realtimeChannels.has(id)) this.subscribeRealtime(supabase, id);
+		}
+	}
+
+	/** Tears down every realtime channel. Call on component destroy. */
+	destroyRealtime(): void {
+		if (this.realtimeChannels.size > 0) {
+			const supabase = createBrowserSupabaseClient();
+			for (const channel of this.realtimeChannels.values()) {
+				void supabase.removeChannel(channel);
+			}
+			this.realtimeChannels.clear();
+		}
+		clearTimeout(this.realtimeTimer);
+	}
+
+	private subscribeRealtime(supabase: SupabaseClient, applicationId: string): void {
+		const channel = supabase
+			.channel(filesRealtimeTopic(applicationId), { config: { private: true } })
+			.on('broadcast', { event: 'files_changed' }, (raw: unknown) => {
+				const parsed = VaultFileEventBroadcastSchema.safeParse(raw);
+				if (!parsed.success) {
+					console.warn('Ignoring malformed file event broadcast:', raw);
+					return;
+				}
+				this.queueRealtimeRefresh();
+			})
+			.subscribe((status, err) => {
+				if (status === 'CHANNEL_ERROR') {
+					console.error(`File realtime channel error (${applicationId}):`, err);
+				}
+			});
+		this.realtimeChannels.set(applicationId, channel);
+	}
+
+	/** Batches bursts of file events into a single server-load refetch. */
+	private queueRealtimeRefresh(): void {
+		clearTimeout(this.realtimeTimer);
+		this.realtimeTimer = setTimeout(() => {
+			void invalidate(this.invalidateKey);
+		}, REALTIME_REFRESH_DEBOUNCE_MS);
 	}
 
 	// ── Vault gate ──────────────────────────────────────────────────────

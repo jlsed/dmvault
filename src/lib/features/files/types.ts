@@ -272,7 +272,7 @@ export const ClientVaultProfileSchema = z.object({
 export type ClientVaultProfile = z.infer<typeof ClientVaultProfileSchema>;
 
 /**
- * Application row backing one vault section. Richer than `ClientFiling` -
+ * Application row backing one vault section. Richer than `ClientFiling`, because
  * the dropzone needs `team_assigned` to resolve auto-share recipients.
  */
 export const ClientVaultApplicationSchema = z.object({
@@ -316,4 +316,34 @@ export interface VaultUploadTask {
 	size: number;
 	status: 'encrypting' | 'done' | 'error';
 	error?: string;
+}
+
+// ─── Vault realtime (application:<id>:files broadcast) ──────────────────────
+
+/** Write operations the file realtime triggers report (mirrors TG_OP). */
+export const VAULT_FILE_EVENT_OPS = ['INSERT', 'UPDATE', 'DELETE'] as const;
+
+/**
+ * Realtime envelope pushed by `private.broadcast_file_change()` /
+ * `private.broadcast_file_access_change()` over the per-application private
+ * channel (`application:<id>:files`). Slim by design (a ping, not a row):
+ * the workspace debounces arrival into a server-load refetch, so every cell
+ * still arrives through RLS.
+ */
+export const VaultFileEventBroadcastSchema = z.object({
+	event: z.literal('files_changed'),
+	payload: z.object({
+		file_id: z.uuid(),
+		application_id: z.uuid(),
+		/** 'metadata' = the file row changed; 'access' = a DEK grant changed. */
+		kind: z.enum(['metadata', 'access']),
+		op: z.enum(VAULT_FILE_EVENT_OPS)
+	})
+});
+
+export type VaultFileEventBroadcast = z.infer<typeof VaultFileEventBroadcastSchema>;
+
+/** Realtime topic carrying the file-list pings of one application section. */
+export function filesRealtimeTopic(applicationId: string): string {
+	return `application:${applicationId}:files`;
 }

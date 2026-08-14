@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { invalidate } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -89,6 +89,15 @@
 		const currentDeks = deks;
 		untrack(() => vault.syncFrom(currentFiles, currentDeks));
 	});
+
+	// Live file list: one private realtime channel per application section
+	// (browser-only - $effect never runs during SSR). Re-runs when the server
+	// data refreshes; the channel-set diff makes same-section re-syncs a
+	// no-op. Channels are torn down when the workspace unmounts.
+	$effect(() => {
+		vault.syncRealtime(applications.map((app) => app.application_id));
+	});
+	onDestroy(() => vault.destroyRealtime());
 
 	// Pre-initialize WASM so the vault status is known before the first action.
 	$effect(() => {
