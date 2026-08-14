@@ -11,7 +11,7 @@
 	import { navigating } from '$app/state';
 	import { slide } from 'svelte/transition';
 	import { untrack } from 'svelte';
-	import { IconX } from '@tabler/icons-svelte';
+	import { IconRefresh, IconX } from '@tabler/icons-svelte';
 	import {
 		serializeAuditSorts,
 		AUDIT_SORTABLE_COLUMN_LABELS,
@@ -24,6 +24,12 @@
 
 	$effect(() => {
 		state.searchDraft = data.filters.search;
+	});
+
+	// Realtime: subscribe on mount, tear down on destroy (browser-only).
+	$effect(() => {
+		state.initRealtime();
+		return () => state.destroyRealtime();
 	});
 
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
@@ -59,7 +65,22 @@
 <div class="mx-auto w-full max-w-7xl p-6">
 	<div class="flex flex-col gap-6">
 		<div class="flex flex-col gap-1">
-			<h2 class="font-heading text-2xl font-bold tracking-tight">Audit Logs</h2>
+			<div class="flex items-center gap-3">
+				<h2 class="font-heading text-2xl font-bold tracking-tight">Audit Logs</h2>
+				{#if state.live}
+					<span
+						class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+					>
+						<span class="relative flex size-2">
+							<span
+								class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"
+							></span>
+							<span class="relative inline-flex size-2 rounded-full bg-emerald-500"></span>
+						</span>
+						Live
+					</span>
+				{/if}
+			</div>
 			<p class="text-sm text-muted-foreground">
 				Security and activity trail across all system events
 			</p>
@@ -119,6 +140,23 @@
 						onclick={() => state.clearFilters()}
 					>
 						Reset all
+					</Button>
+				</div>
+			{/if}
+
+			{#if state.newEvents > 0}
+				<div
+					class="flex justify-center border-b bg-primary/5 px-3 py-2"
+					transition:slide|local={{ duration: 150 }}
+				>
+					<Button
+						variant="ghost"
+						size="sm"
+						class="h-7 gap-1.5 px-3 text-xs font-semibold text-primary hover:text-primary"
+						onclick={() => state.handleRefresh()}
+					>
+						<IconRefresh class="size-3.5" />
+						{state.newEvents} new {state.newEvents === 1 ? 'event' : 'events'}. Refresh
 					</Button>
 				</div>
 			{/if}

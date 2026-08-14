@@ -33,6 +33,25 @@ export const AuditLogSchema = z.object({
 
 export type AuditLog = z.infer<typeof AuditLogSchema>;
 
+/**
+ * Realtime envelope pushed by the `private.broadcast_audit_log()` trigger
+ * over the shared private channel (`audit-logs`). Slim by design, so no
+ * `changes` diff (can be large); the page re-fetches rows through its
+ * server load on arrival.
+ */
+export const AuditLogBroadcastSchema = z.object({
+	event: z.literal('new_audit_log'),
+	payload: z.object({
+		log_id: z.string().uuid(),
+		event_type: z.string(),
+		severity_level: AuditLogSeveritySchema,
+		details: z.string(),
+		timestamp: z.string()
+	})
+});
+
+export type AuditLogBroadcast = z.infer<typeof AuditLogBroadcastSchema>;
+
 export const AUDIT_SORTABLE_COLUMNS = [
 	'timestamp',
 	'severity_level',
