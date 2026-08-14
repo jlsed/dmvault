@@ -6,7 +6,7 @@
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
 	import AuditLogDiffViewer from './AuditLogDiffViewer.svelte';
 	import { formatDate, formatTime } from '$lib/utils/formatter';
-	import { IconMaximize, IconWorld } from '@tabler/icons-svelte';
+	import { IconMapPin, IconMaximize, IconWorld } from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
 
 	interface Props {
@@ -122,7 +122,7 @@
 								{/if}
 							</dd>
 						</div>
-						<div class="sm:col-span-2">
+						<div>
 							<dt class="text-muted-foreground">IP Address</dt>
 							<dd class="flex items-center gap-1.5 font-medium">
 								{#if log.ip_address}
@@ -130,6 +130,19 @@
 									<span class="font-mono text-xs">{log.ip_address}</span>
 								{:else}
 									<span class="text-muted-foreground">N/A</span>
+								{/if}
+							</dd>
+						</div>
+						<div>
+							<dt class="text-muted-foreground">Location</dt>
+							<dd class="flex items-center gap-1.5 font-medium">
+								{#if log.ip_location}
+									<IconMapPin class="size-3.5 text-muted-foreground" />
+									<span>{log.ip_location}</span>
+								{:else}
+									<span class="text-muted-foreground">
+										{log.ip_address ? 'Unknown' : 'N/A'}
+									</span>
 								{/if}
 							</dd>
 						</div>

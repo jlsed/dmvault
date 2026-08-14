@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
-	import { ArchivePageState } from './page.svelte';
+	import { ARCHIVE_COLUMN_WIDTHS, ArchivePageState } from './page.svelte';
 	import * as Table from '$lib/shadcn/components/ui/table';
 	import * as Card from '$lib/shadcn/components/ui/card';
 	import * as Empty from '$lib/shadcn/components/ui/empty';
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
+	import SortableTableHead from '$lib/shared/components/SortableTableHead.svelte';
 	import ExpiringAlertCard from '$lib/features/archive/components/ExpiringAlertCard.svelte';
 	import ArchiveToolbar from '$lib/features/archive/components/ArchiveToolbar.svelte';
 	import ArchiveTableRow from '$lib/features/archive/components/ArchiveTableRow.svelte';
@@ -69,7 +70,7 @@
 			onRefresh={refresh}
 		/>
 
-		<Table.Root>
+		<Table.Root class="table-fixed">
 			<Table.Header>
 				<Table.Row>
 					<Table.Head class="w-10">
@@ -81,11 +82,48 @@
 							class="size-4 cursor-pointer accent-primary"
 						/>
 					</Table.Head>
-					<Table.Head>Name</Table.Head>
-					<Table.Head>Type</Table.Head>
-					<Table.Head>Linked To</Table.Head>
-					<Table.Head>Archived On</Table.Head>
-					<Table.Head>Retention</Table.Head>
+					<SortableTableHead
+						label="Name"
+						direction={pageState.sortDirectionOf('name')}
+						priority={pageState.sortPriorityOf('name')}
+						width={pageState.columnWidths.name}
+						defaultWidth={ARCHIVE_COLUMN_WIDTHS.name}
+						onSort={(additive) => pageState.cycleSort('name', additive)}
+						onResize={(w) => pageState.setColumnWidth('name', w)}
+					/>
+					<SortableTableHead
+						label="Type"
+						direction={pageState.sortDirectionOf('type')}
+						priority={pageState.sortPriorityOf('type')}
+						width={pageState.columnWidths.type}
+						defaultWidth={ARCHIVE_COLUMN_WIDTHS.type}
+						onSort={(additive) => pageState.cycleSort('type', additive)}
+						onResize={(w) => pageState.setColumnWidth('type', w)}
+					/>
+					<SortableTableHead
+						label="Linked To"
+						width={pageState.columnWidths.linked}
+						defaultWidth={ARCHIVE_COLUMN_WIDTHS.linked}
+						onResize={(w) => pageState.setColumnWidth('linked', w)}
+					/>
+					<SortableTableHead
+						label="Archived On"
+						direction={pageState.sortDirectionOf('archived_at')}
+						priority={pageState.sortPriorityOf('archived_at')}
+						width={pageState.columnWidths.archived}
+						defaultWidth={ARCHIVE_COLUMN_WIDTHS.archived}
+						onSort={(additive) => pageState.cycleSort('archived_at', additive)}
+						onResize={(w) => pageState.setColumnWidth('archived', w)}
+					/>
+					<SortableTableHead
+						label="Retention"
+						direction={pageState.sortDirectionOf('days_remaining')}
+						priority={pageState.sortPriorityOf('days_remaining')}
+						width={pageState.columnWidths.retention}
+						defaultWidth={ARCHIVE_COLUMN_WIDTHS.retention}
+						onSort={(additive) => pageState.cycleSort('days_remaining', additive)}
+						onResize={(w) => pageState.setColumnWidth('retention', w)}
+					/>
 					<Table.Head class="w-10"><span class="sr-only">Actions</span></Table.Head>
 				</Table.Row>
 			</Table.Header>

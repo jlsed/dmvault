@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { load } from './+page.server';
 
@@ -33,6 +33,10 @@ function createMockSupabase(
 }
 
 describe('audit-logs page.server load', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
 	it('throws 403 when user lacks audit_logs.view permission', async () => {
 		const mockSupabase = createMockSupabase(['files.view']);
 		const event = {
@@ -74,8 +78,47 @@ describe('audit-logs page.server load', () => {
 		expect(res.totalCount).toBe(1);
 		expect(res.logs).toHaveLength(1);
 		expect(res.logs[0].log_id).toBe('123e4567-e89b-12d3-a456-426614174000');
+		// Loopback IP resolves locally as a private network, no GeoIP call needed.
+		expect(res.logs[0].ip_location).toBe('Private network');
 		expect(res.permissions).toEqual(['audit_logs.view']);
 		expect(res.filters.search).toBe('settings');
 		expect(res.filters.severity).toBe('notice');
+	});
+
+	it('enriches public IPs with a GeoIP location label', async () => {
+		const mockLog = {
+			log_id: '123e4567-e89b-12d3-a456-426614174000',
+			actor_id: '987e6543-e21b-12d3-a456-426614174000',
+			details: 'Logged In',
+			severity_level: 'notice',
+			ip_address: '8.8.8.8',
+			event_type: 'Logged In',
+			changes: null,
+			timestamp: '2026-07-31T08:00:00Z',
+			user_profiles: null
+		};
+
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue({
+				ok: true,
+				json: async () => ({
+					success: true,
+					city: 'Mountain View',
+					region: 'California',
+					country: 'United States'
+				})
+			})
+		);
+
+		const mockSupabase = createMockSupabase(['audit_logs.view'], [mockLog], 1);
+		const event = {
+			url: new URL('http://localhost/audit-logs'),
+			depends: vi.fn(),
+			locals: { supabase: mockSupabase }
+		};
+
+		const res = await load(event as unknown as Parameters<typeof load>[0]);
+		expect(res.logs[0].ip_location).toBe('Mountain View, United States');
 	});
 });

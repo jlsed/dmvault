@@ -1,4 +1,10 @@
-import type { ArchivedItem, ArchivedItemsPayload, ArchiveKind, ArchiveSortRule } from './types';
+import type {
+	ArchivedItem,
+	ArchivedItemsPayload,
+	ArchiveKind,
+	ArchiveSortColumn,
+	ArchiveSortRule
+} from './types';
 import { ARCHIVE_KIND_LABELS, RETENTION_DAYS } from './types';
 
 /**
@@ -145,6 +151,29 @@ export function sortArchivedItems(
 		return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 	});
 	return sorted;
+}
+
+/**
+ * Header-click sort cycling. Plain click makes the column the sole rule
+ * (none → asc → desc → removed); shift-click toggles it inside the existing
+ * stack (append → flip direction → remove). Pure.
+ */
+export function cycleArchiveSort(
+	rules: readonly ArchiveSortRule[],
+	column: ArchiveSortColumn,
+	additive: boolean
+): ArchiveSortRule[] {
+	const existing = rules.find((r) => r.column === column);
+	if (additive) {
+		if (!existing) return [...rules, { column, direction: 'asc' }];
+		if (existing.direction === 'asc') {
+			return rules.map((r) => (r.column === column ? { ...r, direction: 'desc' } : r));
+		}
+		return rules.filter((r) => r.column !== column);
+	}
+	if (!existing) return [{ column, direction: 'asc' }];
+	if (existing.direction === 'asc') return [{ column, direction: 'desc' }];
+	return rules.filter((r) => r.column !== column);
 }
 
 // ─── Restore scope ───────────────────────────────────────────────────────────

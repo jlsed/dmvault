@@ -90,12 +90,56 @@ export interface UserSort {
 	dir: 'asc' | 'desc';
 }
 
-export const DEFAULT_USER_SORT: UserSort = { column: 'created_at', dir: 'desc' };
+/** Default sort stack (single rule): newest accounts first. */
+export const DEFAULT_USER_SORTS: UserSort[] = [{ column: 'created_at', dir: 'desc' }];
 
-/** Serializes the single-column sort to `column:dir` (null when default). */
-export function serializeUserSort(sort: UserSort): string | null {
-	if (sort.column === DEFAULT_USER_SORT.column && sort.dir === DEFAULT_USER_SORT.dir) return null;
-	return `${sort.column}:${sort.dir}`;
+/** Serializes the sort stack to `column:dir,column:dir` (null when default/empty). */
+export function serializeUserSorts(sorts: UserSort[]): string | null {
+	if (sorts.length === 0) return null;
+	const serialized = sorts.map((s) => `${s.column}:${s.dir}`).join(',');
+	const fallback = DEFAULT_USER_SORTS.map((s) => `${s.column}:${s.dir}`).join(',');
+	return serialized === fallback ? null : serialized;
+}
+
+/** Parses the `?sort=` param back into a stack; unknown columns are dropped. Pure. */
+export function parseUserSorts(raw: string | null): UserSort[] {
+	if (!raw) return DEFAULT_USER_SORTS;
+	const result: UserSort[] = [];
+	for (const part of raw.split(',')) {
+		const [columnRaw, dirRaw] = part.split(':');
+		if ((USER_SORTABLE_COLUMNS as readonly string[]).includes(columnRaw)) {
+			if (!result.some((s) => s.column === columnRaw)) {
+				result.push({
+					column: columnRaw as UserSortColumn,
+					dir: dirRaw === 'asc' ? 'asc' : 'desc'
+				});
+			}
+		}
+	}
+	return result.length > 0 ? result : DEFAULT_USER_SORTS;
+}
+
+/**
+ * Header-click sort cycling. Plain click makes the column the sole rule
+ * (none → asc → desc → removed); shift-click toggles it inside the existing
+ * stack (append → flip direction → remove). Pure.
+ */
+export function cycleUserSort(
+	sorts: UserSort[],
+	column: UserSortColumn,
+	additive: boolean
+): UserSort[] {
+	const existing = sorts.find((s) => s.column === column);
+	if (additive) {
+		if (!existing) return [...sorts, { column, dir: 'asc' }];
+		if (existing.dir === 'asc') {
+			return sorts.map((s) => (s.column === column ? { ...s, dir: 'desc' } : s));
+		}
+		return sorts.filter((s) => s.column !== column);
+	}
+	if (!existing) return [{ column, dir: 'asc' }];
+	if (existing.dir === 'asc') return [{ column, dir: 'desc' }];
+	return sorts.filter((s) => s.column !== column);
 }
 
 // ─── Edit Access page (/users/[id]/permissions) ─────────────────────────────

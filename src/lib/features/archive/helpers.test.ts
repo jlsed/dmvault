@@ -3,12 +3,13 @@ import {
 	buildBatchRestorePayload,
 	buildRestorePayload,
 	computePurgeScope,
+	cycleArchiveSort,
 	daysRemaining,
 	describePurgeScope,
 	flattenArchivedItems,
 	sortArchivedItems
 } from './helpers';
-import type { ArchivedItem, ArchivedItemsPayload } from './types';
+import type { ArchivedItem, ArchivedItemsPayload, ArchiveSortRule } from './types';
 import { getDaysRemainingUrgency } from './types';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -229,6 +230,34 @@ describe('sortArchivedItems', () => {
 	it('respects descending direction', () => {
 		const sorted = sortArchivedItems([a, c], [{ column: 'days_remaining', direction: 'desc' }]);
 		expect(sorted).toEqual([c, a]);
+	});
+});
+
+// ─── cycleArchiveSort ────────────────────────────────────────────────────────
+
+describe('cycleArchiveSort', () => {
+	const base: ArchiveSortRule[] = [{ column: 'days_remaining', direction: 'asc' }];
+
+	it('plain click replaces the stack: none → asc → desc → removed', () => {
+		const asc = cycleArchiveSort(base, 'name', false);
+		expect(asc).toEqual([{ column: 'name', direction: 'asc' }]);
+		const desc = cycleArchiveSort(asc, 'name', false);
+		expect(desc).toEqual([{ column: 'name', direction: 'desc' }]);
+		expect(cycleArchiveSort(desc, 'name', false)).toEqual([]);
+	});
+
+	it('shift-click appends, then flips in place, then removes', () => {
+		const stacked = cycleArchiveSort(base, 'name', true);
+		expect(stacked).toEqual([
+			{ column: 'days_remaining', direction: 'asc' },
+			{ column: 'name', direction: 'asc' }
+		]);
+		const flipped = cycleArchiveSort(stacked, 'name', true);
+		expect(flipped).toEqual([
+			{ column: 'days_remaining', direction: 'asc' },
+			{ column: 'name', direction: 'desc' }
+		]);
+		expect(cycleArchiveSort(flipped, 'name', true)).toEqual(base);
 	});
 });
 

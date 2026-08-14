@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { hasPermission } from '$lib/constants/permissions';
 import { fetchAuditLogs, parseAuditLogQuery } from '$lib/server/queries/audit';
+import { resolveIpLocations } from '$lib/server/services/geoip';
 
 export interface AuditLogStats {
 	total_events: number;
@@ -32,6 +33,14 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 		supabase.schema('api').rpc('get_audit_log_stats')
 	]);
 
+	// GeoIP enrichment is best-effort: each unique IP resolves via ipwho.is
+	// with a hard timeout, so a slow lookup never blocks the page.
+	const locations = await resolveIpLocations(result.logs.map((log) => log.ip_address));
+	const logs = result.logs.map((log) => ({
+		...log,
+		ip_location: log.ip_address ? (locations.get(log.ip_address) ?? null) : null
+	}));
+
 	const stats: AuditLogStats = (statsResult.data as AuditLogStats) ?? {
 		total_events: 0,
 		security_alerts: 0,
@@ -40,7 +49,7 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 	};
 
 	return {
-		logs: result.logs,
+		logs,
 		totalCount: result.totalCount,
 		page: parsedOptions.page,
 		pageSize: parsedOptions.pageSize,

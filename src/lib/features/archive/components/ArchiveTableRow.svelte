@@ -42,7 +42,7 @@
 			class="size-4 cursor-pointer accent-primary"
 		/>
 	</Table.Cell>
-	<Table.Cell class="max-w-0">
+	<Table.Cell class="overflow-hidden">
 		<div class="flex min-w-0 flex-col">
 			<span class="truncate font-medium">{item.name}</span>
 			{#if lineage}
@@ -61,7 +61,7 @@
 	<Table.Cell class="whitespace-nowrap">
 		<ArchiveTypeBadge kind={item.kind} />
 	</Table.Cell>
-	<Table.Cell class="max-w-48">
+	<Table.Cell class="overflow-hidden">
 		{#if item.parent}
 			<div class="flex min-w-0 flex-col">
 				<span class="truncate text-sm">{item.parent.name}</span>

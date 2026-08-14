@@ -1,10 +1,11 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { fuzzyFilter } from '$lib/utils/fuzzy';
-import { sortArchivedItems } from '$lib/features/archive/helpers';
+import { cycleArchiveSort, sortArchivedItems } from '$lib/features/archive/helpers';
 import {
 	EXPIRING_SOON_DAYS,
 	type ArchivedItem,
 	type ArchiveCategoryFilter,
+	type ArchiveSortColumn,
 	type ArchiveSortRule,
 	type RestoreOutcome
 } from '$lib/features/archive/types';
@@ -12,6 +13,20 @@ import {
 const PAGE_SIZE = 15;
 
 const DEFAULT_SORT: ArchiveSortRule[] = [{ column: 'days_remaining', direction: 'asc' }];
+
+/** Resizable columns of the archive table (checkbox + actions stay fixed). */
+export type ArchiveTableColumn = 'name' | 'type' | 'linked' | 'archived' | 'retention';
+
+/** Default column widths in px (double-clicking a resize handle restores these). */
+export const ARCHIVE_COLUMN_WIDTHS: Record<ArchiveTableColumn, number> = {
+	name: 340,
+	type: 130,
+	linked: 220,
+	archived: 150,
+	retention: 140
+};
+
+const MIN_COLUMN_WIDTH = 72;
 
 /** Maps `?type=` deep-link values from entity pages to category filters. */
 const TYPE_PARAM_MAP: Record<string, ArchiveCategoryFilter> = {
@@ -125,6 +140,31 @@ export class ArchivePageState {
 
 	clearSort(): void {
 		this.sortRules = DEFAULT_SORT;
+	}
+
+	/** Header click cycles the rule; shift-click stacks it (multi-sort). */
+	cycleSort(column: ArchiveSortColumn, additive: boolean): void {
+		this.sortRules = cycleArchiveSort(this.sortRules, column, additive);
+	}
+
+	sortDirectionOf(column: ArchiveSortColumn): 'asc' | 'desc' | null {
+		return this.sortRules.find((r) => r.column === column)?.direction ?? null;
+	}
+
+	/** Priority badge only makes sense once two or more rules are stacked. */
+	sortPriorityOf(column: ArchiveSortColumn): number | null {
+		if (this.sortRules.length < 2) return null;
+		const index = this.sortRules.findIndex((r) => r.column === column);
+		return index >= 0 ? index + 1 : null;
+	}
+
+	// ─── Column resizing ─────────────────────────────────────────────────────
+
+	/** Live column widths in px (session-only, never persisted). */
+	columnWidths = $state<Record<ArchiveTableColumn, number>>({ ...ARCHIVE_COLUMN_WIDTHS });
+
+	setColumnWidth(column: ArchiveTableColumn, width: number): void {
+		this.columnWidths[column] = Math.max(MIN_COLUMN_WIDTH, Math.round(width));
 	}
 
 	/** Expiring alert "Review" shortcut: filter + most-urgent-first. */

@@ -30,7 +30,7 @@ const baseParams: UserQueryParams = {
 	search: '',
 	role: 'all',
 	status: 'all',
-	sort: { column: 'created_at', dir: 'desc' }
+	sorts: [{ column: 'created_at', dir: 'desc' }]
 };
 
 describe('parseUserQuery', () => {
@@ -40,7 +40,7 @@ describe('parseUserQuery', () => {
 			search: '',
 			role: 'all',
 			status: 'all',
-			sort: { column: 'created_at', dir: 'desc' }
+			sorts: [{ column: 'created_at', dir: 'desc' }]
 		});
 	});
 
@@ -53,8 +53,16 @@ describe('parseUserQuery', () => {
 			search: 'ada',
 			role: 'Patent Team',
 			status: 'invited',
-			sort: { column: 'name', dir: 'asc' }
+			sorts: [{ column: 'name', dir: 'asc' }]
 		});
+	});
+
+	it('parses a multi-column sort stack in priority order', () => {
+		const params = parseUserQuery(new URLSearchParams('sort=role:asc,name:desc'));
+		expect(params.sorts).toEqual([
+			{ column: 'role', dir: 'asc' },
+			{ column: 'name', dir: 'desc' }
+		]);
 	});
 
 	it('falls back to defaults for invalid values', () => {
@@ -63,7 +71,7 @@ describe('parseUserQuery', () => {
 		);
 		expect(params.page).toBe(1);
 		expect(params.status).toBe('all');
-		expect(params.sort).toEqual({ column: 'created_at', dir: 'desc' });
+		expect(params.sorts).toEqual([{ column: 'created_at', dir: 'desc' }]);
 	});
 
 	it('caps the search term at 100 characters', () => {
@@ -127,15 +135,34 @@ describe('applyUserQuery', () => {
 	});
 
 	it('sorts by name ascending and descending', () => {
-		const asc = applyUserQuery(users, { ...baseParams, sort: { column: 'name', dir: 'asc' } });
+		const asc = applyUserQuery(users, { ...baseParams, sorts: [{ column: 'name', dir: 'asc' }] });
 		expect(asc.users.map((u) => u.first_name)).toEqual(['Ada', 'Alan', 'Grace']);
-		const desc = applyUserQuery(users, { ...baseParams, sort: { column: 'name', dir: 'desc' } });
+		const desc = applyUserQuery(users, { ...baseParams, sorts: [{ column: 'name', dir: 'desc' }] });
 		expect(desc.users.map((u) => u.first_name)).toEqual(['Grace', 'Alan', 'Ada']);
 	});
 
 	it('sorts by status with active first when ascending', () => {
-		const page = applyUserQuery(users, { ...baseParams, sort: { column: 'status', dir: 'asc' } });
+		const page = applyUserQuery(users, {
+			...baseParams,
+			sorts: [{ column: 'status', dir: 'asc' }]
+		});
 		expect(page.users.map((u) => u.first_name)).toEqual(['Ada', 'Grace', 'Alan']);
+	});
+
+	it('applies the second sort rule to break ties', () => {
+		const tied = [
+			makeUser({ first_name: 'Zoe', role: 'Encoder', created_at: '2026-01-01T00:00:00Z' }),
+			makeUser({ first_name: 'Bob', role: 'Encoder', created_at: '2026-01-02T00:00:00Z' }),
+			makeUser({ first_name: 'Amy', role: 'Encoder', created_at: '2026-01-03T00:00:00Z' })
+		];
+		const page = applyUserQuery(tied, {
+			...baseParams,
+			sorts: [
+				{ column: 'role', dir: 'asc' },
+				{ column: 'name', dir: 'asc' }
+			]
+		});
+		expect(page.users.map((u) => u.first_name)).toEqual(['Amy', 'Bob', 'Zoe']);
 	});
 
 	it('slices pages and clamps out-of-range page numbers', () => {

@@ -3,7 +3,6 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { cn } from '$lib/shadcn/utils.js';
 	import {
-		DEFAULT_USER_SORT,
 		USER_SORTABLE_COLUMNS,
 		USER_SORTABLE_COLUMN_LABELS,
 		type UserSort,
@@ -12,20 +11,26 @@
 	import { IconArrowsSort, IconSortAscending, IconSortDescending } from '@tabler/icons-svelte';
 
 	interface Props {
-		sort: UserSort;
-		/** 0 hides the badge, pass 0 when the sort is the default */
+		/** Active sort stack; array order = priority (index 0 sorts first). */
+		sorts: UserSort[];
+		/** 0 hides the badge - pass 0 when the stack is just the default. */
 		activeCount: number;
-		onSortChange: (sort: UserSort) => void;
+		onSortsChange: (sorts: UserSort[]) => void;
 	}
 
-	let { sort, activeCount, onSortChange }: Props = $props();
+	let { sorts, activeCount, onSortsChange }: Props = $props();
 
-	/** Same column + same direction toggles back to the default sort. */
+	const priorityOf = $derived(new Map(sorts.map((s, i) => [s.column, i])));
+
 	function applyDirection(column: UserSortColumn, dir: 'asc' | 'desc'): void {
-		if (sort.column === column && sort.dir === dir) {
-			onSortChange(DEFAULT_USER_SORT);
+		const index = sorts.findIndex((s) => s.column === column);
+		if (index === -1) {
+			// New columns take the lowest priority (appended to the stack).
+			onSortsChange([...sorts, { column, dir }]);
+		} else if (sorts[index].dir === dir) {
+			onSortsChange(sorts.filter((s) => s.column !== column));
 		} else {
-			onSortChange({ column, dir });
+			onSortsChange(sorts.map((s) => (s.column === column ? { ...s, dir } : s)));
 		}
 	}
 </script>
@@ -54,43 +59,50 @@
 						variant="ghost"
 						size="sm"
 						class="h-auto p-0 text-xs text-muted-foreground hover:text-foreground"
-						onclick={() => onSortChange(DEFAULT_USER_SORT)}
+						onclick={() => onSortsChange([])}
 					>
-						Clear
+						Clear all
 					</Button>
 				{/if}
 			</div>
 
 			<div class="flex flex-col gap-1">
 				{#each USER_SORTABLE_COLUMNS as column (column)}
-					{@const active = sort.column === column}
+					{@const priority = priorityOf.get(column)}
+					{@const active = priority !== undefined ? sorts[priority] : undefined}
 					<div class="flex items-center gap-2">
 						<span class="flex-1 truncate text-sm font-medium">
 							{USER_SORTABLE_COLUMN_LABELS[column]}
 						</span>
+						{#if priority !== undefined}
+							<span
+								class="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary/10 px-1 text-[10px] leading-none font-bold text-primary"
+								title="Sort priority"
+							>
+								{priority + 1}
+							</span>
+						{/if}
 						<div class="flex items-center gap-0.5">
 							<Button
-								variant={active && sort.dir === 'asc' ? 'secondary' : 'ghost'}
+								variant={active?.dir === 'asc' ? 'secondary' : 'ghost'}
 								size="icon"
 								class="size-7"
 								aria-label="Sort {USER_SORTABLE_COLUMN_LABELS[column]} ascending"
-								aria-pressed={active && sort.dir === 'asc'}
+								aria-pressed={active?.dir === 'asc'}
 								onclick={() => applyDirection(column, 'asc')}
 							>
-								<IconSortAscending
-									class={cn('size-4', active && sort.dir === 'asc' && 'text-primary')}
-								/>
+								<IconSortAscending class={cn('size-4', active?.dir === 'asc' && 'text-primary')} />
 							</Button>
 							<Button
-								variant={active && sort.dir === 'desc' ? 'secondary' : 'ghost'}
+								variant={active?.dir === 'desc' ? 'secondary' : 'ghost'}
 								size="icon"
 								class="size-7"
 								aria-label="Sort {USER_SORTABLE_COLUMN_LABELS[column]} descending"
-								aria-pressed={active && sort.dir === 'desc'}
+								aria-pressed={active?.dir === 'desc'}
 								onclick={() => applyDirection(column, 'desc')}
 							>
 								<IconSortDescending
-									class={cn('size-4', active && sort.dir === 'desc' && 'text-primary')}
+									class={cn('size-4', active?.dir === 'desc' && 'text-primary')}
 								/>
 							</Button>
 						</div>
@@ -99,7 +111,7 @@
 			</div>
 
 			<p class="border-t pt-2 text-xs text-muted-foreground">
-				Pick the same direction again to reset to the default sort.
+				Numbered columns sort first; pick the same direction again to remove a column.
 			</p>
 		</div>
 	</Popover.Content>

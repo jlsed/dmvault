@@ -5,7 +5,7 @@
 	import { Skeleton } from '$lib/shadcn/components/ui/skeleton';
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
 	import { formatTime, formatRelativeTime } from '$lib/utils/formatter';
-	import { IconAlertCircle, IconEye, IconShieldLock } from '@tabler/icons-svelte';
+	import { IconAlertCircle, IconEye, IconMapPin, IconShieldLock } from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
 
 	interface Props {
@@ -20,7 +20,7 @@
 	const { logs, error, isBusy, hasFilters, onViewDetails, onRefresh }: Props = $props();
 
 	const SKELETON_ROWS = [1, 2, 3, 4, 5] as const;
-	const COL_COUNT = 6;
+	const COL_COUNT = 7;
 </script>
 
 <Table.Root>
@@ -29,6 +29,7 @@
 			<Table.Head class="w-[130px]">Date & Time</Table.Head>
 			<Table.Head class="w-[100px]">Severity</Table.Head>
 			<Table.Head class="w-[140px]">IP Address</Table.Head>
+			<Table.Head class="w-[160px]">Location</Table.Head>
 			<Table.Head class="w-[140px]">Event Category</Table.Head>
 			<Table.Head>Description</Table.Head>
 			<Table.Head class="w-10"><span class="sr-only">Actions</span></Table.Head>
@@ -61,6 +62,7 @@
 					</Table.Cell>
 					<Table.Cell><Skeleton class="h-5 w-16 rounded-full" /></Table.Cell>
 					<Table.Cell><Skeleton class="h-5 w-28 rounded-md" /></Table.Cell>
+					<Table.Cell><Skeleton class="h-4 w-24" /></Table.Cell>
 					<Table.Cell><Skeleton class="h-4 w-24" /></Table.Cell>
 					<Table.Cell><Skeleton class="h-4 w-full max-w-72" /></Table.Cell>
 					<Table.Cell><Skeleton class="ms-auto size-7 rounded-md" /></Table.Cell>
@@ -104,6 +106,18 @@
 							</span>
 						{:else}
 							<span class="text-xs text-muted-foreground">N/A</span>
+						{/if}
+					</Table.Cell>
+					<Table.Cell>
+						{#if log.ip_location}
+							<span class="flex items-center gap-1.5 text-sm">
+								<IconMapPin class="size-3.5 shrink-0 text-muted-foreground" />
+								<span class="truncate">{log.ip_location}</span>
+							</span>
+						{:else}
+							<span class="text-xs text-muted-foreground">
+								{log.ip_address ? 'Unknown' : 'N/A'}
+							</span>
 						{/if}
 					</Table.Cell>
 					<Table.Cell>

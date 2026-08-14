@@ -9,6 +9,11 @@ export const AuditLogSchema = z.object({
 	details: z.string(),
 	severity_level: AuditLogSeveritySchema,
 	ip_address: z.string().nullable(),
+	/**
+	 * GeoIP label for `ip_address` (e.g. "Seoul, South Korea"). Not a DB
+	 * column — enriched server-side in the page load via ipwho.is.
+	 */
+	ip_location: z.string().nullable().optional(),
 	event_type: z.string(),
 	changes: z
 		.record(

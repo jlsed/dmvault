@@ -75,13 +75,14 @@
 	</Sidebar.Content>
 
 	<Sidebar.Footer>
+		<!-- Expanded: full encryption status card (hidden in icon mode). -->
 		<div
 			class="flex items-center gap-2 rounded-xl border border-sidebar-border p-3 group-data-[collapsible=icon]:hidden"
 		>
 			<IconShieldLock
 				class={vaultSession.unlocked
 					? 'size-4 shrink-0 text-emerald-500'
-					: 'size-4 shrink-0 text-sidebar-primary'}
+					: 'size-4 shrink-0 text-amber-500'}
 			/>
 			<div class="flex flex-col leading-tight">
 				<span class="text-xs font-medium">Zero-knowledge encryption</span>
@@ -95,6 +96,21 @@
 				</span>
 			</div>
 		</div>
+
+		<!-- Collapsed: status-colored shield only (tooltip carries the label). -->
+		<Sidebar.Menu class="hidden group-data-[collapsible=icon]:flex">
+			<Sidebar.MenuItem>
+				<Sidebar.MenuButton
+					tooltipContent={vaultSession.unlocked
+						? 'Zero-knowledge encryption — Vault open'
+						: 'Zero-knowledge encryption — Vault locked'}
+					aria-label={vaultSession.unlocked ? 'Vault open' : 'Vault locked'}
+				>
+					<IconShieldLock class={vaultSession.unlocked ? 'text-emerald-500' : 'text-amber-500'} />
+					<span>{vaultSession.unlocked ? 'Vault open' : 'Vault locked'}</span>
+				</Sidebar.MenuButton>
+			</Sidebar.MenuItem>
+		</Sidebar.Menu>
 	</Sidebar.Footer>
 	<Sidebar.Rail />
 </Sidebar.Root>

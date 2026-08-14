@@ -16,11 +16,14 @@
 	import ResetPasswordDialog from '$lib/features/users/components/ResetPasswordDialog.svelte';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
+	import SortableTableHead from '$lib/shared/components/SortableTableHead.svelte';
 	import { hasPermission } from '$lib/constants/permissions';
 	import {
+		cycleUserSort,
 		getUserDisplayName,
-		serializeUserSort,
-		USER_SORTABLE_COLUMN_LABELS
+		serializeUserSorts,
+		USER_SORTABLE_COLUMN_LABELS,
+		type UserSortColumn
 	} from '$lib/features/users/types';
 	import { canEditTargetRole } from '$lib/features/users/profile';
 	import { navigating, page } from '$app/state';
@@ -63,16 +66,35 @@
 		navigating.to !== null && navigating.to.route.id !== page.route.id
 	);
 	const filters = $derived(data.filters);
-	const sortActive = $derived(serializeUserSort(filters.sort) !== null ? 1 : 0);
+	const sorts = $derived(filters.sorts);
+	const sortCount = $derived(serializeUserSorts(sorts) === null ? 0 : sorts.length);
 	const activeFilterCount = $derived(
 		(filters.role !== 'all' ? 1 : 0) + (filters.status !== 'all' ? 1 : 0)
 	);
-	const hasChips = $derived(
-		activeFilterCount > 0 || filters.search.trim() !== '' || sortActive > 0
-	);
+	const hasChips = $derived(activeFilterCount > 0 || filters.search.trim() !== '' || sortCount > 0);
 	const statusLabel = $derived(
 		filters.status === 'all' ? '' : filters.status.charAt(0).toUpperCase() + filters.status.slice(1)
 	);
+
+	function sortDirectionOf(column: UserSortColumn): 'asc' | 'desc' | null {
+		return sorts.find((s) => s.column === column)?.dir ?? null;
+	}
+
+	/** Priority badge only makes sense once two or more rules are stacked. */
+	function sortPriorityOf(column: UserSortColumn): number | null {
+		if (sorts.length < 2) return null;
+		const index = sorts.findIndex((s) => s.column === column);
+		return index >= 0 ? index + 1 : null;
+	}
+
+	/** Header click cycles the rule; shift-click stacks it (multi-sort). */
+	function headerSort(column: UserSortColumn, additive: boolean): void {
+		state.updateParams({ sort: serializeUserSorts(cycleUserSort(sorts, column, additive)) });
+	}
+
+	function removeSort(column: UserSortColumn): void {
+		state.updateParams({ sort: serializeUserSorts(sorts.filter((s) => s.column !== column)) });
+	}
 
 	async function refresh(): Promise<void> {
 		state.refreshing = true;
@@ -145,9 +167,9 @@
 				onClear={() => state.updateParams({ role: null, status: null })}
 			/>
 			<UserSort
-				sort={filters.sort}
-				activeCount={sortActive}
-				onSortChange={(s) => state.updateParams({ sort: serializeUserSort(s) })}
+				{sorts}
+				activeCount={sortCount}
+				onSortsChange={(s) => state.updateParams({ sort: serializeUserSorts(s) })}
 			/>
 			<Button
 				variant="outline"
@@ -192,13 +214,13 @@
 						'Remove status filter'
 					)}
 				{/if}
-				{#if sortActive > 0}
+				{#each sorts as sort (sort.column)}
 					{@render filterChip(
-						`Sort: ${USER_SORTABLE_COLUMN_LABELS[filters.sort.column]} (${filters.sort.dir})`,
-						() => state.updateParams({ sort: null }),
-						'Remove sort'
+						`Sort: ${USER_SORTABLE_COLUMN_LABELS[sort.column]} (${sort.dir})`,
+						() => removeSort(sort.column),
+						`Remove ${USER_SORTABLE_COLUMN_LABELS[sort.column]} sort`
 					)}
-				{/if}
+				{/each}
 				<Button
 					variant="ghost"
 					size="sm"
@@ -214,11 +236,36 @@
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
-					<Table.Head>Name</Table.Head>
-					<Table.Head>Email</Table.Head>
-					<Table.Head>Role</Table.Head>
-					<Table.Head>Status</Table.Head>
-					<Table.Head>Date Added</Table.Head>
+					<SortableTableHead
+						label="Name"
+						direction={sortDirectionOf('name')}
+						priority={sortPriorityOf('name')}
+						onSort={(additive) => headerSort('name', additive)}
+					/>
+					<SortableTableHead
+						label="Email"
+						direction={sortDirectionOf('email')}
+						priority={sortPriorityOf('email')}
+						onSort={(additive) => headerSort('email', additive)}
+					/>
+					<SortableTableHead
+						label="Role"
+						direction={sortDirectionOf('role')}
+						priority={sortPriorityOf('role')}
+						onSort={(additive) => headerSort('role', additive)}
+					/>
+					<SortableTableHead
+						label="Status"
+						direction={sortDirectionOf('status')}
+						priority={sortPriorityOf('status')}
+						onSort={(additive) => headerSort('status', additive)}
+					/>
+					<SortableTableHead
+						label="Date Added"
+						direction={sortDirectionOf('created_at')}
+						priority={sortPriorityOf('created_at')}
+						onSort={(additive) => headerSort('created_at', additive)}
+					/>
 					<Table.Head class="w-10"><span class="sr-only">Actions</span></Table.Head>
 				</Table.Row>
 			</Table.Header>

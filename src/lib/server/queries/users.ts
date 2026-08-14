@@ -8,9 +8,9 @@ import {
 	UserActivityEntrySchema,
 	UserCaseSchema,
 	UserProfileDetailSchema,
-	DEFAULT_USER_SORT,
+	DEFAULT_USER_SORTS,
+	parseUserSorts,
 	USER_STATUS,
-	USER_SORTABLE_COLUMNS,
 	getUserDisplayName,
 	getUserStatus,
 	type AccessRole,
@@ -23,7 +23,6 @@ import {
 	type UserCase,
 	type UserProfileDetail,
 	type UserSort,
-	type UserSortColumn,
 	type UserStatus
 } from '$lib/features/users/types';
 
@@ -34,7 +33,8 @@ export interface UserQueryParams {
 	search: string;
 	role: string | 'all';
 	status: UserStatus | 'all';
-	sort: UserSort;
+	/** Multi-column sort stack; array order = priority (index 0 sorts first). */
+	sorts: UserSort[];
 }
 
 export interface UserPage {
@@ -48,7 +48,7 @@ const DEFAULT_PARAMS: UserQueryParams = {
 	search: '',
 	role: 'all',
 	status: 'all',
-	sort: DEFAULT_USER_SORT
+	sorts: DEFAULT_USER_SORTS
 };
 
 /** Parses & validates the users list URL search params. Pure. */
@@ -66,14 +66,9 @@ export function parseUserQuery(searchParams: URLSearchParams): UserQueryParams {
 		? (rawStatus as UserStatus)
 		: DEFAULT_PARAMS.status;
 
-	const [rawColumn, rawDir] = (searchParams.get('sort') ?? '').split(':');
-	const sort: UserSort =
-		(USER_SORTABLE_COLUMNS as readonly string[]).includes(rawColumn) &&
-		(rawDir === 'asc' || rawDir === 'desc')
-			? { column: rawColumn as UserSortColumn, dir: rawDir }
-			: DEFAULT_PARAMS.sort;
+	const sorts = parseUserSorts(searchParams.get('sort'));
 
-	return { page, search, role, status, sort };
+	return { page, search, role, status, sorts };
 }
 
 /**
@@ -140,7 +135,14 @@ export function applyUserQuery(users: AdminUser[], params: UserQueryParams): Use
 		return true;
 	});
 
-	const sorted = [...filtered].sort((a, b) => compareUsers(a, b, params.sort));
+	const activeSorts = params.sorts.length > 0 ? params.sorts : DEFAULT_USER_SORTS;
+	const sorted = [...filtered].sort((a, b) => {
+		for (const rule of activeSorts) {
+			const result = compareUsers(a, b, rule);
+			if (result !== 0) return result;
+		}
+		return 0;
+	});
 
 	const totalCount = sorted.length;
 	const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));

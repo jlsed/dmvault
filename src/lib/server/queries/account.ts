@@ -1,12 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-	GeoIpResponseSchema,
 	SessionInfoSchema,
 	type EnrichedSession,
-	type GeoIpResponse,
 	type SessionInfo
 } from '$lib/features/account/types';
-import { formatGeoLabel, isPrivateIp } from '$lib/features/account/helpers';
+import { resolveIpLocations } from '$lib/server/services/geoip';
 import { UserActivityEntrySchema, type UserActivityEntry } from '$lib/features/users/types';
 
 /**
@@ -94,22 +92,6 @@ export function getSessionIdFromJwt(accessToken: string): string | null {
 	}
 }
 
-/** One ipwho.is lookup with a hard timeout — GeoIP must never block page load. */
-async function lookupIp(ip: string, timeoutMs: number): Promise<GeoIpResponse | null> {
-	try {
-		const res = await fetch(
-			`https://ipwho.is/${encodeURIComponent(ip)}?fields=success,city,region,country`,
-			{ signal: AbortSignal.timeout(timeoutMs) }
-		);
-		if (!res.ok) return null;
-		const parsed = GeoIpResponseSchema.safeParse(await res.json());
-		if (!parsed.success || parsed.data.success === false) return null;
-		return parsed.data;
-	} catch {
-		return null;
-	}
-}
-
 /**
  * Enriches session rows with the this-device flag and an approximate location
  * label (ipwho.is). Private/loopback IPs are labelled locally; unresolved
@@ -119,20 +101,11 @@ export async function enrichSessions(
 	sessions: SessionInfo[],
 	currentSessionId: string | null
 ): Promise<EnrichedSession[]> {
-	const publicIps = [
-		...new Set(sessions.map((s) => s.ip).filter((ip): ip is string => !!ip && !isPrivateIp(ip)))
-	];
-
-	const geoByIp = new Map<string, string | null>();
-	await Promise.all(
-		publicIps.map(async (ip) => {
-			geoByIp.set(ip, formatGeoLabel(await lookupIp(ip, 2000)));
-		})
-	);
+	const locations = await resolveIpLocations(sessions.map((s) => s.ip));
 
 	return sessions.map((s) => ({
 		...s,
 		is_current: s.session_id === currentSessionId,
-		location: !s.ip ? null : isPrivateIp(s.ip) ? 'Private network' : (geoByIp.get(s.ip) ?? null)
+		location: s.ip ? (locations.get(s.ip) ?? null) : null
 	}));
 }
