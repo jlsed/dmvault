@@ -72,8 +72,8 @@
 					<Card.Title class="text-base">Connect Vercel Analytics</Card.Title>
 				</div>
 				<p class="max-w-2xl text-sm text-muted-foreground">
-					User traffic, referrers, geography, devices, and Speed Insights vitals stream in once
-					the Vercel REST API credentials are present. Add these to your environment (<code
+					User traffic, referrers, geography, devices, and Speed Insights vitals stream in once the
+					Vercel REST API credentials are present. Add these to your environment (<code
 						class="rounded bg-muted px-1 py-0.5 font-mono text-xs">.env</code
 					> locally, Project → Environment Variables on Vercel):
 				</p>
@@ -105,8 +105,7 @@ VERCEL_TEAM_ID=team_…     # optional - team accounts only</pre>
 						<IconUsers class="size-4 text-muted-foreground" />
 						<Card.Title class="text-sm font-medium">Users</Card.Title>
 					</div>
-					<Card.Description class="text-xs"
-						>Unique users · {analytics.windowDays}d</Card.Description
+					<Card.Description class="text-xs">Unique users · {analytics.windowDays}d</Card.Description
 					>
 				</Card.Header>
 				<Card.Content>

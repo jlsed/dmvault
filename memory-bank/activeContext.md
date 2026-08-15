@@ -769,6 +769,34 @@
       `/application/[id]`. 12 new tests in `files/vault-realtime.test.ts`; MCP-verified live
       (2 triggers / 3 functions / 1 policy; topic regex + join-gate smoke-tested); svelte-check:
       **0 errors**; files suite **62/62 passing**.
+- [x] **Daily storage integrity scan (ciphertext swap detection)** (2026-08-15):
+      `20260815000001_file_integrity_scans.sql` + `20260815000002_integrity_scan_prune_grant.sql`
+      (both applied via Supabase MCP) — nullable `private.file_metadata.encrypted_hash`
+      (SHA-256 of stored ciphertext; zero-knowledge-safe: verifies blobs without decrypting),
+      `private.file_integrity_scans` (run rows) + `private.file_integrity_scan_results`
+      (per-file, NO file FK — denormalized so history survives purges), `security_invoker`
+      api views SELECT-gated on `files.view` (writes are service-role only), and
+      `api.register_file` / `api.register_file_revision` gained defaulted `p_encrypted_hash`
+      (old overloads dropped per the PostgREST ambiguity rule). Upload pipeline hashes
+      ciphertext with the already-initialized `wasm.hash_file`. Runner-side scanner
+      `scripts/integrity-scan.mjs` + `.github/workflows/integrity-scan.yml` (daily 03:00 UTC =
+      11:00 PHT, after the nightly backup; `workflow_dispatch` + `--dry-run` input) — pure,
+      unit-tested helpers in `scripts/lib/integrity.mjs` (19 tests; vitest `server` project
+      now includes `scripts/**/*.test.mjs`). Scanner paginates `api.file_metadata`, downloads
+      blobs with 4-way concurrency, classifies verified/mismatch/missing/error/no_baseline,
+      batch-inserts results, prunes history >90 days, and on findings writes a `danger` audit
+      entry + in-app notification to active System Admins + ONE Resend bcc alert email
+      (email shell duplicated in the .mjs helper — plain Node cannot import email-layout.ts).
+      `/files` page: "Files Stored" card is now the clickable "Files Scanned" status card
+      (latest-run counts + All Verified / Issues Found / Awaiting Scan badge) opening the new
+      `ScanHistoryDialog` (20-run pages, lazy per-file results, issues-first ordering,
+      Run Scan Now → `runScanNow` action → `dispatchWorkflow('integrity-scan.yml')` with a
+      15-min in-flight rate limit, mirroring the manual backup trigger). Live-verified against
+      the real project: `--backfill --dry-run` hashed all 13 legacy files, scan dry-run
+      classified all 13 as `no_baseline`; svelte-check/lint: 0 errors; **688/688 tests pass**.
+      MANUAL (user): run `node scripts/integrity-scan.mjs --backfill` once (TOFU caveat — a
+      pre-existing swap becomes the baseline), then set GH secrets `SUPABASE_URL`,
+      `SUPABASE_SECRET_KEY`, `RESEND_API_KEY` (+ optional `RESEND_FROM_EMAIL`).
 
 
 ## Immediate Next Steps

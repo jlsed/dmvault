@@ -58,7 +58,9 @@
 				<div class="space-y-1">
 					<dt class="text-xs font-medium text-muted-foreground">ATP Date Issued</dt>
 					<dd class="text-sm font-medium">
-						{timeline.current.atp_date_issued ? formatDate(timeline.current.atp_date_issued) : 'N/A'}
+						{timeline.current.atp_date_issued
+							? formatDate(timeline.current.atp_date_issued)
+							: 'N/A'}
 					</dd>
 				</div>
 			</dl>

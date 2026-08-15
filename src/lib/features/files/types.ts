@@ -32,6 +32,8 @@ export const FileMetadataSchema = z.object({
 	size: z.number(),
 	storage_path: z.string(),
 	original_hash: z.string(),
+	/** SHA-256 of the stored ciphertext; null until backfilled (legacy rows). */
+	encrypted_hash: z.string().nullable(),
 	file_nonce: z.string(),
 	current_version: z.number().int(),
 	category: z.enum(FILE_CATEGORIES).default('Other'),
@@ -75,6 +77,78 @@ export const FileLedgerSchema = z.object({
 });
 
 export type FileLedger = z.infer<typeof FileLedgerSchema>;
+
+/** Per-file outcome recorded by the storage integrity scanner. */
+export const SCAN_RESULT_STATUSES = [
+	'verified',
+	'mismatch',
+	'missing',
+	'error',
+	'no_baseline'
+] as const;
+
+export type ScanResultStatus = (typeof SCAN_RESULT_STATUSES)[number];
+
+/** Display labels for scan result statuses (badges in the scan history dialog). */
+export const SCAN_RESULT_STATUS_LABELS: Record<ScanResultStatus, string> = {
+	verified: 'Verified',
+	mismatch: 'Hash Mismatch',
+	missing: 'Blob Missing',
+	error: 'Scan Error',
+	no_baseline: 'No Baseline'
+} as const;
+
+/** Mirrors `private.file_integrity_scans` via `api.file_integrity_scans` — one run of the daily scanner. */
+export const FileIntegrityScanSchema = z.object({
+	scan_id: z.uuid(),
+	status: z.enum(['running', 'completed', 'failed']),
+	triggered_by: z.enum(['schedule', 'manual']),
+	started_at: z.string(),
+	completed_at: z.string().nullable(),
+	duration_seconds: z.number().int().nullable(),
+	files_total: z.number().int(),
+	files_verified: z.number().int(),
+	files_mismatched: z.number().int(),
+	files_missing: z.number().int(),
+	files_errored: z.number().int(),
+	files_no_baseline: z.number().int(),
+	error_message: z.string().nullable(),
+	created_at: z.string()
+});
+
+export type FileIntegrityScan = z.infer<typeof FileIntegrityScanSchema>;
+
+/** Mirrors `private.file_integrity_scan_results` via `api.file_integrity_scan_results`. */
+export const FileIntegrityScanResultSchema = z.object({
+	result_id: z.uuid(),
+	scan_id: z.uuid(),
+	file_id: z.uuid().nullable(),
+	file_name: z.string(),
+	storage_path: z.string(),
+	version: z.number().int(),
+	expected_hash: z.string().nullable(),
+	actual_hash: z.string().nullable(),
+	status: z.enum(SCAN_RESULT_STATUSES),
+	size_bytes: z.number().nullable(),
+	error_message: z.string().nullable(),
+	created_at: z.string()
+});
+
+export type FileIntegrityScanResult = z.infer<typeof FileIntegrityScanResultSchema>;
+
+/** Issue counts that should flag a scan run as attention-worthy in the UI. */
+export function scanIssueCount(
+	scan: Pick<FileIntegrityScan, 'files_mismatched' | 'files_missing' | 'files_errored'>
+): number {
+	return scan.files_mismatched + scan.files_missing + scan.files_errored;
+}
+
+/** True when a completed scan found swapped/missing/unscannable blobs. */
+export function scanHasIssues(
+	scan: Pick<FileIntegrityScan, 'files_mismatched' | 'files_missing' | 'files_errored'>
+): boolean {
+	return scanIssueCount(scan) > 0;
+}
 
 /** Row of `api.list_key_directory()` - a valid share/encrypt recipient. */
 export const KeyDirectoryEntrySchema = z.object({

@@ -28,12 +28,12 @@
 		</div>
 	</Card.Header>
 	<Card.Content class="flex flex-1 flex-col gap-4">
-			<p class="text-xs text-muted-foreground">
-				Manual backups stream a full database dump and object store snapshot to R2. Takes ~2
-				minutes. The history table below updates automatically.
-			</p>
+		<p class="text-xs text-muted-foreground">
+			Manual backups stream a full database dump and object store snapshot to R2. Takes ~2 minutes.
+			The history table below updates automatically.
+		</p>
 
-			<form
+		<form
 			method="POST"
 			action="?/triggerBackup"
 			class="mt-auto"

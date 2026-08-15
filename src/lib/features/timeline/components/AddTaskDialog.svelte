@@ -148,7 +148,12 @@
 			</div>
 
 			<Dialog.Footer>
-				<Button variant="outline" type="button" disabled={submitting} onclick={() => (open = false)}>
+				<Button
+					variant="outline"
+					type="button"
+					disabled={submitting}
+					onclick={() => (open = false)}
+				>
 					Cancel
 				</Button>
 				<Button type="submit" disabled={title.trim() === '' || submitting}>

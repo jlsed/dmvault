@@ -33,6 +33,7 @@ function makeFile(overrides: Partial<ApplicationFile> = {}): ApplicationFile {
 		size: 1024,
 		storage_path: 'f1/1',
 		original_hash: 'hash',
+		encrypted_hash: 'ehash',
 		file_nonce: 'nonce',
 		current_version: 1,
 		category: 'Specification',

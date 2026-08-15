@@ -9,7 +9,7 @@ import { UserActivityEntrySchema, type UserActivityEntry } from '$lib/features/u
 
 /**
  * Lists the caller's own active auth sessions via the two-tier
- * `api.list_my_sessions` RPC (caller-scoped — RLS-equivalent by construction).
+ * `api.list_my_sessions` RPC (caller-scoped, RLS-equivalent by construction).
  */
 export async function fetchMySessions(supabase: SupabaseClient): Promise<SessionInfo[]> {
 	const { data, error } = await supabase.schema('api').rpc('list_my_sessions');
@@ -36,7 +36,7 @@ export async function fetchMySessions(supabase: SupabaseClient): Promise<Session
 
 /**
  * The caller's own audit trail, newest first. Reads through the
- * security_invoker `api.audit_logs` view — row scoping is enforced by the
+ * security_invoker `api.audit_logs` view, where row scoping is enforced by the
  * `audit_logs_select_own` RLS policy (actor_id = auth.uid()).
  */
 export async function fetchMyActivity(
@@ -74,7 +74,7 @@ export async function fetchMyActivity(
 
 /**
  * Extracts the `session_id` claim from a Supabase access-token JWT so the UI
- * can flag the caller's current session. Decode-only — the token was already
+ * can flag the caller's current session. Decode-only, as the token was already
  * verified by `safeGetSession`. Pure.
  */
 export function getSessionIdFromJwt(accessToken: string): string | null {

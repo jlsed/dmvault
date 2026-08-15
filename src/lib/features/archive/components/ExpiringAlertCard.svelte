@@ -56,8 +56,8 @@
 							{items.length === 1 ? 'item expires' : 'items expire'} within 7 days
 						</h2>
 						<p class="text-sm text-amber-700/80 dark:text-amber-200/70">
-							{breakdown}. Restore them before the 30-day retention window ends or they will be permanently
-							wiped.
+							{breakdown}. Restore them before the 30-day retention window ends or they will be
+							permanently wiped.
 						</p>
 					</div>
 				</div>

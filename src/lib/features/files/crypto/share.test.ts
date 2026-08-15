@@ -51,6 +51,7 @@ function makeFile(overrides: Partial<FileMetadata> = {}): FileMetadata {
 		size: 1024,
 		storage_path: 'app/file',
 		original_hash: 'hash',
+		encrypted_hash: 'ehash',
 		file_nonce: 'nonce',
 		current_version: 1,
 		category: 'Specification',

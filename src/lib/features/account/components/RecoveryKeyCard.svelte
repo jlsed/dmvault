@@ -123,8 +123,8 @@
 			<Alert.Root class="border-amber-500/30 bg-amber-500/10">
 				<IconAlertTriangle class="text-amber-600 dark:text-amber-400" />
 				<Alert.Description class="text-amber-800 dark:text-amber-200">
-					Store this key somewhere safe. It will <strong>never be shown again</strong>. Your old recovery
-					key stopped working the moment this one was created.
+					Store this key somewhere safe. It will <strong>never be shown again</strong>. Your old
+					recovery key stopped working the moment this one was created.
 				</Alert.Description>
 			</Alert.Root>
 

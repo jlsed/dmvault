@@ -82,8 +82,8 @@
 				<div>
 					<h3 class="text-base font-semibold">User Information</h3>
 					<p class="text-sm text-muted-foreground">
-						Basic details for the new staff account. An invitation email will be sent. The user
-						sets their own password.
+						Basic details for the new staff account. An invitation email will be sent. The user sets
+						their own password.
 					</p>
 				</div>
 				<div class="grid gap-4 sm:grid-cols-2">
@@ -182,8 +182,8 @@
 						Role & Access <span class="text-destructive">*</span>
 					</h3>
 					<p class="text-sm text-muted-foreground">
-						The role presets what this user can see and do. Review each role's permissions carefully.
-						Expand the full breakdown before granting elevated access.
+						The role presets what this user can see and do. Review each role's permissions
+						carefully. Expand the full breakdown before granting elevated access.
 					</p>
 				</div>
 				<RoleCardPicker {roles} bind:value={$form.role} invalid={$errors.role ? true : undefined} />

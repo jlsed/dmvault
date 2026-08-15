@@ -4,12 +4,14 @@ import { z } from 'zod';
 import {
 	fetchClientFolders,
 	fetchStorageMetrics,
+	fetchLatestIntegrityScan,
 	parseFilesQuery,
 	PAGE_SIZE
 } from '$lib/server/queries/files';
 import { getClientDisplayName } from '$lib/features/clients/types';
 import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
+import { dispatchWorkflow } from '$lib/server/services/github-actions';
 import { formatName } from '$lib/utils/formatter';
 
 export const load = (async ({ url, depends, locals: { supabase } }) => {
@@ -17,9 +19,10 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 	const params = parseFilesQuery(url.searchParams);
 
 	try {
-		const [page, metrics] = await Promise.all([
+		const [page, metrics, latestScan] = await Promise.all([
 			fetchClientFolders(supabase, params),
-			fetchStorageMetrics(supabase)
+			fetchStorageMetrics(supabase),
+			fetchLatestIntegrityScan(supabase)
 		]);
 
 		return {
@@ -33,6 +36,7 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 			filters: params,
 			storageSizeBytes: metrics.storageSizeBytes,
 			totalFilesCount: metrics.totalFilesCount,
+			latestScan,
 			error: null
 		};
 	} catch (err) {
@@ -43,6 +47,7 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 			filters: params,
 			storageSizeBytes: 0,
 			totalFilesCount: 0,
+			latestScan: null,
 			error: 'We encountered an error loading the files directory. Please try again later.'
 		};
 	}
@@ -103,5 +108,59 @@ export const actions = {
 		});
 
 		return { success: true, archivedId: clientId };
+	},
+
+	/**
+	 * Dispatches integrity-scan.yml for an on-demand storage scan. Rate-limited
+	 * to one in-flight (or recently started) run per 15 minutes, mirroring the
+	 * manual backup trigger.
+	 */
+	runScanNow: async ({ locals: { supabase, safeGetSession }, getClientAddress }) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { scanError: 'Unauthorized.' });
+
+		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
+		if (!hasPermission(permissions ?? [], 'files.view')) {
+			return fail(403, { scanError: 'You do not have permission to run integrity scans.' });
+		}
+
+		const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+		const { data: activeScans, error: activeCheckError } = await supabase
+			.schema('api')
+			.from('file_integrity_scans')
+			.select('scan_id')
+			.eq('status', 'running')
+			.gt('started_at', fifteenMinutesAgo);
+
+		if (activeCheckError) {
+			console.error('Active scan check error:', activeCheckError);
+		}
+		if (activeScans && activeScans.length > 0) {
+			return fail(429, {
+				scanError: 'An integrity scan is already in progress. Check Scan History shortly.'
+			});
+		}
+
+		try {
+			await dispatchWorkflow('integrity-scan.yml', {});
+		} catch (err) {
+			console.error('Failed to dispatch integrity scan workflow:', err);
+			return fail(500, {
+				scanError: err instanceof Error ? err.message : 'Failed to trigger the integrity scan.'
+			});
+		}
+
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${session.user.email ?? 'A user'} triggered a manual storage integrity scan`,
+			severityLevel: 'notice',
+			ipAddress,
+			eventType: 'Triggered Integrity Scan'
+		});
+
+		return { success: true, scanTriggered: true };
 	}
 } satisfies Actions;

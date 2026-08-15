@@ -6,6 +6,7 @@
 	import ClientFolderGrid from '$lib/features/files/components/ClientFolderGrid.svelte';
 	import ClientFolderList from '$lib/features/files/components/ClientFolderList.svelte';
 	import ArchiveFolderDialog from '$lib/features/files/components/ArchiveFolderDialog.svelte';
+	import ScanHistoryDialog from '$lib/features/files/components/ScanHistoryDialog.svelte';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
 	import * as Card from '$lib/shadcn/components/ui/card';
@@ -78,7 +79,8 @@
 	<StorageOverviewHeader
 		storageSizeBytes={data.storageSizeBytes}
 		totalFilesCount={data.totalFilesCount}
-		clientVaultsCount={data.pagination.totalCount}
+		latestScan={data.latestScan}
+		onOpenScanHistory={() => state.openScanHistory()}
 	/>
 
 	<Card.Root class="gap-0 overflow-hidden py-0">
@@ -156,3 +158,4 @@
 
 <LoadingOverlay open={isNavigatingAway} label="Loading files…" />
 <ArchiveFolderDialog client={state.archivingClient} onClose={() => state.closeArchiveDialog()} />
+<ScanHistoryDialog bind:open={state.scanHistoryOpen} onClose={() => state.closeScanHistory()} />

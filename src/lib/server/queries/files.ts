@@ -5,6 +5,7 @@ import {
 	ClientProfileWithAppsSchema,
 	ClientVaultApplicationSchema,
 	FileDekSchema,
+	FileIntegrityScanSchema,
 	FileMetadataSchema,
 	KeyDirectoryEntrySchema,
 	StorageMetricsRpcSchema,
@@ -17,6 +18,7 @@ import {
 	type ClientProfileWithApps,
 	type ClientVaultApplication,
 	type FileDek,
+	type FileIntegrityScan,
 	type FileMetadata,
 	type StorageMetrics
 } from '$lib/features/files/types';
@@ -365,4 +367,34 @@ export async function fetchStorageMetrics(supabase: SupabaseClient): Promise<Sto
 		storageSizeBytes: Number(parsed.data.storage_size_bytes),
 		totalFilesCount: Number(parsed.data.total_files_count)
 	};
+}
+
+/**
+ * Most recent storage-integrity scan run (any status) for the files-page
+ * overview card. RLS gates api.file_integrity_scans on files.view — the same
+ * permission the page itself requires. Returns null when no scan has run yet.
+ */
+export async function fetchLatestIntegrityScan(
+	supabase: SupabaseClient
+): Promise<FileIntegrityScan | null> {
+	const { data, error } = await supabase
+		.schema('api')
+		.from('file_integrity_scans')
+		.select('*')
+		.order('started_at', { ascending: false })
+		.limit(1)
+		.maybeSingle();
+
+	if (error) {
+		console.error('Failed to fetch latest integrity scan:', error);
+		return null;
+	}
+	if (!data) return null;
+
+	const parsed = FileIntegrityScanSchema.safeParse(data);
+	if (!parsed.success) {
+		console.error('Latest integrity scan validation error:', parsed.error);
+		return null;
+	}
+	return parsed.data;
 }

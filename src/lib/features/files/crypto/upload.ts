@@ -4,6 +4,9 @@
  * goes straight to Storage, and metadata + wrapped DEKs + the genesis ledger
  * block are registered atomically via `api.register_file`.
  *
+ * Every registration also stores the ciphertext SHA-256 (`encrypted_hash`) so
+ * the server-side integrity scanner can detect blob swaps without decrypting.
+ *
  * Revisions reuse the file's existing DEK (unwrapped in-vault, zeroized after
  * use) so every current holder can decrypt the new version.
  */
@@ -78,6 +81,8 @@ export async function uploadEncryptedFile(params: {
 		) as MultiKeyEncryptResult;
 		if (!enc.success) return { success: false, error: enc.error_message };
 		const encryptedData = toBinaryCiphertext(enc.encrypted_data);
+		// Ciphertext baseline for the server-side integrity scanner.
+		const encryptedHash = wasm.hash_file(encryptedData);
 
 		const storagePath = `${fileId}/1`;
 		const { error: uploadError } = await supabase.storage
@@ -108,7 +113,8 @@ export async function uploadEncryptedFile(params: {
 				ephemeral_public_key: d.ephemeral_public_key_hex
 			})),
 			p_ledger: { hash: sig.signature_hex, timestamp_ms: timestampMs },
-			p_category: category ?? 'Other'
+			p_category: category ?? 'Other',
+			p_encrypted_hash: encryptedHash
 		});
 		sig.free();
 		if (rpcError) {
@@ -166,6 +172,8 @@ export async function uploadRevision(params: {
 		}) as VaultEncryptResult;
 		if (!enc.success) return { success: false, error: enc.error_message };
 		const encryptedData = toBinaryCiphertext(enc.encrypted_data);
+		// Ciphertext baseline for the server-side integrity scanner.
+		const encryptedHash = wasm.hash_file(encryptedData);
 
 		const nextSequence = file.current_version + 1;
 		const storagePath = `${file.file_id}/${nextSequence}`;
@@ -198,7 +206,8 @@ export async function uploadRevision(params: {
 				previous_block: previousBlock,
 				hash: sig.signature_hex,
 				timestamp_ms: timestampMs
-			}
+			},
+			p_encrypted_hash: encryptedHash
 		});
 		sig.free();
 		if (rpcError) {

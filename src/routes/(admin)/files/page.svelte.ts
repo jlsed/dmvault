@@ -9,6 +9,7 @@ export class FilesPageState {
 	archivingClient = $state<ClientProfileWithApps | null>(null);
 	searchDraft = $state('');
 	refreshing = $state(false);
+	scanHistoryOpen = $state(false);
 
 	private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -54,5 +55,13 @@ export class FilesPageState {
 
 	closeArchiveDialog(): void {
 		this.archivingClient = null;
+	}
+
+	openScanHistory(): void {
+		this.scanHistoryOpen = true;
+	}
+
+	closeScanHistory(): void {
+		this.scanHistoryOpen = false;
 	}
 }

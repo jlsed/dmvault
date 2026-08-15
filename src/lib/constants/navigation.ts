@@ -36,7 +36,7 @@ export interface NavGroup {
 
 /**
  * Admin sidebar navigation. Each item's `permission` is the strict `.view` key
- * for its section — it drives BOTH sidebar visibility (`filterNavByPermissions`)
+ * for its section, driving BOTH sidebar visibility (`filterNavByPermissions`)
  * and route access (`canAccessRoute` in the (admin) layout guard).
  */
 export const adminNav: NavGroup[] = [
@@ -135,7 +135,7 @@ export function isNavItemActive(pathname: string, href: string): boolean {
 }
 
 /**
- * The single sidebar href that should render active for `pathname` — the
+ * The single sidebar href that should render active for `pathname`, where the
  * longest matching item wins, so a nested page never lights up its parent
  * entry too (e.g. /system/backups must not also highlight a hypothetical
  * /system item, and /application/timeline highlights only Case Timeline).
@@ -150,7 +150,7 @@ export function getActiveNavHref(pathname: string): string | null {
 
 /**
  * Resolves the navbar page title from the pathname (longest prefix match).
- * Explicit routeTitles win over sidebar items — a nested page like
+ * Explicit routeTitles win over sidebar items. A nested page like
  * /application/timeline keeps its own title instead of inheriting "Applications".
  */
 export function getNavTitle(pathname: string): string {
@@ -169,7 +169,7 @@ export function getNavTitle(pathname: string): string {
 // Ported from the old system (filechain): a user without a page's `.view`
 // permission must not see it in the sidebar nor be able to visit it. The nav
 // `permission` field is the single source of truth for both. RLS and the RPC
-// permission checks remain the enforcement layer — this is the UX layer.
+// permission checks remain the enforcement layer; this is the UX layer.
 
 /** True when `permissions` satisfies a nav item's rule (array = ANY key). */
 function hasNavAccess(permissions: string[], rule: PermissionKey | PermissionKey[]): boolean {
@@ -178,7 +178,7 @@ function hasNavAccess(permissions: string[], rule: PermissionKey | PermissionKey
 }
 
 /**
- * Routes any authenticated (admin) user may visit regardless of permissions —
+ * Routes any authenticated (admin) user may visit regardless of permissions:
  * personal account pages and the logout action.
  */
 const alwaysAllowedRoutes = ['/account', '/logout'];
@@ -207,7 +207,7 @@ export function filterNavByPermissions(groups: NavGroup[], permissions: string[]
 
 /**
  * True when `permissions` grant access to `pathname` (strict `.view` semantics).
- * Unmapped routes default to ALLOW — every (admin) route is covered below, and
+ * Unmapped routes default to ALLOW, as every (admin) route is covered below, and
  * data access stays enforced by RLS regardless.
  */
 export function canAccessRoute(permissions: string[], pathname: string): boolean {
@@ -236,7 +236,7 @@ export function canAccessRoute(permissions: string[], pathname: string): boolean
 }
 
 /**
- * The first route `permissions` grant access to — used to redirect users who
+ * The first route `permissions` grant access to, used to redirect users who
  * land on a page they may not view. Falls back to the always-allowed account
  * page for users with no view permissions at all.
  */

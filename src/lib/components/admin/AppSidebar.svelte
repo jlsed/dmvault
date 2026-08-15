@@ -15,7 +15,7 @@
 	// must not also highlight its parent sidebar entry).
 	const activeHref = $derived(getActiveNavHref(page.url.pathname));
 
-	// Pre-initialize WASM so the card mirrors the real vault session — the
+	// Pre-initialize WASM so the card mirrors the real vault session: the
 	// unlocked key survives client-side navigation in WASM linear memory.
 	$effect(() => {
 		initWasm()
@@ -85,14 +85,14 @@
 					: 'size-4 shrink-0 text-amber-500'}
 			/>
 			<div class="flex flex-col leading-tight">
-				<span class="text-xs font-medium">Zero-knowledge encryption</span>
+				<span class="text-xs font-medium">Vault Status</span>
 				<span class="flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
 					<span
 						class={vaultSession.unlocked
 							? 'size-1.5 rounded-full bg-emerald-500'
 							: 'size-1.5 rounded-full bg-amber-500'}
 					></span>
-					{vaultSession.unlocked ? 'Vault open' : 'Vault locked'}
+					{vaultSession.unlocked ? 'open' : 'locked'}
 				</span>
 			</div>
 		</div>
@@ -101,9 +101,7 @@
 		<Sidebar.Menu class="hidden group-data-[collapsible=icon]:flex">
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton
-					tooltipContent={vaultSession.unlocked
-						? 'Zero-knowledge encryption — Vault open'
-						: 'Zero-knowledge encryption — Vault locked'}
+					tooltipContent={vaultSession.unlocked ? 'Vault open' : 'Vault locked'}
 					aria-label={vaultSession.unlocked ? 'Vault open' : 'Vault locked'}
 				>
 					<IconShieldLock class={vaultSession.unlocked ? 'text-emerald-500' : 'text-amber-500'} />

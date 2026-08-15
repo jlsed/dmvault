@@ -132,8 +132,8 @@
 						class="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
 					>
 						<IconCircleCheck class="size-4 shrink-0" />
-						Integrity verified. The uploaded file is identical to the cloud copy, and both match the
-						recorded original hash.
+						Integrity verified. The uploaded file is identical to the cloud copy, and both match the recorded
+						original hash.
 					</div>
 				{:else if !report.cloudMatchesStored}
 					<div
