@@ -24,6 +24,9 @@ export const InvoiceDraftSchema = z.object({
 	savedAt: z.string(),
 	clientId: z.string(),
 	applicationId: z.string(),
+	// Defaulted (not required) so v1 drafts saved before this field existed
+	// still parse and remain resumable.
+	officialInvoiceNumber: z.string().default(''),
 	issueDate: z.string(),
 	dueDate: z.string(),
 	notes: z.string(),
@@ -70,6 +73,7 @@ export function clearInvoiceDraft(userId: string): void {
 export function isInvoiceDraftMeaningful(draft: InvoiceDraft | null): draft is InvoiceDraft {
 	if (!draft) return false;
 	if (draft.clientId || draft.applicationId) return true;
+	if (draft.officialInvoiceNumber.trim() !== '') return true;
 	if (draft.notes.trim() !== '') return true;
 	return draft.lineItems.some(
 		(item) => item.description.trim() !== '' || item.unit_cost > 0 || item.quantity > 1
@@ -80,6 +84,7 @@ export function isInvoiceDraftMeaningful(draft: InvoiceDraft | null): draft is I
 export function buildInvoiceDraft(fields: {
 	clientId: string;
 	applicationId: string;
+	officialInvoiceNumber: string;
 	issueDate: string;
 	dueDate: string;
 	notes: string;
@@ -90,6 +95,7 @@ export function buildInvoiceDraft(fields: {
 		savedAt: new Date().toISOString(),
 		clientId: fields.clientId,
 		applicationId: fields.applicationId,
+		officialInvoiceNumber: fields.officialInvoiceNumber,
 		issueDate: fields.issueDate,
 		dueDate: fields.dueDate,
 		notes: fields.notes,

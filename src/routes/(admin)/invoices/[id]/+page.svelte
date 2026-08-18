@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/shadcn/components/ui/button';
-	import { IconArrowLeft, IconCash, IconCircleX, IconSend } from '@tabler/icons-svelte';
+	import { IconArrowLeft, IconCash, IconCircleX, IconPencil, IconSend } from '@tabler/icons-svelte';
 	import InvoiceStatusBadge from '$lib/features/invoices/components/InvoiceStatusBadge.svelte';
 	import AgingAlertBadge from '$lib/features/invoices/components/AgingAlertBadge.svelte';
 	import InvoicePreviewCard from '$lib/features/invoices/components/InvoicePreviewCard.svelte';
@@ -13,7 +13,12 @@
 	import CancelInvoiceDialog from '$lib/features/invoices/components/CancelInvoiceDialog.svelte';
 	import ProofLightbox from '$lib/features/invoices/components/ProofLightbox.svelte';
 	import InvoiceActivityCard from '$lib/features/invoices/components/InvoiceActivityCard.svelte';
-	import { getAgingAlertDays, getInvoiceBalance } from '$lib/features/invoices/types';
+	import InvoiceNumberDialog from '$lib/features/invoices/components/InvoiceNumberDialog.svelte';
+	import {
+		getAgingAlertDays,
+		getInvoiceBalance,
+		getInvoiceDisplayNumber
+	} from '$lib/features/invoices/types';
 	import { formatDate } from '$lib/utils/formatter';
 	import { InvoiceDetailPageState } from './page.svelte';
 
@@ -23,6 +28,7 @@
 	// The invoice id is stable for the lifetime of this page - capture once.
 	const pageState = new InvoiceDetailPageState(untrack(() => data.invoice));
 
+	const displayNumber = $derived(getInvoiceDisplayNumber(invoice));
 	const balance = $derived(getInvoiceBalance(invoice));
 	const agingAlertDays = $derived(getAgingAlertDays(invoice));
 	// Terminal statuses hide every action - nothing left to do on the invoice.
@@ -40,7 +46,20 @@
 			</Button>
 			<div>
 				<div class="flex flex-wrap items-center gap-2">
-					<h1 class="font-mono text-lg font-bold">{invoice.invoice_number ?? 'N/A'}</h1>
+					<h1 class="font-mono text-lg font-bold">{displayNumber ?? 'N/A'}</h1>
+					{#if data.canEdit}
+						<Button
+							variant="ghost"
+							size="icon"
+							class="size-7"
+							aria-label="Edit invoice number"
+							title="Edit the official invoice number"
+							onclick={() => (pageState.numberDialogOpen = true)}
+							disabled={pageState.actionLoading}
+						>
+							<IconPencil class="size-3.5" />
+						</Button>
+					{/if}
 					<InvoiceStatusBadge status={invoice.status} />
 					<AgingAlertBadge days={agingAlertDays} />
 				</div>
@@ -48,6 +67,9 @@
 					Issued {formatDate(invoice.issue_date)}
 					{#if invoice.due_date}
 						· Due {formatDate(invoice.due_date)}
+					{/if}
+					{#if invoice.official_invoice_number && invoice.invoice_number}
+						<span class="ml-1 font-mono text-xs">· System ID: {invoice.invoice_number}</span>
 					{/if}
 				</p>
 			</div>
@@ -114,13 +136,15 @@
 
 <RecordPaymentDialog
 	bind:open={pageState.paymentDialogOpen}
-	invoiceNumber={invoice.invoice_number}
+	invoiceNumber={displayNumber}
 	{balance}
 	submitting={pageState.actionLoading}
 	onSubmit={(values) => pageState.recordPayment(values)}
 />
 
 <CancelInvoiceDialog bind:open={pageState.cancelDialogOpen} {invoice} />
+
+<InvoiceNumberDialog bind:open={pageState.numberDialogOpen} {invoice} />
 
 <ProofLightbox
 	bind:open={pageState.lightboxOpen}

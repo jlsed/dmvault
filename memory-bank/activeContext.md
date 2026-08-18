@@ -797,6 +797,26 @@
       MANUAL (user): run `node scripts/integrity-scan.mjs --backfill` once (TOFU caveat — a
       pre-existing swap becomes the baseline), then set GH secrets `SUPABASE_URL`,
       `SUPABASE_SECRET_KEY`, `RESEND_API_KEY` (+ optional `RESEND_FROM_EMAIL`).
+- [x] **Official (user-entered) invoice & receipt numbers** (2026-08-18): DMVault only records
+      billing — the real invoice/receipt is issued by the external payment portal, so staff now
+      enter the actual document number. `20260818000001_official_document_numbers.sql` —
+      nullable `private.invoices.official_invoice_number` + `private.invoice_payments.official_receipt_number`
+      (deliberately NOT unique: external systems own those series), and both `api` views
+      `CREATE OR REPLACE`d because Postgres expands `SELECT *` at view-creation time (grants
+      preserved). The trigger-assigned `invoice_number`/`receipt_number` (`INV-YYYY-…`/`RCT-YYYY-…`)
+      are now **system-only IDs** — still generated, immutable, and still the audit-log/activity
+      matcher (audit text keeps the system number and appends `(Official #…)` when present).
+      `getInvoiceDisplayNumber()`/`getReceiptDisplayNumber()` helpers (official → system fallback)
+      now drive every display: list table, quick-view sheet, BIR preview card, detail header
+      (+ subtle "System ID" line + pencil → `InvoiceNumberDialog` → `?/updateInvoiceNumber`
+      action, `invoices.edit`-gated, server-computed audit diff), cancel dialog, payment history,
+      proof lightbox, global search title. Search haystacks (list filter + global search) match
+      BOTH numbers; Invoice # sort uses the displayed number. New Invoice form + Record Payment
+      dialog gained optional "Invoice #"/"Receipt #" inputs (zod: trim, ≤100 chars, ''→null);
+      invoice drafts carry the field with a `.default('')` so v1 drafts stay resumable.
+      Unit tests updated (create/payments/invoices suites); also fixed 2 pre-existing
+      `svelte/prefer-svelte-reactivity` lint errors in `vault-state.svelte.ts` (plain
+      Map/Set → SvelteMap/SvelteSet). MCP-applied to live DB; advisors: no new warnings.
 
 
 ## Immediate Next Steps

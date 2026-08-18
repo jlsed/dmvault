@@ -23,6 +23,7 @@ function makeInvoice(overrides: Partial<Invoice> = {}): Invoice {
 	return {
 		invoice_id: 'b47ac10b-58cc-4372-a567-0e02b2c3d479',
 		invoice_number: 'INV-0001',
+		official_invoice_number: null,
 		client_id: 'c47ac10b-58cc-4372-a567-0e02b2c3d479',
 		application_id: 'a47ac10b-58cc-4372-a567-0e02b2c3d479',
 		issue_date: '2026-08-01',
@@ -243,6 +244,35 @@ describe('applyInvoiceQuery', () => {
 		expect(
 			applyInvoiceQuery(rows, { ...baseParams, search: 'nomatch' }, TODAY).invoices
 		).toHaveLength(0);
+	});
+
+	it('searches the official (user-entered) invoice number too', () => {
+		const rows = [makeInvoice({ official_invoice_number: 'SI-0001234' })];
+		expect(
+			applyInvoiceQuery(rows, { ...baseParams, search: 'si-0001234' }, TODAY).invoices
+		).toHaveLength(1);
+		// The system number stays searchable for audit cross-referencing.
+		expect(
+			applyInvoiceQuery(rows, { ...baseParams, search: 'inv-0001' }, TODAY).invoices
+		).toHaveLength(1);
+	});
+
+	it('sorts the Invoice # column by the displayed (official-first) number', () => {
+		const rows = [
+			makeInvoice({ invoice_number: 'INV-0002' }), // displayed as INV-0002
+			makeInvoice({ invoice_number: 'INV-0001', official_invoice_number: 'ZZZ-9' }), // displayed as ZZZ-9
+			makeInvoice({ invoice_number: 'INV-0003', official_invoice_number: 'AAA-1' }) // displayed as AAA-1
+		];
+		const page = applyInvoiceQuery(
+			rows,
+			{ ...baseParams, sorts: [{ column: 'invoice_number', dir: 'asc' }] },
+			TODAY
+		);
+		expect(page.invoices.map((i) => i.invoice_number)).toEqual([
+			'INV-0003',
+			'INV-0002',
+			'INV-0001'
+		]);
 	});
 
 	it('sorts by highest balance (desc) and client name (asc)', () => {

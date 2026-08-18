@@ -12,6 +12,7 @@
 		getDaysOverdue,
 		getInvoiceBalance,
 		getInvoiceClientName,
+		getInvoiceDisplayNumber,
 		isReceivable
 	} from '../types';
 	import type { Invoice } from '../types';
@@ -44,7 +45,9 @@
 					<Sheet.Title>Invoice Details</Sheet.Title>
 					<Sheet.Description class="flex items-center gap-2">
 						<InvoiceStatusBadge status={data.status} />
-						<span class="font-mono text-xs">{data.invoice_number ?? 'No invoice number'}</span>
+						<span class="font-mono text-xs"
+							>{getInvoiceDisplayNumber(data) ?? 'No invoice number'}</span
+						>
 					</Sheet.Description>
 				</div>
 			</Sheet.Header>

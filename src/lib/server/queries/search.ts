@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { getClientDisplayName } from '$lib/features/clients/types';
-import { getInvoiceClientName } from '$lib/features/invoices/types';
+import { getInvoiceClientName, getInvoiceDisplayNumber } from '$lib/features/invoices/types';
 import {
 	SEARCH_CATEGORIES,
 	type SearchCategory,
@@ -239,15 +239,16 @@ async function searchInvoices(supabase: SupabaseClient, term: string): Promise<S
 
 	return invoices
 		.filter((invoice) => {
+			// Both the official (user-entered) and system numbers are searchable.
 			const haystack =
-				`${invoice.invoice_number ?? ''} ${getInvoiceClientName(invoice)} ${invoice.ip_applications?.title_of_invention ?? ''}`.toLowerCase();
+				`${invoice.invoice_number ?? ''} ${invoice.official_invoice_number ?? ''} ${getInvoiceClientName(invoice)} ${invoice.ip_applications?.title_of_invention ?? ''}`.toLowerCase();
 			return haystack.includes(lowered);
 		})
 		.slice(0, SEARCH_LIMIT)
 		.map((invoice) => ({
 			type: 'invoices',
 			id: invoice.invoice_id,
-			title: invoice.invoice_number ?? 'Draft invoice',
+			title: getInvoiceDisplayNumber(invoice) ?? 'Draft invoice',
 			subtitle: joinSubtitle([getInvoiceClientName(invoice), invoice.status]),
 			href: `/invoices/${invoice.invoice_id}`
 		}));

@@ -2,7 +2,13 @@
 	import * as Table from '$lib/shadcn/components/ui/table';
 	import InvoiceStatusBadge from './InvoiceStatusBadge.svelte';
 	import { formatCurrency, formatDate } from '$lib/utils/formatter';
-	import { getDaysOverdue, getInvoiceBalance, getInvoiceClientName, isReceivable } from '../types';
+	import {
+		getDaysOverdue,
+		getInvoiceBalance,
+		getInvoiceClientName,
+		getInvoiceDisplayNumber,
+		isReceivable
+	} from '../types';
 	import { cn } from '$lib/shadcn/utils.js';
 	import type { Invoice } from '../types';
 
@@ -13,6 +19,7 @@
 
 	let { invoice, onQuickView }: Props = $props();
 
+	const displayNumber = $derived(getInvoiceDisplayNumber(invoice));
 	const clientName = $derived(getInvoiceClientName(invoice));
 	const balance = $derived(getInvoiceBalance(invoice));
 	const daysOverdue = $derived(getDaysOverdue(invoice));
@@ -31,7 +38,7 @@
 	}}
 >
 	<Table.Cell class="font-mono text-xs font-medium whitespace-nowrap">
-		{invoice.invoice_number ?? 'N/A'}
+		{displayNumber ?? 'N/A'}
 	</Table.Cell>
 	<Table.Cell class="max-w-48 truncate whitespace-nowrap">{clientName}</Table.Cell>
 	<Table.Cell class="max-w-56 truncate text-muted-foreground">

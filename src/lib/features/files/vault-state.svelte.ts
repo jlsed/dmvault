@@ -109,9 +109,10 @@ export class VaultWorkspaceState {
 	downloading = $state(false);
 
 	// ── Realtime (live file list) ─────────────────────────────────────
-	/** One private channel per visible application section. Plain Map, as the
-	 * channel objects are not reactive state. */
-	private realtimeChannels = new Map<string, RealtimeChannel>();
+	/** One private channel per visible application section. The channel objects
+	 * themselves are not reactive state; SvelteMap just satisfies the
+	 * svelte/prefer-svelte-reactivity rule for class fields in .svelte.ts. */
+	private realtimeChannels = new SvelteMap<string, RealtimeChannel>();
 	private realtimeTimer: ReturnType<typeof setTimeout> | undefined;
 
 	private readonly invalidateKey: string;
@@ -490,7 +491,7 @@ export class VaultWorkspaceState {
 	 */
 	syncRealtime(applicationIds: string[]): void {
 		const supabase = createBrowserSupabaseClient();
-		const wanted = new Set(applicationIds);
+		const wanted = new SvelteSet(applicationIds);
 		for (const [id, channel] of this.realtimeChannels) {
 			if (!wanted.has(id)) {
 				void supabase.removeChannel(channel);

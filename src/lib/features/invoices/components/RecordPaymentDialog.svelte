@@ -11,6 +11,7 @@
 	/** Everything the parent needs to persist a payment (proof file included). */
 	export interface PaymentFormValues {
 		amount: number;
+		official_receipt_number: string;
 		payment_date: string;
 		payment_method: PaymentMethod;
 		ewt_rate: number | null;
@@ -29,6 +30,7 @@
 	let { open = $bindable(false), invoiceNumber, balance, submitting, onSubmit }: Props = $props();
 
 	let amount = $state(0);
+	let officialReceiptNumber = $state('');
 	let paymentDate = $state('');
 	let method = $state<PaymentMethod>('Cash');
 	let ewtRate = $state('0');
@@ -43,6 +45,7 @@
 	$effect(() => {
 		if (open) {
 			amount = balance > 0 ? balance : 0;
+			officialReceiptNumber = '';
 			paymentDate = new Date().toISOString().split('T')[0];
 			method = 'Cash';
 			ewtRate = '0';
@@ -55,6 +58,7 @@
 	function handleSubmit() {
 		onSubmit({
 			amount,
+			official_receipt_number: officialReceiptNumber,
 			payment_date: paymentDate,
 			payment_method: method,
 			ewt_rate: Number(ewtRate) || null,
@@ -82,6 +86,22 @@
 			<div class="space-y-1.5">
 				<Label for="payment-date">Payment Date</Label>
 				<Input id="payment-date" type="date" bind:value={paymentDate} />
+			</div>
+
+			<div class="space-y-1.5">
+				<Label for="official-receipt-number"
+					>Receipt # <span class="text-muted-foreground">(Optional)</span></Label
+				>
+				<Input
+					id="official-receipt-number"
+					placeholder="e.g. the official receipt or portal reference number"
+					maxlength={100}
+					bind:value={officialReceiptNumber}
+				/>
+				<p class="text-xs text-muted-foreground">
+					The actual receipt number issued for this payment. When set, it is shown across the app
+					instead of the system-generated ID.
+				</p>
 			</div>
 
 			<div class="space-y-1.5">

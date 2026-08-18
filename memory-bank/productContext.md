@@ -50,3 +50,5 @@ Clients are individual inventors or organizations who engage DMV IP Consultancy 
 3. **Responsive** — Works on desktop and mobile
 4. **Accessible** — WCAG 2.2 AA compliance
 5. **Fast** — Client-side filtering, optimistic UI updates, minimal server round-trips
+
+DMVault addresses critical security challenges faced by intellectual property consultancies.  Sensitive IP assets such as trade secrets and trademark filings are at risk of data leaks during storing in cloud storages, so with the help of cryptography we aim to protect clients data through encryption algorithms

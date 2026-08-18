@@ -37,6 +37,8 @@ export class NewInvoicePageState {
 	// ── Form fields ────────────────────────────────────────────────────────
 	clientId = $state('');
 	applicationId = $state('');
+	/** The real externally-issued invoice number (optional; blank → system ID shown). */
+	officialInvoiceNumber = $state('');
 	issueDate = $state(todayIso());
 	dueDate = $state('');
 	notes = $state('');
@@ -86,6 +88,7 @@ export class NewInvoicePageState {
 	payload = $derived({
 		client_id: this.clientId,
 		application_id: this.applicationId,
+		official_invoice_number: this.officialInvoiceNumber,
 		issue_date: this.issueDate,
 		due_date: this.dueDate,
 		notes: this.notes,
@@ -153,6 +156,7 @@ export class NewInvoicePageState {
 		if (!draft) return;
 		this.clientId = draft.clientId;
 		this.applicationId = draft.applicationId;
+		this.officialInvoiceNumber = draft.officialInvoiceNumber;
 		this.issueDate = draft.issueDate || this.issueDate;
 		this.dueDate = draft.dueDate;
 		this.notes = draft.notes;
@@ -189,6 +193,7 @@ export class NewInvoicePageState {
 		const draft = buildInvoiceDraft({
 			clientId: this.clientId,
 			applicationId: this.applicationId,
+			officialInvoiceNumber: this.officialInvoiceNumber,
 			issueDate: this.issueDate,
 			dueDate: this.dueDate,
 			notes: this.notes,

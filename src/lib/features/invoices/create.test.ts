@@ -189,6 +189,36 @@ describe('CreateInvoiceSchema', () => {
 		expect(result.due_date).toBeNull();
 	});
 
+	it('accepts an official invoice number and trims it', () => {
+		const result = CreateInvoiceSchema.parse({
+			...validPayload(),
+			official_invoice_number: '  SI-0001234  '
+		});
+		expect(result.official_invoice_number).toBe('SI-0001234');
+	});
+
+	it('normalizes a blank official invoice number to null', () => {
+		expect(
+			CreateInvoiceSchema.parse({ ...validPayload(), official_invoice_number: '' })
+				.official_invoice_number
+		).toBeNull();
+		expect(
+			CreateInvoiceSchema.parse({ ...validPayload(), official_invoice_number: '   ' })
+				.official_invoice_number
+		).toBeNull();
+		// Omitted entirely → still valid, defaults to null.
+		expect(CreateInvoiceSchema.parse(validPayload()).official_invoice_number).toBeNull();
+	});
+
+	it('rejects an official invoice number over 100 characters', () => {
+		expect(
+			CreateInvoiceSchema.safeParse({
+				...validPayload(),
+				official_invoice_number: 'X'.repeat(101)
+			}).success
+		).toBe(false);
+	});
+
 	it('rejects a missing client', () => {
 		expect(CreateInvoiceSchema.safeParse({ ...validPayload(), client_id: '' }).success).toBe(false);
 	});
@@ -284,12 +314,14 @@ describe('buildInvoiceDraft + InvoiceDraftSchema', () => {
 		const draft = buildInvoiceDraft({
 			clientId: VALID_UUID_1,
 			applicationId: VALID_UUID_2,
+			officialInvoiceNumber: 'SI-0001234',
 			issueDate: '2026-08-03',
 			dueDate: '',
 			notes: 'note',
 			lineItems: [createLineItem({ description: 'Fee', unit_cost: 100 })]
 		});
 		expect(draft.version).toBe(INVOICE_DRAFT_VERSION);
+		expect(draft.officialInvoiceNumber).toBe('SI-0001234');
 		expect(InvoiceDraftSchema.safeParse(draft).success).toBe(true);
 	});
 
@@ -297,12 +329,29 @@ describe('buildInvoiceDraft + InvoiceDraftSchema', () => {
 		const draft = buildInvoiceDraft({
 			clientId: '',
 			applicationId: '',
+			officialInvoiceNumber: '',
 			issueDate: '',
 			dueDate: '',
 			notes: '',
 			lineItems: []
 		});
 		expect(InvoiceDraftSchema.safeParse({ ...draft, version: 99 }).success).toBe(false);
+	});
+
+	it('still parses v1 drafts saved before the official number field existed', () => {
+		const legacy = {
+			version: INVOICE_DRAFT_VERSION,
+			savedAt: '2026-08-03T00:00:00Z',
+			clientId: VALID_UUID_1,
+			applicationId: VALID_UUID_2,
+			issueDate: '2026-08-03',
+			dueDate: '',
+			notes: '',
+			lineItems: []
+		};
+		const parsed = InvoiceDraftSchema.safeParse(legacy);
+		expect(parsed.success).toBe(true);
+		if (parsed.success) expect(parsed.data.officialInvoiceNumber).toBe('');
 	});
 });
 
@@ -311,6 +360,7 @@ describe('isInvoiceDraftMeaningful', () => {
 		buildInvoiceDraft({
 			clientId: '',
 			applicationId: '',
+			officialInvoiceNumber: '',
 			issueDate: '2026-08-03',
 			dueDate: '',
 			notes: '',
@@ -324,6 +374,10 @@ describe('isInvoiceDraftMeaningful', () => {
 
 	it('is true once a client is chosen', () => {
 		expect(isInvoiceDraftMeaningful({ ...blank(), clientId: VALID_UUID_1 })).toBe(true);
+	});
+
+	it('is true once an official invoice number is entered', () => {
+		expect(isInvoiceDraftMeaningful({ ...blank(), officialInvoiceNumber: 'SI-1' })).toBe(true);
 	});
 
 	it('is true when a line item has content', () => {

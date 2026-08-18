@@ -4,7 +4,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
-	import type { Invoice } from '../types';
+	import { getInvoiceDisplayNumber, type Invoice } from '../types';
 
 	interface Props {
 		open: boolean;
@@ -21,8 +21,8 @@
 		<Dialog.Header>
 			<Dialog.Title>Cancel Invoice</Dialog.Title>
 			<Dialog.Description>
-				Cancel invoice <span class="font-mono font-medium">{invoice.invoice_number}</span>? This
-				marks it as Cancelled and it will no longer be collectible. This cannot be undone.
+				Cancel invoice <span class="font-mono font-medium">{getInvoiceDisplayNumber(invoice)}</span
+				>? This marks it as Cancelled and it will no longer be collectible. This cannot be undone.
 			</Dialog.Description>
 		</Dialog.Header>
 

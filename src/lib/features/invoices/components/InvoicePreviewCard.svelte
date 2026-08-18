@@ -4,7 +4,7 @@
 	import { Badge } from '$lib/shadcn/components/ui/badge';
 	import { Separator } from '$lib/shadcn/components/ui/separator';
 	import { formatCurrency, formatDate } from '$lib/utils/formatter';
-	import { getInvoiceClientName } from '../types';
+	import { getInvoiceClientName, getInvoiceDisplayNumber } from '../types';
 	import type { CompanySettings, Invoice, InvoiceLineItem } from '../types';
 
 	interface Props {
@@ -40,7 +40,7 @@
 				<p class="mb-1 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
 					Sales Invoice
 				</p>
-				<p class="font-mono text-2xl font-bold">{invoice.invoice_number ?? 'N/A'}</p>
+				<p class="font-mono text-2xl font-bold">{getInvoiceDisplayNumber(invoice) ?? 'N/A'}</p>
 			</div>
 			<div class="text-right text-sm">
 				<p><span class="text-muted-foreground">Date:</span> {formatDate(invoice.issue_date)}</p>

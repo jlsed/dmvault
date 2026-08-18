@@ -107,6 +107,9 @@ const EmbeddedApplicationSchema = z
 export const InvoiceSchema = z.object({
 	invoice_id: z.uuid(),
 	invoice_number: z.string().nullable(),
+	// User-entered external invoice ID (the real BIR/portal number). Optional so
+	// rows parse even while a deploy briefly predates the column's migration.
+	official_invoice_number: z.string().nullable().optional(),
 	client_id: z.uuid(),
 	application_id: z.uuid(),
 	issue_date: z.string(),
@@ -189,6 +192,28 @@ export function getAgingBucket(invoice: Invoice, today: Date = new Date()): Agin
 	return '60-plus';
 }
 
+/**
+ * The number shown to users: the official (externally-issued) invoice number
+ * when staff recorded one, otherwise the auto-generated system number. The
+ * system `invoice_number` stays internal-only (immutable, so audit-log text
+ * matching keeps working); it is never what the client sees on the real
+ * document.
+ */
+export function getInvoiceDisplayNumber(
+	invoice: Pick<Invoice, 'invoice_number' | 'official_invoice_number'>
+): string | null {
+	const official = invoice.official_invoice_number?.trim();
+	return official ? official : (invoice.invoice_number ?? null);
+}
+
+/** Payment counterpart of {@link getInvoiceDisplayNumber}. */
+export function getReceiptDisplayNumber(
+	payment: Pick<InvoicePayment, 'receipt_number' | 'official_receipt_number'>
+): string | null {
+	const official = payment.official_receipt_number?.trim();
+	return official ? official : (payment.receipt_number ?? null);
+}
+
 /** Display name of the invoice's client (Individual → person, Corporate → company). */
 export function getInvoiceClientName(invoice: Invoice): string {
 	const client = invoice.client_profiles;
@@ -250,6 +275,9 @@ export const InvoicePaymentSchema = z.object({
 	payment_id: z.uuid(),
 	invoice_id: z.uuid(),
 	receipt_number: z.string().nullable(),
+	// User-entered external receipt ID (the real OR/portal number). Optional so
+	// rows parse even while a deploy briefly predates the column's migration.
+	official_receipt_number: z.string().nullable().optional(),
 	amount: z.coerce.number(),
 	payment_date: z.string(),
 	payment_method: z.string(),
@@ -263,6 +291,21 @@ export const InvoicePaymentSchema = z.object({
 });
 
 export type InvoicePayment = z.infer<typeof InvoicePaymentSchema>;
+
+/**
+ * Detail-page action payload: set/clear the official (externally-issued)
+ * invoice number. Blank clears it, falling the UI back to the system number.
+ */
+export const UpdateInvoiceNumberSchema = z.object({
+	invoice_id: z.uuid(),
+	official_invoice_number: z
+		.union([z.literal(''), z.string().trim().max(100, 'Invoice number is too long.')])
+		.nullable()
+		.default(null)
+		.transform((v) => (v === '' || v === null ? null : v))
+});
+
+export type UpdateInvoiceNumberPayload = z.infer<typeof UpdateInvoiceNumberSchema>;
 
 /** Singleton row of `api.company_settings` (BIR invoice header/footer).
  *  Canonical definition lives in the settings feature - re-exported here so

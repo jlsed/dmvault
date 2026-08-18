@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { computeEwtAmount, isProofPathForInvoice, RecordPaymentSchema } from './payments';
-import { getAgingAlertDays, type Invoice } from './types';
+import {
+	getAgingAlertDays,
+	getInvoiceDisplayNumber,
+	getReceiptDisplayNumber,
+	type Invoice
+} from './types';
 
 const INVOICE_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_ID = '22222222-2222-4222-8222-222222222222';
@@ -70,8 +75,34 @@ describe('RecordPaymentSchema', () => {
 		expect(result.success).toBe(true);
 		if (result.success) {
 			expect(result.data).not.toHaveProperty('recorded_by');
+			// The system receipt number stays trigger-assigned - never client input.
 			expect(result.data).not.toHaveProperty('receipt_number');
 		}
+	});
+
+	it('accepts an official receipt number and trims it', () => {
+		const result = RecordPaymentSchema.parse({
+			...VALID_PAYLOAD,
+			official_receipt_number: '  OR-0004321  '
+		});
+		expect(result.official_receipt_number).toBe('OR-0004321');
+	});
+
+	it('normalizes a blank or omitted official receipt number to null', () => {
+		expect(
+			RecordPaymentSchema.parse({ ...VALID_PAYLOAD, official_receipt_number: '' })
+				.official_receipt_number
+		).toBeNull();
+		expect(RecordPaymentSchema.parse(VALID_PAYLOAD).official_receipt_number).toBeNull();
+	});
+
+	it('rejects an official receipt number over 100 characters', () => {
+		expect(
+			RecordPaymentSchema.safeParse({
+				...VALID_PAYLOAD,
+				official_receipt_number: 'R'.repeat(101)
+			}).success
+		).toBe(false);
 	});
 });
 
@@ -125,6 +156,7 @@ function invoiceWith(overrides: Partial<Invoice>): Invoice {
 	return {
 		invoice_id: INVOICE_ID,
 		invoice_number: 'INV-2026-000001',
+		official_invoice_number: null,
 		client_id: OTHER_ID,
 		application_id: OTHER_ID,
 		issue_date: '2026-07-01',
@@ -174,5 +206,52 @@ describe('getAgingAlertDays', () => {
 		expect(getAgingAlertDays(invoiceWith({ status: 'Draft' }), today)).toBe(0);
 		expect(getAgingAlertDays(invoiceWith({ status: 'Paid', amount_paid: 11200 }), today)).toBe(0);
 		expect(getAgingAlertDays(invoiceWith({ status: 'Cancelled' }), today)).toBe(0);
+	});
+});
+
+// ─── Display number helpers ──────────────────────────────────────────────────
+
+describe('getInvoiceDisplayNumber', () => {
+	it('prefers the official number when one is recorded', () => {
+		expect(
+			getInvoiceDisplayNumber({
+				invoice_number: 'INV-2026-000001',
+				official_invoice_number: 'SI-0001234'
+			})
+		).toBe('SI-0001234');
+	});
+
+	it('falls back to the system number when blank or missing', () => {
+		expect(
+			getInvoiceDisplayNumber({ invoice_number: 'INV-2026-000001', official_invoice_number: null })
+		).toBe('INV-2026-000001');
+		expect(
+			getInvoiceDisplayNumber({ invoice_number: 'INV-2026-000001', official_invoice_number: '  ' })
+		).toBe('INV-2026-000001');
+		expect(getInvoiceDisplayNumber({ invoice_number: 'INV-2026-000001' })).toBe('INV-2026-000001');
+	});
+
+	it('returns null when neither number exists', () => {
+		expect(
+			getInvoiceDisplayNumber({ invoice_number: null, official_invoice_number: null })
+		).toBeNull();
+	});
+});
+
+describe('getReceiptDisplayNumber', () => {
+	it('prefers the official number when one is recorded', () => {
+		expect(
+			getReceiptDisplayNumber({
+				receipt_number: 'RCT-2026-000001',
+				official_receipt_number: 'OR-0004321'
+			})
+		).toBe('OR-0004321');
+	});
+
+	it('falls back to the system number when blank or missing', () => {
+		expect(
+			getReceiptDisplayNumber({ receipt_number: 'RCT-2026-000001', official_receipt_number: null })
+		).toBe('RCT-2026-000001');
+		expect(getReceiptDisplayNumber({ receipt_number: 'RCT-2026-000001' })).toBe('RCT-2026-000001');
 	});
 });

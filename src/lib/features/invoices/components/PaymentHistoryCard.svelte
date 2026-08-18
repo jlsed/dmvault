@@ -4,7 +4,7 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { IconEye } from '@tabler/icons-svelte';
 	import { formatCurrency, formatDate } from '$lib/utils/formatter';
-	import type { InvoicePayment } from '../types';
+	import { getReceiptDisplayNumber, type InvoicePayment } from '../types';
 
 	interface Props {
 		payments: InvoicePayment[];
@@ -26,7 +26,9 @@
 			{#each payments as payment (payment.payment_id)}
 				<div class="space-y-1 rounded-md border p-3">
 					<div class="flex items-center justify-between">
-						<span class="font-mono text-xs font-medium">{payment.receipt_number ?? 'N/A'}</span>
+						<span class="font-mono text-xs font-medium"
+							>{getReceiptDisplayNumber(payment) ?? 'N/A'}</span
+						>
 						<Badge variant="outline" class="text-xs">{payment.payment_method}</Badge>
 					</div>
 					<div class="flex items-center justify-between text-sm">

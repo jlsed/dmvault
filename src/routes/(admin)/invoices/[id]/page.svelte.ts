@@ -3,7 +3,11 @@ import { deserialize } from '$app/forms';
 import { toast } from 'svelte-sonner';
 import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
 import { buildProofPath } from '$lib/features/invoices/payments';
-import type { Invoice, InvoicePayment } from '$lib/features/invoices/types';
+import {
+	getReceiptDisplayNumber,
+	type Invoice,
+	type InvoicePayment
+} from '$lib/features/invoices/types';
 import type { PaymentFormValues } from '$lib/features/invoices/components/RecordPaymentDialog.svelte';
 
 /**
@@ -13,6 +17,7 @@ import type { PaymentFormValues } from '$lib/features/invoices/components/Record
 export class InvoiceDetailPageState {
 	paymentDialogOpen = $state(false);
 	cancelDialogOpen = $state(false);
+	numberDialogOpen = $state(false);
 	actionLoading = $state(false);
 
 	lightboxOpen = $state(false);
@@ -23,7 +28,7 @@ export class InvoiceDetailPageState {
 
 	openProofLightbox(payment: InvoicePayment) {
 		this.lightboxPath = payment.proof_image_path;
-		this.lightboxReceipt = payment.receipt_number;
+		this.lightboxReceipt = getReceiptDisplayNumber(payment);
 		this.lightboxOpen = true;
 	}
 
@@ -69,6 +74,7 @@ export class InvoiceDetailPageState {
 			const payload = {
 				invoice_id: this.invoice.invoice_id,
 				amount: values.amount,
+				official_receipt_number: values.official_receipt_number,
 				payment_date: values.payment_date,
 				payment_method: values.payment_method,
 				ewt_rate: values.ewt_rate,

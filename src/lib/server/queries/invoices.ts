@@ -15,6 +15,7 @@ import {
 	getAgingBucket,
 	getInvoiceBalance,
 	getInvoiceClientName,
+	getInvoiceDisplayNumber,
 	isReceivable,
 	type AgingBreakdown,
 	type AgingBucket,
@@ -176,7 +177,8 @@ function sortValue(invoice: Invoice, column: InvoiceSort['column']): string | nu
 		case 'status':
 			return STATUS_RANK[invoice.status];
 		case 'invoice_number':
-			return invoice.invoice_number?.toLowerCase() ?? null;
+			// Sorts by the displayed number (official when present, else system).
+			return getInvoiceDisplayNumber(invoice)?.toLowerCase() ?? null;
 		case 'issue_date':
 			return invoice.issue_date;
 		case 'due_date':
@@ -241,8 +243,10 @@ export function applyInvoiceQuery(
 		}
 
 		if (term) {
+			// Both numbers are searchable: the official one is what users know,
+			// the system one still helps staff cross-reference audit logs.
 			const haystack =
-				`${invoice.invoice_number ?? ''} ${getInvoiceClientName(invoice)} ${invoice.ip_applications?.title_of_invention ?? ''}`.toLowerCase();
+				`${invoice.invoice_number ?? ''} ${invoice.official_invoice_number ?? ''} ${getInvoiceClientName(invoice)} ${invoice.ip_applications?.title_of_invention ?? ''}`.toLowerCase();
 			if (!haystack.includes(term)) return false;
 		}
 		return true;

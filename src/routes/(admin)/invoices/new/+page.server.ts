@@ -134,6 +134,7 @@ export const actions = {
 			.insert({
 				client_id: payload.client_id,
 				application_id: payload.application_id,
+				official_invoice_number: payload.official_invoice_number,
 				issue_date: payload.issue_date,
 				due_date: payload.due_date,
 				status: 'Draft',
@@ -145,7 +146,7 @@ export const actions = {
 				total_amount: breakdown.totalAmount,
 				created_by: session.user.id
 			})
-			.select('invoice_id, invoice_number')
+			.select('invoice_id, invoice_number, official_invoice_number')
 			.single();
 
 		if (invoiceError || !invoice) {
@@ -180,15 +181,24 @@ export const actions = {
 		if (ipAddress === '::1') ipAddress = '127.0.0.1';
 
 		const actorName = await getActorName(supabase, session.user.email);
+		// Audit text always carries the immutable system number (the activity feed
+		// matches on it); the official number is appended for readability.
+		const auditRef = invoice.official_invoice_number
+			? `${invoice.invoice_number} (Official #${invoice.official_invoice_number})`
+			: invoice.invoice_number;
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
-			details: `${actorName} Created Invoice ${invoice.invoice_number}`,
+			details: `${actorName} Created Invoice ${auditRef}`,
 			severityLevel: 'notice',
 			ipAddress,
 			eventType: 'Created Invoice'
 		});
 
-		return { invoiceId: invoice.invoice_id, invoiceNumber: invoice.invoice_number };
+		// The toast shows the number the client actually sees (official > system).
+		return {
+			invoiceId: invoice.invoice_id,
+			invoiceNumber: invoice.official_invoice_number ?? invoice.invoice_number
+		};
 	},
 
 	updateClientTin: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {

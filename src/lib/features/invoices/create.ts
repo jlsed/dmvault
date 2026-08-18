@@ -130,6 +130,13 @@ export const LineItemSchema = z.object({
 export const CreateInvoiceSchema = z.object({
 	client_id: z.uuid('Please select a client.'),
 	application_id: z.uuid('Please select an application.'),
+	// The real externally-issued invoice number (BIR booklet / payment portal).
+	// Optional; blank means the UI falls back to the auto-generated system ID.
+	official_invoice_number: z
+		.union([z.literal(''), z.string().trim().max(100, 'Invoice number is too long.')])
+		.nullable()
+		.default(null)
+		.transform((v) => (v === '' || v === null ? null : v)),
 	issue_date: z.string().regex(DATE_RE, 'Issue date is required.'),
 	due_date: z
 		.union([z.literal(''), z.string().regex(DATE_RE)])
