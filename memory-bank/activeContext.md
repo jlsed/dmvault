@@ -26,6 +26,11 @@
       `/login`, `/login/setup-2fa` (QR + manual secret), `/login/verify-2fa`; dashboard stub with
       logout. Failed-login Map → `log_failed_login` RPC; audit logs on 2FA events.
       `svelte-check` + lint: **0 errors**.
+- [x] **Email-code second factor** (2026-08-20): "Other way to verify" on `/login/verify-2fa` —
+      alternative 6-digit email code to the mandatory TOTP authenticator. New `sendCode`/`verifyCode`
+      actions, `sendLoginCodeEmail` (Resend), `$lib/server/services/step-up.ts` HMAC step-up cookie
+      (`dmvault_email_mfa`), `hooks.server.ts` accepts it alongside AAL2, logout clears it.
+      10 unit tests; check/lint/test(713) 0 errors; advisors: no new warnings.
 - [x] **Admin layout** (2026-07-28): layout restructure (LandingNavBar moved to `(landing)/+layout.svelte`,
       landing page moved into group, root layout + `ModeWatcher`); shadcn `sidebar`/`dropdown-menu`/`avatar`
       added; `$lib/constants/navigation.ts` grouped nav config (10 modules); `$lib/components/admin/`

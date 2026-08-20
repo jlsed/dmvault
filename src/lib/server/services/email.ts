@@ -20,7 +20,7 @@ function buildResetPasswordHtml(recipientName: string, resetLink: string, siteUr
 	const link = escapeHtml(resetLink);
 	return buildEmailLayout({
 		heroTitle: 'Password Reset Requested',
-		heroSubtitle: `Hi <strong>${name}</strong> — an administrator has reset the password for your <strong>DMV IP Consulting</strong> account.`,
+		heroSubtitle: `Hi <strong>${name}</strong>, an administrator has reset the password for your <strong>DMV IP Consulting</strong> account.`,
 		content: `<p style="margin: 0 0 32px 0; font-size: 16px; color: #3e4e4f; line-height: 1.6;">
       Use the button below to choose a new password. The link is <strong>single-use</strong> and <strong>time-limited</strong>.
     </p>
@@ -58,7 +58,7 @@ If you did not expect this reset, contact your system administrator immediately.
 
 /**
  * Sends a transactional email through Resend. When `to` is omitted the message
- * is addressed to the sender itself — pair it with `bcc` for one-to-many
+ * is addressed to the sender itself. Pair it with `bcc` for one-to-many
  * digests that keep recipient addresses private in a single Resend API call
  * (e.g. the weekly deadline digest).
  *
@@ -110,5 +110,54 @@ export async function sendPasswordResetEmail(params: {
 		subject: 'Reset your DMV IP Consulting password',
 		html: buildResetPasswordHtml(params.recipientName, params.resetLink, params.siteUrl),
 		text: buildResetPasswordText(params.recipientName, params.resetLink)
+	});
+}
+
+function buildLoginCodeHtml(code: string, expiresInMinutes: number, siteUrl: string): string {
+	const escapedCode = escapeHtml(code);
+	return buildEmailLayout({
+		heroTitle: 'Your Login Verification Code',
+		heroSubtitle:
+			'Use the code below to finish signing in to your <strong>DMV IP Consulting</strong> account.',
+		content: `<p style="margin: 0 0 24px 0; font-size: 16px; color: #3e4e4f; line-height: 1.6;">
+      Enter the following 6-digit code on the sign-in screen to confirm it is you.
+    </p>
+    <div style="margin: 0 0 24px 0; padding: 20px; background-color: rgba(62, 78, 79, 0.06); border: 1px solid rgba(62, 78, 79, 0.2); border-radius: 11.2px;">
+      <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 36px; font-weight: 700; letter-spacing: 12px; color: #3e4e4f;">${escapedCode}</span>
+    </div>
+    <p style="margin: 0; font-size: 13px; color: rgba(65, 74, 87, 0.71); line-height: 1.5;">
+      This code is <strong>single-use</strong> and expires in <strong>${expiresInMinutes} minutes</strong>.
+    </p>\n`,
+		footerNote:
+			'If you did not request this code, please contact your system administrator immediately.',
+		siteUrl
+	});
+}
+
+function buildLoginCodeText(code: string, expiresInMinutes: number): string {
+	return `Your DMV IP Consulting login verification code is: ${code}
+
+Enter this 6-digit code on the sign-in screen to confirm it is you. The code is single-use and expires in ${expiresInMinutes} minutes.
+
+If you did not request this code, contact your system administrator immediately.
+
+- DMV IP Consulting (automated message, do not reply)`;
+}
+
+/**
+ * Emails a time-limited login verification code for the alternative
+ * ("Other way to verify") second-factor path.
+ */
+export async function sendLoginCodeEmail(params: {
+	to: string;
+	code: string;
+	expiresInMinutes: number;
+	siteUrl: string;
+}): Promise<EmailResult> {
+	return sendEmail({
+		to: params.to,
+		subject: 'Your DMV IP Consulting login code',
+		html: buildLoginCodeHtml(params.code, params.expiresInMinutes, params.siteUrl),
+		text: buildLoginCodeText(params.code, params.expiresInMinutes)
 	});
 }
