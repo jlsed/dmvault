@@ -23,6 +23,11 @@ CREATE TABLE IF NOT EXISTS private.email_otp_codes (
 
 ALTER TABLE private.email_otp_codes ENABLE ROW LEVEL SECURITY;
 
+-- The RPCs run as service_role (SECURITY INVOKER); grant it the minimal table
+-- privileges needed to issue + verify codes. authenticated/anon get nothing
+-- (the deny-all RLS policy below is belt-and-suspenders).
+GRANT SELECT, INSERT, UPDATE ON private.email_otp_codes TO service_role;
+
 CREATE INDEX IF NOT EXISTS idx_email_otp_codes_user_created
   ON private.email_otp_codes (user_id, created_at DESC);
 
