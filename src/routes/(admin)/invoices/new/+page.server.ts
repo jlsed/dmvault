@@ -134,7 +134,7 @@ export const actions = {
 			.insert({
 				client_id: payload.client_id,
 				application_id: payload.application_id,
-				official_invoice_number: payload.official_invoice_number,
+				invoice_number: payload.invoice_number,
 				issue_date: payload.issue_date,
 				due_date: payload.due_date,
 				status: 'Draft',
@@ -146,11 +146,20 @@ export const actions = {
 				total_amount: breakdown.totalAmount,
 				created_by: session.user.id
 			})
-			.select('invoice_id, invoice_number, official_invoice_number')
+			.select('invoice_id, invoice_number')
 			.single();
 
-		if (invoiceError || !invoice) {
+		if (invoiceError) {
+			// invoice_number is UNIQUE: surface a friendly message on duplicate.
+			if (invoiceError.code === '23505') {
+				return fail(409, {
+					message: 'That invoice number already exists. Please use a different number.'
+				});
+			}
 			console.error('Failed to create invoice:', invoiceError);
+			return fail(500, { message: 'Failed to create the invoice. Please try again.' });
+		}
+		if (!invoice) {
 			return fail(500, { message: 'Failed to create the invoice. Please try again.' });
 		}
 
@@ -181,23 +190,17 @@ export const actions = {
 		if (ipAddress === '::1') ipAddress = '127.0.0.1';
 
 		const actorName = await getActorName(supabase, session.user.email);
-		// Audit text always carries the immutable system number (the activity feed
-		// matches on it); the official number is appended for readability.
-		const auditRef = invoice.official_invoice_number
-			? `${invoice.invoice_number} (Official #${invoice.official_invoice_number})`
-			: invoice.invoice_number;
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
-			details: `${actorName} Created Invoice ${auditRef}`,
+			details: `${actorName} Created Invoice ${invoice.invoice_number}`,
 			severityLevel: 'notice',
 			ipAddress,
 			eventType: 'Created Invoice'
 		});
 
-		// The toast shows the number the client actually sees (official > system).
 		return {
 			invoiceId: invoice.invoice_id,
-			invoiceNumber: invoice.official_invoice_number ?? invoice.invoice_number
+			invoiceNumber: invoice.invoice_number
 		};
 	},
 

@@ -13,6 +13,7 @@ const OTHER_ID = '22222222-2222-4222-8222-222222222222';
 const VALID_PAYLOAD = {
 	invoice_id: INVOICE_ID,
 	amount: 11200,
+	receipt_number: 'OR-0004321',
 	payment_date: '2026-08-03',
 	payment_method: 'Bank Transfer',
 	ewt_rate: 0.02,
@@ -70,37 +71,40 @@ describe('RecordPaymentSchema', () => {
 		const result = RecordPaymentSchema.safeParse({
 			...VALID_PAYLOAD,
 			recorded_by: OTHER_ID,
-			receipt_number: 'RCT-2026-999999'
+			official_receipt_number: 'OR-2026-999999'
 		});
 		expect(result.success).toBe(true);
 		if (result.success) {
 			expect(result.data).not.toHaveProperty('recorded_by');
-			// The system receipt number stays trigger-assigned - never client input.
-			expect(result.data).not.toHaveProperty('receipt_number');
+			expect(result.data).not.toHaveProperty('official_receipt_number');
 		}
 	});
 
-	it('accepts an official receipt number and trims it', () => {
+	it('accepts a receipt number and trims it', () => {
 		const result = RecordPaymentSchema.parse({
 			...VALID_PAYLOAD,
-			official_receipt_number: '  OR-0004321  '
+			receipt_number: '  OR-0004321  '
 		});
-		expect(result.official_receipt_number).toBe('OR-0004321');
+		expect(result.receipt_number).toBe('OR-0004321');
 	});
 
-	it('normalizes a blank or omitted official receipt number to null', () => {
-		expect(
-			RecordPaymentSchema.parse({ ...VALID_PAYLOAD, official_receipt_number: '' })
-				.official_receipt_number
-		).toBeNull();
-		expect(RecordPaymentSchema.parse(VALID_PAYLOAD).official_receipt_number).toBeNull();
+	it('rejects a blank or omitted receipt number', () => {
+		expect(RecordPaymentSchema.safeParse({ ...VALID_PAYLOAD, receipt_number: '' }).success).toBe(
+			false
+		);
+		expect(RecordPaymentSchema.safeParse({ ...VALID_PAYLOAD, receipt_number: '   ' }).success).toBe(
+			false
+		);
+		const rest: Record<string, unknown> = { ...VALID_PAYLOAD };
+		delete rest.receipt_number;
+		expect(RecordPaymentSchema.safeParse(rest).success).toBe(false);
 	});
 
-	it('rejects an official receipt number over 100 characters', () => {
+	it('rejects a receipt number over 100 characters', () => {
 		expect(
 			RecordPaymentSchema.safeParse({
 				...VALID_PAYLOAD,
-				official_receipt_number: 'R'.repeat(101)
+				receipt_number: 'R'.repeat(101)
 			}).success
 		).toBe(false);
 	});
@@ -155,8 +159,7 @@ describe('isProofPathForInvoice', () => {
 function invoiceWith(overrides: Partial<Invoice>): Invoice {
 	return {
 		invoice_id: INVOICE_ID,
-		invoice_number: 'INV-2026-000001',
-		official_invoice_number: null,
+		invoice_number: 'SI-0001234',
 		client_id: OTHER_ID,
 		application_id: OTHER_ID,
 		issue_date: '2026-07-01',
@@ -212,46 +215,27 @@ describe('getAgingAlertDays', () => {
 // ─── Display number helpers ──────────────────────────────────────────────────
 
 describe('getInvoiceDisplayNumber', () => {
-	it('prefers the official number when one is recorded', () => {
-		expect(
-			getInvoiceDisplayNumber({
-				invoice_number: 'INV-2026-000001',
-				official_invoice_number: 'SI-0001234'
-			})
-		).toBe('SI-0001234');
+	it('returns the entered invoice number', () => {
+		expect(getInvoiceDisplayNumber({ invoice_number: 'SI-0001234' })).toBe('SI-0001234');
 	});
 
-	it('falls back to the system number when blank or missing', () => {
-		expect(
-			getInvoiceDisplayNumber({ invoice_number: 'INV-2026-000001', official_invoice_number: null })
-		).toBe('INV-2026-000001');
-		expect(
-			getInvoiceDisplayNumber({ invoice_number: 'INV-2026-000001', official_invoice_number: '  ' })
-		).toBe('INV-2026-000001');
-		expect(getInvoiceDisplayNumber({ invoice_number: 'INV-2026-000001' })).toBe('INV-2026-000001');
+	it('trims surrounding whitespace', () => {
+		expect(getInvoiceDisplayNumber({ invoice_number: '  SI-0001234  ' })).toBe('SI-0001234');
 	});
 
-	it('returns null when neither number exists', () => {
-		expect(
-			getInvoiceDisplayNumber({ invoice_number: null, official_invoice_number: null })
-		).toBeNull();
+	it('returns null when blank or missing', () => {
+		expect(getInvoiceDisplayNumber({ invoice_number: null })).toBeNull();
+		expect(getInvoiceDisplayNumber({ invoice_number: '   ' })).toBeNull();
 	});
 });
 
 describe('getReceiptDisplayNumber', () => {
-	it('prefers the official number when one is recorded', () => {
-		expect(
-			getReceiptDisplayNumber({
-				receipt_number: 'RCT-2026-000001',
-				official_receipt_number: 'OR-0004321'
-			})
-		).toBe('OR-0004321');
+	it('returns the entered receipt number', () => {
+		expect(getReceiptDisplayNumber({ receipt_number: 'OR-0004321' })).toBe('OR-0004321');
 	});
 
-	it('falls back to the system number when blank or missing', () => {
-		expect(
-			getReceiptDisplayNumber({ receipt_number: 'RCT-2026-000001', official_receipt_number: null })
-		).toBe('RCT-2026-000001');
-		expect(getReceiptDisplayNumber({ receipt_number: 'RCT-2026-000001' })).toBe('RCT-2026-000001');
+	it('returns null when blank or missing', () => {
+		expect(getReceiptDisplayNumber({ receipt_number: null })).toBeNull();
+		expect(getReceiptDisplayNumber({ receipt_number: '   ' })).toBeNull();
 	});
 });

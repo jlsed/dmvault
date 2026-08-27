@@ -27,13 +27,13 @@ export const PROOF_PATH_RE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.[A-Za-z0-9]+$/;
 export const RecordPaymentSchema = z.object({
 	invoice_id: z.uuid(),
 	amount: z.number().positive('Payment amount must be greater than 0.').max(99_999_999.99),
-	// The real externally-issued receipt number (official receipt / portal
-	// reference). Optional; blank means the UI falls back to the system ID.
-	official_receipt_number: z
-		.union([z.literal(''), z.string().trim().max(100, 'Receipt number is too long.')])
-		.nullable()
-		.default(null)
-		.transform((v) => (v === '' || v === null ? null : v)),
+	// The real receipt number issued for this payment (official receipt / portal
+	// reference). Required: staff enter the official number here directly.
+	receipt_number: z
+		.string()
+		.trim()
+		.min(1, 'Receipt number is required.')
+		.max(100, 'Receipt number is too long.'),
 	payment_date: z.string().regex(DATE_RE, 'Payment date is required.'),
 	payment_method: z.enum(PAYMENT_METHODS),
 	ewt_rate: z.union([z.literal(0), z.literal(0.02), z.literal(0.1)]).nullable(),

@@ -239,9 +239,9 @@ async function searchInvoices(supabase: SupabaseClient, term: string): Promise<S
 
 	return invoices
 		.filter((invoice) => {
-			// Both the official (user-entered) and system numbers are searchable.
+			// The invoice number is the only identifier, searchable directly.
 			const haystack =
-				`${invoice.invoice_number ?? ''} ${invoice.official_invoice_number ?? ''} ${getInvoiceClientName(invoice)} ${invoice.ip_applications?.title_of_invention ?? ''}`.toLowerCase();
+				`${invoice.invoice_number ?? ''} ${getInvoiceClientName(invoice)} ${invoice.ip_applications?.title_of_invention ?? ''}`.toLowerCase();
 			return haystack.includes(lowered);
 		})
 		.slice(0, SEARCH_LIMIT)

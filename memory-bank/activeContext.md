@@ -822,6 +822,25 @@
       Unit tests updated (create/payments/invoices suites); also fixed 2 pre-existing
       `svelte/prefer-svelte-reactivity` lint errors in `vault-state.svelte.ts` (plain
       Map/Set → SvelteMap/SvelteSet). MCP-applied to live DB; advisors: no new warnings.
+- [x] **`invoice_number`/`receipt_number` become the user-entered official numbers** (2026-08-27):
+      Supersedes the 08-18 dual-number approach. `20260827000001_invoice_number_as_primary.sql`:
+      backfills any entered `official_invoice_number`/`official_receipt_number` into
+      `invoice_number`/`receipt_number`, then drops both `official_*` columns, the
+      `trg_generate_invoice_number`/`trg_generate_receipt_number` triggers, the
+      `generate_invoice_number()`/`generate_receipt_number()` functions, and both sequences
+      (`invoice_number_seq`/`receipt_number_seq`); both `api` views are dropped + `CREATE OR
+      REPLACE`d + re-granted. `invoice_number` keeps its existing UNIQUE constraint: the New
+      Invoice action now returns `fail(409, 'That invoice number already exists.')` on `23505`.
+      Zod schemas make `invoice_number`/`receipt_number` required (trim, ≤100 chars); the
+      `getInvoiceDisplayNumber()`/`getReceiptDisplayNumber()` helpers now return the single
+      column with no system-ID fallback. Removed the "System ID" line, the pencil
+      `InvoiceNumberDialog`, and the `?/updateInvoiceNumber` action; search haystacks (list +
+      global) match only the entered number. Record Payment date is constrained to
+      ≥ invoice `issue_date` (no backdating): `min` attribute + inline destructive message +
+      disabled submit in `RecordPaymentDialog`, and a server-side guard in `recordPayment`
+      (`Payment date cannot be before the invoice issue date.`). Tests updated across
+      create/payments/invoices suites (required-number + single-number display); svelte-check:
+      0 errors; affected suites **90/90 passing**.
 
 
 ## Immediate Next Steps

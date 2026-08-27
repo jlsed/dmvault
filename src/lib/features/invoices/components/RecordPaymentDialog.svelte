@@ -5,13 +5,13 @@
 	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Label } from '$lib/shadcn/components/ui/label';
 	import { Textarea } from '$lib/shadcn/components/ui/textarea';
-	import { formatCurrency } from '$lib/utils/formatter';
+	import { formatCurrency, formatDate } from '$lib/utils/formatter';
 	import { EWT_RATES, PAYMENT_METHODS, computeEwtAmount, type PaymentMethod } from '../payments';
 
 	/** Everything the parent needs to persist a payment (proof file included). */
 	export interface PaymentFormValues {
 		amount: number;
-		official_receipt_number: string;
+		receipt_number: string;
 		payment_date: string;
 		payment_method: PaymentMethod;
 		ewt_rate: number | null;
@@ -22,15 +22,23 @@
 	interface Props {
 		open: boolean;
 		invoiceNumber: string | null;
+		issueDate: string;
 		balance: number;
 		submitting: boolean;
 		onSubmit: (values: PaymentFormValues) => void;
 	}
 
-	let { open = $bindable(false), invoiceNumber, balance, submitting, onSubmit }: Props = $props();
+	let {
+		open = $bindable(false),
+		invoiceNumber,
+		issueDate,
+		balance,
+		submitting,
+		onSubmit
+	}: Props = $props();
 
 	let amount = $state(0);
-	let officialReceiptNumber = $state('');
+	let receiptNumber = $state('');
 	let paymentDate = $state('');
 	let method = $state<PaymentMethod>('Cash');
 	let ewtRate = $state('0');
@@ -40,13 +48,21 @@
 
 	const ewtAmount = $derived(computeEwtAmount(amount, Number(ewtRate)));
 
+	// Payment date must be on or after the invoice issue date.
+	const paymentDateInvalid = $derived(
+		issueDate !== '' && paymentDate !== '' && paymentDate < issueDate
+	);
+
 	// (Re)seed the form every time the dialog opens - stale values from a
 	// previous payment must never leak into the next one.
 	$effect(() => {
 		if (open) {
 			amount = balance > 0 ? balance : 0;
-			officialReceiptNumber = '';
-			paymentDate = new Date().toISOString().split('T')[0];
+			receiptNumber = '';
+			paymentDate =
+				issueDate > new Date().toISOString().split('T')[0]
+					? issueDate
+					: new Date().toISOString().split('T')[0];
 			method = 'Cash';
 			ewtRate = '0';
 			notes = '';
@@ -58,7 +74,7 @@
 	function handleSubmit() {
 		onSubmit({
 			amount,
-			official_receipt_number: officialReceiptNumber,
+			receipt_number: receiptNumber,
 			payment_date: paymentDate,
 			payment_method: method,
 			ewt_rate: Number(ewtRate) || null,
@@ -85,22 +101,24 @@
 
 			<div class="space-y-1.5">
 				<Label for="payment-date">Payment Date</Label>
-				<Input id="payment-date" type="date" bind:value={paymentDate} />
+				<Input id="payment-date" type="date" min={issueDate} bind:value={paymentDate} />
+				{#if paymentDateInvalid}
+					<p class="text-xs text-destructive">
+						Payment date cannot be before the invoice issue date ({formatDate(issueDate)}).
+					</p>
+				{/if}
 			</div>
 
 			<div class="space-y-1.5">
-				<Label for="official-receipt-number"
-					>Receipt # <span class="text-muted-foreground">(Optional)</span></Label
-				>
+				<Label for="receipt-number">Receipt #</Label>
 				<Input
-					id="official-receipt-number"
+					id="receipt-number"
 					placeholder="e.g. the official receipt or portal reference number"
 					maxlength={100}
-					bind:value={officialReceiptNumber}
+					bind:value={receiptNumber}
 				/>
 				<p class="text-xs text-muted-foreground">
-					The actual receipt number issued for this payment. When set, it is shown across the app
-					instead of the system-generated ID.
+					The official receipt number issued for this payment.
 				</p>
 			</div>
 
@@ -156,7 +174,7 @@
 
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (open = false)} disabled={submitting}>Cancel</Button>
-			<Button onclick={handleSubmit} disabled={submitting || amount <= 0}>
+			<Button onclick={handleSubmit} disabled={submitting || amount <= 0 || paymentDateInvalid}>
 				{submitting ? 'Recording…' : 'Record Payment'}
 			</Button>
 		</Dialog.Footer>

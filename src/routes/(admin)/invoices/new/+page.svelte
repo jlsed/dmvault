@@ -40,7 +40,7 @@
 		void [
 			form.clientId,
 			form.applicationId,
-			form.officialInvoiceNumber,
+			form.invoiceNumber,
 			form.issueDate,
 			form.dueDate,
 			form.notes,
@@ -194,18 +194,15 @@
 						</div>
 
 						<div class="flex flex-col gap-2">
-							<Label for="official-invoice-number"
-								>Invoice # <span class="text-muted-foreground">(optional)</span></Label
-							>
+							<Label for="invoice-number">Invoice #</Label>
 							<Input
-								id="official-invoice-number"
+								id="invoice-number"
 								placeholder="e.g. the number on the issued BIR invoice or payment portal"
 								maxlength={100}
-								bind:value={form.officialInvoiceNumber}
+								bind:value={form.invoiceNumber}
 							/>
 							<p class="text-xs text-muted-foreground">
-								The actual invoice number issued to the client. When set, it is shown across the app
-								instead of the system-generated ID.
+								The official invoice number issued to the client.
 							</p>
 						</div>
 					</Card.Content>

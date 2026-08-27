@@ -163,6 +163,7 @@ function validPayload() {
 	return {
 		client_id: VALID_UUID_1,
 		application_id: VALID_UUID_2,
+		invoice_number: 'SI-0001234',
 		issue_date: '2026-08-03',
 		due_date: '2026-08-17',
 		notes: 'Net 14',
@@ -189,32 +190,34 @@ describe('CreateInvoiceSchema', () => {
 		expect(result.due_date).toBeNull();
 	});
 
-	it('accepts an official invoice number and trims it', () => {
+	it('trims the invoice number', () => {
 		const result = CreateInvoiceSchema.parse({
 			...validPayload(),
-			official_invoice_number: '  SI-0001234  '
+			invoice_number: '  SI-0001234  '
 		});
-		expect(result.official_invoice_number).toBe('SI-0001234');
+		expect(result.invoice_number).toBe('SI-0001234');
 	});
 
-	it('normalizes a blank official invoice number to null', () => {
+	it('rejects a blank invoice number', () => {
+		expect(CreateInvoiceSchema.safeParse({ ...validPayload(), invoice_number: '' }).success).toBe(
+			false
+		);
 		expect(
-			CreateInvoiceSchema.parse({ ...validPayload(), official_invoice_number: '' })
-				.official_invoice_number
-		).toBeNull();
-		expect(
-			CreateInvoiceSchema.parse({ ...validPayload(), official_invoice_number: '   ' })
-				.official_invoice_number
-		).toBeNull();
-		// Omitted entirely → still valid, defaults to null.
-		expect(CreateInvoiceSchema.parse(validPayload()).official_invoice_number).toBeNull();
+			CreateInvoiceSchema.safeParse({ ...validPayload(), invoice_number: '   ' }).success
+		).toBe(false);
 	});
 
-	it('rejects an official invoice number over 100 characters', () => {
+	it('rejects an omitted invoice number', () => {
+		const rest: Record<string, unknown> = { ...validPayload() };
+		delete rest.invoice_number;
+		expect(CreateInvoiceSchema.safeParse(rest).success).toBe(false);
+	});
+
+	it('rejects an invoice number over 100 characters', () => {
 		expect(
 			CreateInvoiceSchema.safeParse({
 				...validPayload(),
-				official_invoice_number: 'X'.repeat(101)
+				invoice_number: 'X'.repeat(101)
 			}).success
 		).toBe(false);
 	});
@@ -314,14 +317,14 @@ describe('buildInvoiceDraft + InvoiceDraftSchema', () => {
 		const draft = buildInvoiceDraft({
 			clientId: VALID_UUID_1,
 			applicationId: VALID_UUID_2,
-			officialInvoiceNumber: 'SI-0001234',
+			invoiceNumber: 'SI-0001234',
 			issueDate: '2026-08-03',
 			dueDate: '',
 			notes: 'note',
 			lineItems: [createLineItem({ description: 'Fee', unit_cost: 100 })]
 		});
 		expect(draft.version).toBe(INVOICE_DRAFT_VERSION);
-		expect(draft.officialInvoiceNumber).toBe('SI-0001234');
+		expect(draft.invoiceNumber).toBe('SI-0001234');
 		expect(InvoiceDraftSchema.safeParse(draft).success).toBe(true);
 	});
 
@@ -329,7 +332,7 @@ describe('buildInvoiceDraft + InvoiceDraftSchema', () => {
 		const draft = buildInvoiceDraft({
 			clientId: '',
 			applicationId: '',
-			officialInvoiceNumber: '',
+			invoiceNumber: '',
 			issueDate: '',
 			dueDate: '',
 			notes: '',
@@ -338,7 +341,7 @@ describe('buildInvoiceDraft + InvoiceDraftSchema', () => {
 		expect(InvoiceDraftSchema.safeParse({ ...draft, version: 99 }).success).toBe(false);
 	});
 
-	it('still parses v1 drafts saved before the official number field existed', () => {
+	it('still parses drafts saved before the invoice number field existed', () => {
 		const legacy = {
 			version: INVOICE_DRAFT_VERSION,
 			savedAt: '2026-08-03T00:00:00Z',
@@ -351,7 +354,7 @@ describe('buildInvoiceDraft + InvoiceDraftSchema', () => {
 		};
 		const parsed = InvoiceDraftSchema.safeParse(legacy);
 		expect(parsed.success).toBe(true);
-		if (parsed.success) expect(parsed.data.officialInvoiceNumber).toBe('');
+		if (parsed.success) expect(parsed.data.invoiceNumber).toBe('');
 	});
 });
 
@@ -360,7 +363,7 @@ describe('isInvoiceDraftMeaningful', () => {
 		buildInvoiceDraft({
 			clientId: '',
 			applicationId: '',
-			officialInvoiceNumber: '',
+			invoiceNumber: '',
 			issueDate: '2026-08-03',
 			dueDate: '',
 			notes: '',
@@ -376,8 +379,8 @@ describe('isInvoiceDraftMeaningful', () => {
 		expect(isInvoiceDraftMeaningful({ ...blank(), clientId: VALID_UUID_1 })).toBe(true);
 	});
 
-	it('is true once an official invoice number is entered', () => {
-		expect(isInvoiceDraftMeaningful({ ...blank(), officialInvoiceNumber: 'SI-1' })).toBe(true);
+	it('is true once an invoice number is entered', () => {
+		expect(isInvoiceDraftMeaningful({ ...blank(), invoiceNumber: 'SI-1' })).toBe(true);
 	});
 
 	it('is true when a line item has content', () => {

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
 import { fetchInvoiceActivity, fetchInvoiceDetail } from '$lib/server/queries/invoices';
 import { RecordPaymentSchema, isProofPathForInvoice } from '$lib/features/invoices/payments';
-import { getInvoiceBalance, UpdateInvoiceNumberSchema } from '$lib/features/invoices/types';
+import { getInvoiceBalance } from '$lib/features/invoices/types';
 import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { formatName } from '$lib/utils/formatter';
@@ -55,17 +55,10 @@ function normalizeIp(ipAddress: string): string {
 }
 
 /**
- * Audit-log reference for an invoice: always carries the immutable system
- * number (the activity feed matches entries on it), with the user-entered
- * official number appended for readability when one is recorded.
+ * Audit-log reference for an invoice: the invoice number entered by staff.
  */
-function invoiceAuditRef(invoice: {
-	invoice_number: string | null;
-	official_invoice_number?: string | null;
-}): string {
-	return invoice.official_invoice_number
-		? `${invoice.invoice_number} (Official #${invoice.official_invoice_number})`
-		: (invoice.invoice_number ?? 'unknown');
+function invoiceAuditRef(invoice: { invoice_number: string | null }): string {
+	return invoice.invoice_number ?? 'unknown';
 }
 
 /** Shared gate: session + invoices.edit, re-checked on every action. */
@@ -91,7 +84,7 @@ export const actions = {
 		const { data: current, error: fetchError } = await supabase
 			.schema('api')
 			.from('invoices')
-			.select('status, invoice_number, official_invoice_number')
+			.select('status, invoice_number')
 			.eq('invoice_id', invoiceId.data)
 			.maybeSingle();
 
@@ -141,7 +134,7 @@ export const actions = {
 		const { data: current, error: fetchError } = await supabase
 			.schema('api')
 			.from('invoices')
-			.select('status, invoice_number, official_invoice_number')
+			.select('status, invoice_number')
 			.eq('invoice_id', invoiceId.data)
 			.maybeSingle();
 
@@ -210,9 +203,7 @@ export const actions = {
 		const { data: invoice, error: fetchError } = await supabase
 			.schema('api')
 			.from('invoices')
-			.select(
-				'status, invoice_number, official_invoice_number, total_amount, amount_paid, ewt_amount'
-			)
+			.select('status, invoice_number, issue_date, total_amount, amount_paid, ewt_amount')
 			.eq('invoice_id', payload.invoice_id)
 			.maybeSingle();
 
@@ -224,6 +215,13 @@ export const actions = {
 		if (invoice.status === 'Draft' || invoice.status === 'Paid' || invoice.status === 'Cancelled') {
 			return fail(409, {
 				message: `Payments cannot be recorded against a ${invoice.status.toLowerCase()} invoice.`
+			});
+		}
+
+		// The payment date cannot be backdated before the invoice was issued.
+		if (payload.payment_date < invoice.issue_date) {
+			return fail(400, {
+				message: 'Payment date cannot be before the invoice issue date.'
 			});
 		}
 
@@ -253,7 +251,7 @@ export const actions = {
 			.insert({
 				invoice_id: payload.invoice_id,
 				amount: payload.amount,
-				official_receipt_number: payload.official_receipt_number,
+				receipt_number: payload.receipt_number,
 				payment_date: payload.payment_date,
 				payment_method: payload.payment_method,
 				ewt_amount: ewtAmount,
@@ -262,7 +260,7 @@ export const actions = {
 				recorded_by: session.user.id,
 				proof_image_path: payload.proof_image_path
 			})
-			.select('payment_id, receipt_number, official_receipt_number')
+			.select('payment_id, receipt_number')
 			.single();
 
 		if (insertError || !payment) {
@@ -271,9 +269,7 @@ export const actions = {
 		}
 
 		const actorName = await getActorName(supabase, session.user.email);
-		// The receipt reference the client recognizes (official > system); the
-		// invoice ref keeps the immutable system number for activity matching.
-		const displayReceipt = payment.official_receipt_number ?? payment.receipt_number;
+		const displayReceipt = payment.receipt_number;
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} Recorded Payment ${displayReceipt} for Invoice ${invoiceAuditRef(invoice)}`,
@@ -283,79 +279,5 @@ export const actions = {
 		});
 
 		return { success: true, receiptNumber: displayReceipt };
-	},
-
-	/**
-	 * Sets or clears the user-entered official invoice number. The system
-	 * number is immutable/trigger-assigned and is never touched here.
-	 */
-	updateInvoiceNumber: async ({
-		request,
-		locals: { supabase, safeGetSession },
-		getClientAddress
-	}) => {
-		const { session } = await safeGetSession();
-		if (!session) return fail(401, { message: 'Unauthorized.' });
-		if (!(await requireInvoiceEditor(supabase))) {
-			return fail(403, { message: 'You do not have permission to edit invoices.' });
-		}
-
-		const formData = await request.formData();
-		const parsed = UpdateInvoiceNumberSchema.safeParse({
-			invoice_id: formData.get('invoice_id'),
-			official_invoice_number: formData.get('official_invoice_number')
-		});
-		if (!parsed.success) {
-			return fail(400, { message: parsed.error.issues[0]?.message ?? 'Invalid invoice number.' });
-		}
-		const payload = parsed.data;
-
-		// Server-computed audit diff - the client never supplies the old value.
-		const { data: current, error: fetchError } = await supabase
-			.schema('api')
-			.from('invoices')
-			.select('invoice_number, official_invoice_number')
-			.eq('invoice_id', payload.invoice_id)
-			.maybeSingle();
-
-		if (fetchError) {
-			console.error('Failed to re-read invoice before number update:', fetchError);
-			return fail(500, { message: 'Failed to verify the invoice. Please try again.' });
-		}
-		if (!current) return fail(404, { message: 'Invoice not found.' });
-
-		const previous = current.official_invoice_number ?? null;
-		if (previous === payload.official_invoice_number) {
-			// No-op - nothing to write or audit.
-			return { success: true, officialInvoiceNumber: previous };
-		}
-
-		const { error: updateError } = await supabase
-			.schema('api')
-			.from('invoices')
-			.update({
-				official_invoice_number: payload.official_invoice_number,
-				updated_at: new Date().toISOString()
-			})
-			.eq('invoice_id', payload.invoice_id);
-
-		if (updateError) {
-			console.error('Failed to update official invoice number:', updateError);
-			return fail(500, { message: 'Failed to save the invoice number. Please try again.' });
-		}
-
-		const actorName = await getActorName(supabase, session.user.email);
-		await insertAuditLog(supabase, {
-			actorId: session.user.id,
-			details: `${actorName} Edited Invoice ${current.invoice_number} (Official # ${previous ?? 'none'} → ${payload.official_invoice_number ?? 'none'})`,
-			changes: {
-				official_invoice_number: { old: previous, new: payload.official_invoice_number }
-			},
-			severityLevel: 'neutral',
-			ipAddress: normalizeIp(getClientAddress()),
-			eventType: 'Edited Invoice'
-		});
-
-		return { success: true, officialInvoiceNumber: payload.official_invoice_number };
 	}
 } satisfies Actions;

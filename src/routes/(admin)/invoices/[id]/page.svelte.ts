@@ -17,7 +17,6 @@ import type { PaymentFormValues } from '$lib/features/invoices/components/Record
 export class InvoiceDetailPageState {
 	paymentDialogOpen = $state(false);
 	cancelDialogOpen = $state(false);
-	numberDialogOpen = $state(false);
 	actionLoading = $state(false);
 
 	lightboxOpen = $state(false);
@@ -74,7 +73,7 @@ export class InvoiceDetailPageState {
 			const payload = {
 				invoice_id: this.invoice.invoice_id,
 				amount: values.amount,
-				official_receipt_number: values.official_receipt_number,
+				receipt_number: values.receipt_number,
 				payment_date: values.payment_date,
 				payment_method: values.payment_method,
 				ewt_rate: values.ewt_rate,
