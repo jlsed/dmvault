@@ -231,8 +231,8 @@ export function buildVersionDiffRows(
 	uploaderNames: ReadonlyMap<string, string>,
 	sizes?: ReadonlyMap<number, number>
 ): VersionDiffRow[] {
-	const olderName = uploaderNames.get(older.uploader_id) ?? 'Unknown';
-	const newerName = uploaderNames.get(newer.uploader_id) ?? 'Unknown';
+	const olderName = uploaderNames.get(older.uploader_id ?? '') ?? 'Unknown';
+	const newerName = uploaderNames.get(newer.uploader_id ?? '') ?? 'Unknown';
 	const olderSize = sizes?.get(older.sequence);
 	const newerSize = sizes?.get(newer.sequence);
 	const linksToOlder = newer.previous_block === older.hash;

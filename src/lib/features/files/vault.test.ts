@@ -68,6 +68,7 @@ function makeBlock(overrides: Partial<FileLedger> = {}): FileLedger {
 		previous_block: '0',
 		hash: 'aaa111',
 		uploader_id: 'u1',
+		uploader_name: null,
 		timestamp_ms: 1_700_000_000_000,
 		file_hash: 'fff111',
 		created_at: '2026-07-01T00:00:00.000Z',

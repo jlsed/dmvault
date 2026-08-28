@@ -44,16 +44,16 @@ function makeUserSupabase() {
 
 function makeContext(extra: Record<string, unknown> = {}) {
 	return {
-		request: new Request('http://localhost/login/verify-2fa', { method: 'POST' }),
+		request: new Request('http://localhost/login/verify-email', { method: 'POST' }),
 		locals: { supabase: makeUserSupabase(), safeGetSession },
-		url: new URL('http://localhost/login/verify-2fa'),
+		url: new URL('http://localhost/login/verify-email'),
 		cookies: {},
 		getClientAddress: () => '::1',
 		...extra
 	};
 }
 
-describe('verify-2fa email actions', () => {
+describe('verify-email email actions', () => {
 	it('sendCode issues a code and emails it', async () => {
 		const rpc = vi.fn().mockResolvedValue({ error: null });
 		const schema = vi.fn().mockReturnValue({ rpc });
@@ -94,7 +94,7 @@ describe('verify-2fa email actions', () => {
 	it('verifyCode rejects a non-numeric code before calling the RPC', async () => {
 		const result = await actions.verifyCode(
 			makeContext({
-				request: new Request('http://localhost/login/verify-2fa', {
+				request: new Request('http://localhost/login/verify-email', {
 					method: 'POST',
 					body: new URLSearchParams({ code: 'abc' })
 				})
@@ -113,7 +113,7 @@ describe('verify-2fa email actions', () => {
 		await expect(
 			actions.verifyCode(
 				makeContext({
-					request: new Request('http://localhost/login/verify-2fa', {
+					request: new Request('http://localhost/login/verify-email', {
 						method: 'POST',
 						body: new URLSearchParams({ code: '123456' })
 					})
@@ -139,7 +139,7 @@ describe('verify-2fa email actions', () => {
 
 		const result = await actions.verifyCode(
 			makeContext({
-				request: new Request('http://localhost/login/verify-2fa', {
+				request: new Request('http://localhost/login/verify-email', {
 					method: 'POST',
 					body: new URLSearchParams({ code: '000000' })
 				})

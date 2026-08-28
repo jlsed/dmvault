@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
 
-const { generateLink, sendPasswordResetEmail } = vi.hoisted(() => ({
+const { generateLink, sendPasswordResetEmail, deleteUser } = vi.hoisted(() => ({
 	generateLink: vi.fn(),
-	sendPasswordResetEmail: vi.fn()
+	sendPasswordResetEmail: vi.fn(),
+	deleteUser: vi.fn()
 }));
 
 vi.mock('$lib/server/supabase/admin', () => ({
-	createServiceClient: () => ({ auth: { admin: { generateLink } } })
+	createServiceClient: () => ({ auth: { admin: { generateLink, deleteUser } } })
 }));
 
 vi.mock('$lib/server/services/email', () => ({ sendPasswordResetEmail }));
@@ -332,6 +333,106 @@ describe('resetPassword action', () => {
 
 		const result = await actions.resetPassword(
 			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ status: 500 });
+		expect(insert).not.toHaveBeenCalled();
+	});
+});
+
+describe('deleteUser action', () => {
+	it('rejects unauthenticated callers', async () => {
+		const { supabase } = makeSupabase({ permissions: ['users.delete'] });
+		const result = await actions.deleteUser(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase, {
+				session: false
+			}) as never
+		);
+		expect(result).toMatchObject({ status: 401 });
+		expect(deleteUser).not.toHaveBeenCalled();
+	});
+
+	it('rejects callers without users.delete', async () => {
+		const { supabase } = makeSupabase({ permissions: [] });
+		const result = await actions.deleteUser(
+			makeActionContext(
+				makeRequest({ user_id: TARGET_ID, confirmation: 'DELETE' }),
+				supabase
+			) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(deleteUser).not.toHaveBeenCalled();
+	});
+
+	it('requires the DELETE confirmation phrase', async () => {
+		const { supabase } = makeSupabase({ permissions: ['users.delete'] });
+		const result = await actions.deleteUser(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(deleteUser).not.toHaveBeenCalled();
+	});
+
+	it('blocks deleting your own account', async () => {
+		const { supabase } = makeSupabase({ permissions: ['users.delete'] });
+		const result = await actions.deleteUser(
+			makeActionContext(
+				makeRequest({ user_id: ADMIN_ID, confirmation: 'DELETE' }),
+				supabase
+			) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(deleteUser).not.toHaveBeenCalled();
+	});
+
+	it('blocks deleting an active account', async () => {
+		const { supabase } = makeSupabase({
+			permissions: ['users.delete'],
+			target: makeTarget({ is_active: true })
+		});
+		const result = await actions.deleteUser(
+			makeActionContext(
+				makeRequest({ user_id: TARGET_ID, confirmation: 'DELETE' }),
+				supabase
+			) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(deleteUser).not.toHaveBeenCalled();
+	});
+
+	it('deletes an archived account and writes a danger audit entry', async () => {
+		const { supabase, insert } = makeSupabase({
+			permissions: ['users.delete'],
+			target: makeTarget({ is_active: false })
+		});
+		deleteUser.mockResolvedValue({ error: null });
+
+		const result = await actions.deleteUser(
+			makeActionContext(
+				makeRequest({ user_id: TARGET_ID, confirmation: 'DELETE' }),
+				supabase
+			) as never
+		);
+
+		expect(deleteUser).toHaveBeenCalledWith(TARGET_ID);
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({ event_type: 'Deleted Account', severity_level: 'danger' })
+		);
+		expect(result).toMatchObject({ success: true, deletedName: 'Ada Lovelace' });
+	});
+
+	it('surfaces provider errors without an audit entry', async () => {
+		const { supabase, insert } = makeSupabase({
+			permissions: ['users.delete'],
+			target: makeTarget({ is_active: false })
+		});
+		deleteUser.mockResolvedValue({ error: { message: 'database unavailable' } });
+
+		const result = await actions.deleteUser(
+			makeActionContext(
+				makeRequest({ user_id: TARGET_ID, confirmation: 'DELETE' }),
+				supabase
+			) as never
 		);
 
 		expect(result).toMatchObject({ status: 500 });

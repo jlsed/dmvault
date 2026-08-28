@@ -23,4 +23,9 @@ export const protectedRoutes = [
 export const authRoutes = ['/login'];
 
 /** Routes that require a session but are exempt from MFA enforcement (avoids redirect loops). */
-export const mfaRoutes = ['/login/setup-2fa', '/login/verify-2fa'];
+export const mfaRoutes = [
+	'/login/setup-2fa',
+	'/login/verify-2fa',
+	'/login/verify-options',
+	'/login/verify-email'
+];

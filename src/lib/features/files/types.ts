@@ -26,7 +26,8 @@ export type FileCategory = (typeof FILE_CATEGORIES)[number];
 export const FileMetadataSchema = z.object({
 	file_id: z.uuid(),
 	application_id: z.uuid(),
-	uploader_id: z.uuid(),
+	uploader_id: z.uuid().nullable(),
+	uploader_name: z.string().nullable(),
 	file_name: z.string(),
 	mime_type: z.string(),
 	size: z.number(),
@@ -70,7 +71,8 @@ export const FileLedgerSchema = z.object({
 	sequence: z.number().int(),
 	previous_block: z.string(),
 	hash: z.string(),
-	uploader_id: z.uuid(),
+	uploader_id: z.uuid().nullable(),
+	uploader_name: z.string().nullable(),
 	timestamp_ms: z.number(),
 	file_hash: z.string(),
 	created_at: z.string()
@@ -98,7 +100,7 @@ export const SCAN_RESULT_STATUS_LABELS: Record<ScanResultStatus, string> = {
 	no_baseline: 'No Baseline'
 } as const;
 
-/** Mirrors `private.file_integrity_scans` via `api.file_integrity_scans` — one run of the daily scanner. */
+/** Mirrors `private.file_integrity_scans` via `api.file_integrity_scans`, one run of the daily scanner. */
 export const FileIntegrityScanSchema = z.object({
 	scan_id: z.uuid(),
 	status: z.enum(['running', 'completed', 'failed']),

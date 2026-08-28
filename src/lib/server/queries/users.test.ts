@@ -110,15 +110,25 @@ describe('applyUserQuery', () => {
 		})
 	];
 
-	it('returns everything when no filters are applied', () => {
+	it('returns only active and invited users when no filters are applied', () => {
 		const page = applyUserQuery(users, baseParams);
-		expect(page.totalCount).toBe(3);
-		expect(page.users).toHaveLength(3);
+		expect(page.totalCount).toBe(2);
+		expect(page.users.map((u) => u.first_name)).toEqual(['Ada', 'Grace']);
+	});
+
+	it('surfaces archived accounts only via the explicit archived filter', () => {
+		expect(applyUserQuery(users, { ...baseParams, status: 'archived' }).totalCount).toBe(1);
+		expect(applyUserQuery(users, { ...baseParams, status: 'archived' }).users[0].first_name).toBe(
+			'Alan'
+		);
 	});
 
 	it('matches search against name and email, case-insensitively', () => {
 		expect(applyUserQuery(users, { ...baseParams, search: 'GRACE' }).totalCount).toBe(1);
-		expect(applyUserQuery(users, { ...baseParams, search: 'alan@dmv' }).totalCount).toBe(1);
+		// Alan is archived, so the email search needs the archived filter.
+		expect(
+			applyUserQuery(users, { ...baseParams, search: 'alan@dmv', status: 'archived' }).totalCount
+		).toBe(1);
 		expect(applyUserQuery(users, { ...baseParams, search: 'nobody' }).totalCount).toBe(0);
 	});
 
@@ -131,14 +141,13 @@ describe('applyUserQuery', () => {
 	it('filters by derived status', () => {
 		expect(applyUserQuery(users, { ...baseParams, status: 'active' }).totalCount).toBe(1);
 		expect(applyUserQuery(users, { ...baseParams, status: 'invited' }).totalCount).toBe(1);
-		expect(applyUserQuery(users, { ...baseParams, status: 'archived' }).totalCount).toBe(1);
 	});
 
 	it('sorts by name ascending and descending', () => {
 		const asc = applyUserQuery(users, { ...baseParams, sorts: [{ column: 'name', dir: 'asc' }] });
-		expect(asc.users.map((u) => u.first_name)).toEqual(['Ada', 'Alan', 'Grace']);
+		expect(asc.users.map((u) => u.first_name)).toEqual(['Ada', 'Grace']);
 		const desc = applyUserQuery(users, { ...baseParams, sorts: [{ column: 'name', dir: 'desc' }] });
-		expect(desc.users.map((u) => u.first_name)).toEqual(['Grace', 'Alan', 'Ada']);
+		expect(desc.users.map((u) => u.first_name)).toEqual(['Grace', 'Ada']);
 	});
 
 	it('sorts by status with active first when ascending', () => {
@@ -146,7 +155,7 @@ describe('applyUserQuery', () => {
 			...baseParams,
 			sorts: [{ column: 'status', dir: 'asc' }]
 		});
-		expect(page.users.map((u) => u.first_name)).toEqual(['Ada', 'Grace', 'Alan']);
+		expect(page.users.map((u) => u.first_name)).toEqual(['Ada', 'Grace']);
 	});
 
 	it('applies the second sort rule to break ties', () => {

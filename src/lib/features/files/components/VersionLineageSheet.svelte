@@ -260,7 +260,7 @@
 								</div>
 								<p class="mt-1.5 text-xs text-muted-foreground">
 									Uploaded by <span class="font-medium text-foreground"
-										>{uploaderNames.get(node.uploader_id) ?? 'Unknown'}</span
+										>{uploaderNames.get(node.uploader_id ?? '') ?? 'Unknown'}</span
 									>
 								</p>
 								<div class="mt-2 flex flex-wrap gap-1.5">

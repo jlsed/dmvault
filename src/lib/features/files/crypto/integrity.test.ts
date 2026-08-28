@@ -14,6 +14,7 @@ function makeBlock(sequence: number, previousBlock: string, hash: string): FileL
 		previous_block: previousBlock,
 		hash,
 		uploader_id: 'user-1',
+		uploader_name: null,
 		timestamp_ms: 1_753_000_000_000 + sequence,
 		file_hash: `filehash-${sequence}`,
 		created_at: '2026-07-29T00:00:00Z'

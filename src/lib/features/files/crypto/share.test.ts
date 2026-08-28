@@ -46,6 +46,7 @@ function makeFile(overrides: Partial<FileMetadata> = {}): FileMetadata {
 		file_id: FILE_ID,
 		application_id: APP_ID,
 		uploader_id: ACTOR_ID,
+		uploader_name: null,
 		file_name: 'patent-spec.pdf',
 		mime_type: 'application/pdf',
 		size: 1024,

@@ -17,10 +17,13 @@ export class UsersPageState {
 	resetTarget: AdminUser | null = $state(null);
 	roleOpen = $state(false);
 	roleTarget: AdminUser | null = $state(null);
+	deleteTarget: AdminUser | null = $state(null);
 	searchDraft = $state('');
 	refreshing = $state(false);
 	/** True while the archive/restore action is in flight (dialog spinner). */
 	archiving = $state(false);
+	/** True while the permanent delete action is in flight (dialog spinner). */
+	deleting = $state(false);
 
 	private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -61,6 +64,14 @@ export class UsersPageState {
 	closeRole(): void {
 		this.roleOpen = false;
 		this.roleTarget = null;
+	}
+
+	openDelete(user: AdminUser): void {
+		this.deleteTarget = user;
+	}
+
+	closeDelete(): void {
+		this.deleteTarget = null;
 	}
 
 	/** Row double-click alternative: jump straight to the full profile page. */

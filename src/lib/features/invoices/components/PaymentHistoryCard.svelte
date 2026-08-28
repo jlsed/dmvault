@@ -50,6 +50,10 @@
 								.filter(Boolean)
 								.join(' ')}
 						</p>
+					{:else if payment.recorded_by_name}
+						<p class="text-xs text-muted-foreground">
+							Recorded by {payment.recorded_by_name}
+						</p>
 					{/if}
 					{#if payment.notes}
 						<p class="text-xs break-words text-muted-foreground italic">{payment.notes}</p>

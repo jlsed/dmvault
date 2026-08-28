@@ -23,7 +23,7 @@
 
 	const roleLabel = $derived(role === 'all' ? 'All Roles' : role);
 	const statusLabel = $derived(
-		status === 'all' ? 'All Statuses' : status.charAt(0).toUpperCase() + status.slice(1)
+		status === 'all' ? 'Active & Invited' : status.charAt(0).toUpperCase() + status.slice(1)
 	);
 	const statusOptions: { value: UserStatus; label: string }[] = USER_STATUS.map((s) => ({
 		value: s,
@@ -83,7 +83,7 @@
 					<Select.Trigger id="status-filter" class="w-full">{statusLabel}</Select.Trigger>
 					<Select.Content>
 						<Select.Group>
-							<Select.Item value="all" label="All Statuses" />
+							<Select.Item value="all" label="Active & Invited" />
 							{#each statusOptions as s (s.value)}
 								<Select.Item value={s.value} label={s.label} />
 							{/each}

@@ -12,6 +12,7 @@
 	import UserSort from '$lib/features/users/components/UserSort.svelte';
 	import UserSheet from '$lib/features/users/components/UserSheet.svelte';
 	import ArchiveUserDialog from '$lib/features/users/components/ArchiveUserDialog.svelte';
+	import DeleteUserDialog from '$lib/features/users/components/DeleteUserDialog.svelte';
 	import ChangeRoleDialog from '$lib/features/users/components/ChangeRoleDialog.svelte';
 	import ResetPasswordDialog from '$lib/features/users/components/ResetPasswordDialog.svelte';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
@@ -55,6 +56,7 @@
 	const canCreateUser = $derived(hasPermission(permissions, 'users.create'));
 	const canManageAccess = $derived(hasPermission(permissions, 'permissions.manage'));
 	const canArchiveUsers = $derived(hasPermission(permissions, 'users.archive'));
+	const canDeleteUsers = $derived(hasPermission(permissions, 'users.delete'));
 	const canResetPasswords = $derived(hasPermission(permissions, 'users.reset_password'));
 	const viewerId = $derived(data.user.id);
 	const viewerRole = $derived(data.profile?.role ?? '');
@@ -325,11 +327,13 @@
 							{user}
 							{canManageAccess}
 							canArchive={canArchiveUsers}
+							canDelete={canDeleteUsers}
 							canResetPassword={canResetPasswords}
 							canChangeRole={canEditTargetRole({ id: viewerId, role: viewerRole }, user.user_id)}
 							isSelf={user.user_id === viewerId}
 							onQuickView={(u) => state.openQuickView(u)}
 							onArchive={(u) => state.openArchive(u)}
+							onDelete={(u) => state.openDelete(u)}
 							onResetPassword={(u) => state.openReset(u)}
 							onChangeRole={(u) => state.openRole(u)}
 						/>
@@ -399,6 +403,18 @@
 	submitting={state.archiving}
 	onConfirm={confirmToggleStatus}
 	onCancel={() => state.closeArchive()}
+/>
+
+<!-- Permanent-delete dialog (archived accounts only, type-to-confirm) -->
+<DeleteUserDialog
+	user={state.deleteTarget}
+	submitting={state.deleting}
+	onSubmittingChange={(s) => (state.deleting = s)}
+	onDeleted={(name) => {
+		state.closeDelete();
+		toast.success('Account permanently deleted.', { description: name });
+	}}
+	onCancel={() => state.closeDelete()}
 />
 
 <ChangeRoleDialog

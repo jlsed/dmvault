@@ -15,6 +15,7 @@
 		IconKey,
 		IconLockPassword,
 		IconRestore,
+		IconTrash,
 		IconUserShield
 	} from '@tabler/icons-svelte';
 
@@ -25,6 +26,8 @@
 		canManageAccess?: boolean;
 		/** Caller holds users.archive → shows Archive/Restore (never for self). */
 		canArchive?: boolean;
+		/** Caller holds users.delete → shows Delete (archived accounts only). */
+		canDelete?: boolean;
 		/** Caller holds users.reset_password → shows Reset Password (active accounts). */
 		canResetPassword?: boolean;
 		/** Caller may change THIS row's role (System Admin, never their own). */
@@ -32,6 +35,7 @@
 		/** Row belongs to the caller, self-targeting actions stay hidden. */
 		isSelf?: boolean;
 		onArchive: (user: AdminUser) => void;
+		onDelete: (user: AdminUser) => void;
 		onResetPassword: (user: AdminUser) => void;
 		onChangeRole: (user: AdminUser) => void;
 	}
@@ -41,16 +45,19 @@
 		onQuickView,
 		canManageAccess = false,
 		canArchive = false,
+		canDelete = false,
 		canResetPassword = false,
 		canChangeRole = false,
 		isSelf = false,
 		onArchive,
+		onDelete,
 		onResetPassword,
 		onChangeRole
 	}: Props = $props();
 
 	const showResetPassword = $derived(canResetPassword && user.is_active && user.email !== null);
 	const showArchive = $derived(canArchive && !isSelf);
+	const showDelete = $derived(canDelete && !user.is_active && !isSelf);
 </script>
 
 <Table.Row
@@ -126,6 +133,12 @@
 								<IconRestore /> Restore User
 							</DropdownMenu.Item>
 						{/if}
+					{/if}
+					{#if showDelete}
+						<DropdownMenu.Separator />
+						<DropdownMenu.Item variant="destructive" onclick={() => onDelete(user)}>
+							<IconTrash /> Delete User
+						</DropdownMenu.Item>
 					{/if}
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>

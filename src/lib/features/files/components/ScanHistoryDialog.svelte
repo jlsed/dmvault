@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Scan history dialog — lists recent storage integrity scan runs (written by
+	 * Scan history dialog: lists recent storage integrity scan runs (written by
 	 * the daily GitHub Actions scanner) and expands each run into its per-file
 	 * results. Reads go through the browser client (RLS: files.view). The
 	 * "Run Scan Now" button dispatches the workflow via the runScanNow action.
@@ -94,7 +94,7 @@
 		hasMore = (data ?? []).length === PAGE_SIZE;
 	}
 
-	/** Issues first, then baseline-less, then verified — stable within a run. */
+	/** Issues first, then baseline-less, then verified, stable within a run. */
 	const STATUS_RANK: Record<ScanResultStatus, number> = {
 		mismatch: 0,
 		missing: 1,
@@ -254,7 +254,7 @@
 									{:else if scan.status === 'failed'}
 										{scan.error_message ?? 'Scan failed before completing.'}
 									{:else}
-										{scan.files_total} scanned — {scan.files_verified} verified · {scan.files_mismatched}
+										{scan.files_total} scanned · {scan.files_verified} verified · {scan.files_mismatched}
 										mismatched · {scan.files_missing} missing · {scan.files_errored} errored
 										{#if scan.files_no_baseline > 0}
 											· {scan.files_no_baseline} no baseline{/if}

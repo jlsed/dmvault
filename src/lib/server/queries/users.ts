@@ -126,7 +126,14 @@ export function applyUserQuery(users: AdminUser[], params: UserQueryParams): Use
 
 	const filtered = users.filter((user) => {
 		if (params.role !== 'all' && user.role !== params.role) return false;
-		if (params.status !== 'all' && getUserStatus(user) !== params.status) return false;
+		// Default (no explicit status filter) hides archived accounts; they only
+		// surface when the viewer explicitly selects the "Archived" filter.
+		if (params.status === 'archived') {
+			if (user.is_active) return false;
+		} else {
+			if (!user.is_active) return false;
+			if (params.status !== 'all' && getUserStatus(user) !== params.status) return false;
+		}
 		if (term) {
 			const haystack =
 				`${getUserDisplayName(user)} ${user.middle_name ?? ''} ${user.email ?? ''}`.toLowerCase();

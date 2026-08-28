@@ -318,5 +318,78 @@ export const actions = {
 		});
 
 		return { success: true, emailedTo: target.email };
+	},
+
+	/**
+	 * Permanently deletes an archived user account via the row dropdown.
+	 * users.delete gate; an admin can never delete their OWN account (lockout
+	 * guard); active accounts must be archived first (two-step safeguard).
+	 *
+	 * The hard delete cascades auth.users → user_profiles → user_secret,
+	 * user_permissions, file_dek, notifications, and email_otp_codes. A
+	 * BEFORE DELETE trigger on user_profiles snapshots the author's display
+	 * name onto file_metadata, file_ledger, invoices, invoice_payments, and
+	 * application_tasks, so the account's work survives, attribution is
+	 * preserved, and the FK author columns become NULL.
+	 */
+	deleteUser: async ({
+		request,
+		locals: { supabase, safeGetSession },
+		getClientAddress
+	}) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { deleteError: 'Unauthorized.' });
+		if (!(await callerHasPermission(supabase, 'users.delete'))) {
+			return fail(403, { deleteError: 'You do not have permission to delete users.' });
+		}
+
+		const formData = await request.formData();
+		const userId = UserIdSchema.safeParse(formData.get('user_id'));
+		if (!userId.success) return fail(400, { deleteError: 'A valid user ID is required.' });
+
+		const confirmation = z.literal('DELETE').safeParse(formData.get('confirmation'));
+		if (!confirmation.success) {
+			return fail(400, { deleteError: 'Type DELETE to confirm permanent deletion.' });
+		}
+
+		if (userId.data === session.user.id) {
+			return fail(400, { deleteError: 'You cannot delete your own account.' });
+		}
+
+		const target = await fetchUserProfileDetail(supabase, userId.data);
+		if (!target) return fail(404, { deleteError: 'User not found.' });
+		if (target.is_active) {
+			return fail(400, {
+				deleteError: 'Archive this account before deleting it.'
+			});
+		}
+
+		const admin = createServiceClient();
+		const { error: deleteError } = await admin.auth.admin.deleteUser(userId.data);
+
+		if (deleteError) {
+			console.error('Delete user error:', deleteError);
+			return fail(500, {
+				deleteError: deleteError.message ?? 'Failed to delete the account.'
+			});
+		}
+
+		// Audit the deletion after success so a failed delete is never logged
+		// as having happened. The user's profile is already gone, so the
+		// audit entry references the snapshot name we saved pre-delete.
+		const actor = await resolveActorName(supabase, session.user.email);
+		const deletedName = getUserDisplayName(target);
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actor.name} permanently deleted the account of ${deletedName} (${target.email ?? userId.data})`,
+			severityLevel: 'danger',
+			ipAddress: clientIp(getClientAddress),
+			eventType: 'Deleted Account',
+			changes: {
+				'Account': { old: deletedName, new: 'N/A' }
+			}
+		});
+
+		return { success: true, deletedName };
 	}
 } satisfies Actions;

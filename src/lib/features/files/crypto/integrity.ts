@@ -40,7 +40,7 @@ export function verifyLedgerChain(blocks: FileLedger[], sign: SignBlock): Ledger
 	let firstBroken: number | null = null;
 
 	for (const block of sorted) {
-		const expected = sign(block.uploader_id, block.timestamp_ms, block.file_hash, previous);
+		const expected = sign(block.uploader_id ?? '', block.timestamp_ms, block.file_hash, previous);
 		const ok = expected === block.hash && block.previous_block === previous;
 		statuses.push({ sequence: block.sequence, hash: block.hash, expected, ok });
 		if (!ok && firstBroken === null) firstBroken = block.sequence;

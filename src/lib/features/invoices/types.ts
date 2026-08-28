@@ -120,7 +120,8 @@ export const InvoiceSchema = z.object({
 	total_amount: z.coerce.number(),
 	amount_paid: z.coerce.number(),
 	ewt_amount: z.coerce.number(),
-	created_by: z.uuid(),
+	created_by: z.uuid().nullable(),
+	created_by_name: z.string().nullable(),
 	created_at: z.string(),
 	updated_at: z.string(),
 	// Embedded relations (present when fetched with joins)
@@ -272,7 +273,8 @@ export const InvoicePaymentSchema = z.object({
 	ewt_rate: z.coerce.number().nullable(),
 	notes: z.string().nullable(),
 	proof_image_path: z.string().nullable(),
-	recorded_by: z.uuid(),
+	recorded_by: z.uuid().nullable(),
+	recorded_by_name: z.string().nullable(),
 	created_at: z.string(),
 	user_profiles: EmbeddedRecorderSchema
 });

@@ -103,7 +103,7 @@ async function enrichWithUploaderNames(
 	}
 	return files.map((file) => ({
 		...file,
-		uploader_name: names.get(file.uploader_id) ?? 'Unknown'
+		uploader_name: names.get(file.uploader_id ?? '') ?? file.uploader_name ?? 'Unknown'
 	}));
 }
 

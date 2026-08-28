@@ -27,6 +27,7 @@ export const PERMISSION_KEYS = [
 	'users.create',
 	'users.edit',
 	'users.archive',
+	'users.delete',
 	'users.reset_password',
 	'forms.view',
 	'forms.submit',

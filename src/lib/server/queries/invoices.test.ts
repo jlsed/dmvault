@@ -37,6 +37,7 @@ function makeInvoice(overrides: Partial<Invoice> = {}): Invoice {
 		amount_paid: 0,
 		ewt_amount: 200,
 		created_by: 'd47ac10b-58cc-4372-a567-0e02b2c3d479',
+		created_by_name: null,
 		created_at: '2026-08-01T00:00:00Z',
 		updated_at: '2026-08-01T00:00:00Z',
 		client_profiles: {
