@@ -11,7 +11,40 @@
 
 	let { form: validated }: { form: SuperValidated<LoginFormData> } = $props();
 
-	const { form, errors, enhance, submitting, message } = superForm(untrack(() => validated));
+	// Client-side cooldown: adds UX friction between failed attempts.
+	// Security lockout lives server-side (DB); this is a complementary UX guard.
+	let cooldownSeconds = $state(0);
+	let localFailures = $state(0);
+	let cooldownTimer: ReturnType<typeof setInterval> | null = null;
+
+	function startCooldown() {
+		localFailures += 1;
+		// 2^(failures-1) seconds, capped at 8
+		cooldownSeconds = Math.min(2 ** (localFailures - 1), 8);
+		if (cooldownTimer) clearInterval(cooldownTimer);
+		cooldownTimer = setInterval(() => {
+			cooldownSeconds -= 1;
+			if (cooldownSeconds <= 0) {
+				if (cooldownTimer) {
+					clearInterval(cooldownTimer);
+					cooldownTimer = null;
+				}
+			}
+		}, 1000);
+	}
+
+	const { form, errors, enhance, submitting, message } = superForm(
+		untrack(() => validated),
+		{
+			onResult: ({ result }) => {
+				if (result.type === 'failure') {
+					startCooldown();
+				}
+			}
+		}
+	);
+
+	const buttonDisabled = $derived($submitting || cooldownSeconds > 0);
 </script>
 
 <div class="mx-auto flex w-full max-w-sm flex-col gap-6">
@@ -64,10 +97,12 @@
 			</Field.Field>
 
 			<Field.Field>
-				<Button type="submit" disabled={$submitting} class="w-full">
+				<Button type="submit" disabled={buttonDisabled} class="w-full">
 					{#if $submitting}
 						<Spinner data-icon="inline-start" />
 						Logging in...
+					{:else if cooldownSeconds > 0}
+						Please wait {cooldownSeconds}s…
 					{:else}
 						Log In
 					{/if}

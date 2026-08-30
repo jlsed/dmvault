@@ -1,83 +1,89 @@
 {
-	"version": 1,
-	"skills": {
-		"database-design-patterns": {
-			"source": "erichowens/some_claude_skills",
-			"sourceType": "github",
-			"skillPath": ".claude/skills/database-design-patterns/SKILL.md",
-			"computedHash": "b311ce24cb15e776fe0d076d81306c7e61c4b39d515a73924a626c4a695c3049"
-		},
-		"drizzle-migrations": {
-			"source": "erichowens/some_claude_skills",
-			"sourceType": "github",
-			"skillPath": ".claude/skills/drizzle-migrations/SKILL.md",
-			"computedHash": "7d5a8674778de8744ad58754dc5fd2b76905d47baf1294a3dcdf7be2774724d5"
-		},
-		"frontend-design": {
-			"source": "anthropics/skills",
-			"sourceType": "github",
-			"skillPath": "skills/frontend-design/SKILL.md",
-			"computedHash": "93f53fd1c0352d3d7ec17b8f73d7351bf76f4821e55d123c9d2abc2c53ba48e4"
-		},
-		"impeccable": {
-			"source": "pbakaus/impeccable",
-			"sourceType": "github",
-			"skillPath": ".agents/skills/impeccable/SKILL.md",
-			"computedHash": "484bbc161054398ee3e0d292daf7648bc39e6300dd939697b394f273d56c8a62"
-		},
-		"modern-auth-2026": {
-			"source": "erichowens/some_claude_skills",
-			"sourceType": "github",
-			"skillPath": ".claude/skills/modern-auth-2026/SKILL.md",
-			"computedHash": "650003cef5508006da7e20c24dc4d1b21509958fc0e754f41f9c2ca9130e0ea7"
-		},
-		"postgresql-optimization": {
-			"source": "erichowens/some_claude_skills",
-			"sourceType": "github",
-			"skillPath": ".claude/skills/postgresql-optimization/SKILL.md",
-			"computedHash": "087710eddb9c38cba4312ca5a66f17516b25c28f687dd40f4a4601bd7b2777c4"
-		},
-		"rust-wasm": {
-			"source": "pluginagentmarketplace/custom-plugin-rust",
-			"sourceType": "github",
-			"skillPath": "skills/rust-wasm/SKILL.md",
-			"computedHash": "6359b7e50fb32e483f8db2409dfff644de1320194d9324bf6462d11dc20f3fa9"
-		},
-		"security-review": {
-			"source": "github/awesome-copilot",
-			"sourceType": "github",
-			"skillPath": "skills/security-review/SKILL.md",
-			"computedHash": "9b1791054c648b84ca424fc1342dede2e04759dc73436bb91d21675d5a4c13ea"
-		},
-		"shadcn-svelte": {
-			"source": "huntabyte/shadcn-svelte",
-			"sourceType": "github",
-			"skillPath": "skills/shadcn-svelte/SKILL.md",
-			"computedHash": "f54ebcafcd4b80e64935671f6b096abcdb03d841a7736b32cea766a0824169ed"
-		},
-		"supabase": {
-			"source": "supabase/agent-skills",
-			"sourceType": "github",
-			"skillPath": "skills/supabase/SKILL.md",
-			"computedHash": "19fca56d93a6d212c6373ad921dcaeddf2ff13e3558e6bfd6e63acb063255f86"
-		},
-		"supabase-admin": {
-			"source": "erichowens/some_claude_skills",
-			"sourceType": "github",
-			"skillPath": ".claude/skills/supabase-admin/SKILL.md",
-			"computedHash": "ec316d6d815d3541ebb3aeff06f80cbfdb0afe72242b154edbd0ae53878c929e"
-		},
-		"svelte-code-writer": {
-			"source": "sveltejs/ai-tools",
-			"sourceType": "github",
-			"skillPath": "plugins/claude/svelte/skills/svelte-code-writer/SKILL.md",
-			"computedHash": "c0e2cce9855f8e312cbb0a05aef164b4659c672d7723e4e598ffa6bc94890542"
-		},
-		"svelte-core-bestpractices": {
-			"source": "sveltejs/ai-tools",
-			"sourceType": "github",
-			"skillPath": "plugins/claude/svelte/skills/svelte-core-bestpractices/SKILL.md",
-			"computedHash": "bec11e369679027edf9d4acbe6d9788f8da33dc14b48b874f231d3ba13705324"
-		}
-	}
+  "version": 1,
+  "skills": {
+    "database-design-patterns": {
+      "source": "erichowens/some_claude_skills",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/database-design-patterns/SKILL.md",
+      "computedHash": "b311ce24cb15e776fe0d076d81306c7e61c4b39d515a73924a626c4a695c3049"
+    },
+    "drizzle-migrations": {
+      "source": "erichowens/some_claude_skills",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/drizzle-migrations/SKILL.md",
+      "computedHash": "7d5a8674778de8744ad58754dc5fd2b76905d47baf1294a3dcdf7be2774724d5"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "93f53fd1c0352d3d7ec17b8f73d7351bf76f4821e55d123c9d2abc2c53ba48e4"
+    },
+    "impeccable": {
+      "source": "pbakaus/impeccable",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "computedHash": "484bbc161054398ee3e0d292daf7648bc39e6300dd939697b394f273d56c8a62"
+    },
+    "modern-auth-2026": {
+      "source": "erichowens/some_claude_skills",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/modern-auth-2026/SKILL.md",
+      "computedHash": "650003cef5508006da7e20c24dc4d1b21509958fc0e754f41f9c2ca9130e0ea7"
+    },
+    "postgresql-optimization": {
+      "source": "erichowens/some_claude_skills",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/postgresql-optimization/SKILL.md",
+      "computedHash": "087710eddb9c38cba4312ca5a66f17516b25c28f687dd40f4a4601bd7b2777c4"
+    },
+    "rust-wasm": {
+      "source": "pluginagentmarketplace/custom-plugin-rust",
+      "sourceType": "github",
+      "skillPath": "skills/rust-wasm/SKILL.md",
+      "computedHash": "6359b7e50fb32e483f8db2409dfff644de1320194d9324bf6462d11dc20f3fa9"
+    },
+    "security-and-hardening": {
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/security-and-hardening/SKILL.md",
+      "computedHash": "47d027526d7e0be784a19a034f18cba328009b3c8fe483f16e4b12530cf82183"
+    },
+    "security-review": {
+      "source": "github/awesome-copilot",
+      "sourceType": "github",
+      "skillPath": "skills/security-review/SKILL.md",
+      "computedHash": "9b1791054c648b84ca424fc1342dede2e04759dc73436bb91d21675d5a4c13ea"
+    },
+    "shadcn-svelte": {
+      "source": "huntabyte/shadcn-svelte",
+      "sourceType": "github",
+      "skillPath": "skills/shadcn-svelte/SKILL.md",
+      "computedHash": "f54ebcafcd4b80e64935671f6b096abcdb03d841a7736b32cea766a0824169ed"
+    },
+    "supabase": {
+      "source": "supabase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/supabase/SKILL.md",
+      "computedHash": "19fca56d93a6d212c6373ad921dcaeddf2ff13e3558e6bfd6e63acb063255f86"
+    },
+    "supabase-admin": {
+      "source": "erichowens/some_claude_skills",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/supabase-admin/SKILL.md",
+      "computedHash": "ec316d6d815d3541ebb3aeff06f80cbfdb0afe72242b154edbd0ae53878c929e"
+    },
+    "svelte-code-writer": {
+      "source": "sveltejs/ai-tools",
+      "sourceType": "github",
+      "skillPath": "plugins/claude/svelte/skills/svelte-code-writer/SKILL.md",
+      "computedHash": "c0e2cce9855f8e312cbb0a05aef164b4659c672d7723e4e598ffa6bc94890542"
+    },
+    "svelte-core-bestpractices": {
+      "source": "sveltejs/ai-tools",
+      "sourceType": "github",
+      "skillPath": "plugins/claude/svelte/skills/svelte-core-bestpractices/SKILL.md",
+      "computedHash": "bec11e369679027edf9d4acbe6d9788f8da33dc14b48b874f231d3ba13705324"
+    }
+  }
 }

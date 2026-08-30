@@ -9,7 +9,7 @@ import { createClient } from '@supabase/supabase-js';
  * code, and never return its data verbatim to the browser without checks.
  *
  * Use it only for privileged operations that run outside the context of a
- * signed-in user — e.g. the `api.log_failed_login` RPC, which executes with
+ * signed-in user — e.g. the `api.process_failed_login` RPC, which executes with
  * service_role before any session exists. Functions in the `api` schema that
  * require this client are granted to `service_role` exclusively.
  */
