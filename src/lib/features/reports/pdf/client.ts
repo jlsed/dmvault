@@ -15,7 +15,7 @@ export async function buildClientPdf(report: ClientReport, meta: PdfMeta): Promi
 	const builder = new PdfReportBuilder();
 	builder.addHeader({
 		companyName: company.company_name,
-		subtitle: `Client Report — ${clientName}`,
+		subtitle: `Client Report - ${clientName}`,
 		periodLabel: meta.periodLabel,
 		generatedAt: meta.generatedAt,
 		logoBase64: DMV_LOGO_BASE64
@@ -128,7 +128,7 @@ export async function buildClientPdf(report: ClientReport, meta: PdfMeta): Promi
 			],
 			rows: deadlines.map((d) => ({
 				title: d.application_number
-					? `${d.application_number} — ${d.title_of_invention}`
+					? `${d.application_number} - ${d.title_of_invention}`
 					: d.title_of_invention,
 				type: d.type_of_invention,
 				status: d.status,

@@ -6,8 +6,8 @@
 -- Follows the same hardened pattern as 20260804000005:
 --   * private.get_report_client_impl (SECURITY DEFINER, SET search_path = '',
 --     fully qualified refs) with internal permission guards
---   * api.get_report_client (SECURITY INVOKER wrapper, SET search_path = '')
---     — the only REST surface
+--   * api.get_report_client (SECURITY INVOKER wrapper, SET search_path = ''),
+--     the only REST surface
 --   * Aggregates + bounded summary lists only; no raw cross-module rows leak.
 --   * Guards: reports.view AND clients.view (the entry point is the client
 --     detail page, which already requires clients.view; this prevents a pure

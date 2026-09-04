@@ -20,7 +20,7 @@ export const actions = {
 
 		const serviceClient = createServiceClient();
 
-		// 1. Check lockout status — skip signIn if already locked (DoS guard)
+		// 1. Check lockout status: skip signIn if already locked (DoS guard)
 		const { data: lockStatus } = await serviceClient
 			.schema('api')
 			.rpc('pre_check_login_lockout', { p_email: email });
@@ -35,7 +35,7 @@ export const actions = {
 			password: form.data.password
 		});
 
-		// 3. On success — reset attempts, clear lockout, proceed to MFA
+		// 3. On success: reset attempts, clear lockout, proceed to MFA
 		if (!error) {
 			await serviceClient
 				.schema('api')
@@ -52,7 +52,7 @@ export const actions = {
 			redirect(303, '/login/setup-2fa');
 		}
 
-		// 4. On failure — record attempt, check threshold, write audit log if needed
+		// 4. On failure: record attempt, check threshold, write audit log if needed
 		const { data: failStatus } = await serviceClient
 			.schema('api')
 			.rpc('process_failed_login', {
@@ -60,7 +60,7 @@ export const actions = {
 				p_ip_address: ipAddress
 			});
 
-		// Always generic error — enumeration-safe
+		// Always generic error: enumeration-safe
 		return message(form, 'Invalid email or password.', { status: 401 });
 	}
 } satisfies Actions;
