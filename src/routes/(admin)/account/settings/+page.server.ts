@@ -252,9 +252,14 @@ export const actions = {
 			await supabase.auth.mfa.unenroll({ factorId: factor.id });
 		}
 
+		// Supabase enforces a unique friendly name per user. The current device is
+		// still a *verified* factor named "Authenticator App" (removed only after
+		// the replacement is confirmed), so a re-enroll with the same name would
+		// fail with mfa_factor_name_conflict. Use a timestamped, always-unique name
+		// (the name is not surfaced in the UI — the card uses created_at).
 		const { data: enrollData, error: enrollError } = await supabase.auth.mfa.enroll({
 			factorType: 'totp',
-			friendlyName: 'Authenticator App'
+			friendlyName: `Authenticator App (${new Date().toISOString()})`
 		});
 
 		if (enrollError || !enrollData) {
