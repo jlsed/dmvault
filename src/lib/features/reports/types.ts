@@ -6,6 +6,8 @@ import { formatCurrency } from '$lib/utils/formatter';
 export const REPORT_TYPES = ['filings', 'clients', 'integrity', 'client'] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
+export type ReportExportFormat = 'pdf' | 'csv';
+
 export const REPORT_TYPE_META: Record<
 	ReportType,
 	{ title: string; description: string; pdfBaseName: string }

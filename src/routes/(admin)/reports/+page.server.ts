@@ -122,7 +122,7 @@ export const load = (async ({ url, depends, locals: { supabase, safeGetSession }
 }) satisfies PageServerLoad;
 
 export const actions = {
-	/** Audit trail entry for PDF exports (fire-and-forget from the client). */
+	/** Audit trail entry for PDF/CSV exports (fire-and-forget from the client). */
 	logExport: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized.' });
@@ -138,6 +138,8 @@ export const actions = {
 			? (rawReport as ReportType)
 			: null;
 		const period = String(formData.get('period') ?? '').slice(0, 100);
+		const rawFormat = String(formData.get('format') ?? 'pdf');
+		const format = rawFormat === 'csv' ? 'csv' : 'pdf';
 		if (!reportType || !period) return fail(400, { message: 'Invalid export payload.' });
 
 		const { data: profile } = await supabase.schema('api').rpc('get_my_profile');
@@ -165,10 +167,11 @@ export const actions = {
 		let ipAddress = getClientAddress();
 		if (ipAddress === '::1') ipAddress = '127.0.0.1';
 
+		const formatLabel = format === 'csv' ? 'CSV' : 'PDF';
 		const details =
 			reportType === 'client' && clientName
-				? `${actorName} exported the ${REPORT_TYPE_META[reportType].title} for ${clientName} (${period}) as PDF`
-				: `${actorName} exported the ${REPORT_TYPE_META[reportType].title} (${period}) as PDF`;
+				? `${actorName} exported the ${REPORT_TYPE_META[reportType].title} for ${clientName} (${period}) as ${formatLabel}`
+				: `${actorName} exported the ${REPORT_TYPE_META[reportType].title} (${period}) as ${formatLabel}`;
 
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,

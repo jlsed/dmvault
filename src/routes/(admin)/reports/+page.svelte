@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import { navigating } from '$app/state';
+	import { tick } from 'svelte';
 	import type { PageProps } from './$types';
 	import { ReportsPageState } from './page.svelte';
 	import { Button } from '$lib/shadcn/components/ui/button';
@@ -9,7 +10,7 @@
 	import AuditReportView from '$lib/features/reports/components/AuditReportView.svelte';
 	import ClientReportView from '$lib/features/reports/components/ClientReportView.svelte';
 	import ClientStatsReportView from '$lib/features/reports/components/ClientStatsReportView.svelte';
-	import ExportPdfButton from '$lib/features/reports/components/ExportPdfButton.svelte';
+	import ExportReportButton from '$lib/features/reports/components/ExportReportButton.svelte';
 	import FilingsReportView from '$lib/features/reports/components/FilingsReportView.svelte';
 	import ReportLockedCard from '$lib/features/reports/components/ReportLockedCard.svelte';
 	import ReportPeriodBar from '$lib/features/reports/components/ReportPeriodBar.svelte';
@@ -18,7 +19,15 @@
 	import { buildClientsPdf } from '$lib/features/reports/pdf/clients';
 	import { buildFilingsPdf } from '$lib/features/reports/pdf/filings';
 	import { buildIntegrityPdf } from '$lib/features/reports/pdf/integrity';
-	import { REPORT_TYPE_META, type ReportType } from '$lib/features/reports/types';
+	import { buildClientCsv } from '$lib/features/reports/csv/client';
+	import { buildClientsCsv } from '$lib/features/reports/csv/clients';
+	import { buildFilingsCsv } from '$lib/features/reports/csv/filings';
+	import { buildIntegrityCsv } from '$lib/features/reports/csv/integrity';
+	import {
+		REPORT_TYPE_META,
+		type ReportExportFormat,
+		type ReportType
+	} from '$lib/features/reports/types';
 	import { IconAlertCircle, IconReportAnalytics, IconUser } from '@tabler/icons-svelte';
 
 	let { data }: PageProps = $props();
@@ -37,30 +46,34 @@
 	);
 	const canExport = $derived(data.canGenerate && hasData && !data.error && !isUpdating);
 
-	const pdfFilename = $derived(
+	const baseFilename = $derived(
 		`${REPORT_TYPE_META[data.filters.report].pdfBaseName}_${data.periodLabel.replace(/[\s,–]/g, '_')}`
 	);
 
 	let exportForm = $state<HTMLFormElement | null>(null);
+	let exportFormat = $state<ReportExportFormat>('pdf');
 
-	async function buildPdf(): Promise<void> {
+	async function buildExport(format: ReportExportFormat): Promise<void> {
 		const meta = {
 			periodLabel: data.periodLabel,
 			generatedAt: data.generatedAt,
-			filename: pdfFilename
+			filename: baseFilename
 		};
-		if (data.filters.report === 'filings' && data.filings) {
-			await buildFilingsPdf(data.filings, meta);
-		} else if (data.filters.report === 'clients' && data.clientStats) {
-			await buildClientsPdf(data.clientStats, meta);
-		} else if (data.filters.report === 'integrity' && data.audit) {
-			await buildIntegrityPdf(data.audit, meta);
-		} else if (data.filters.report === 'client' && data.clientReport) {
-			await buildClientPdf(data.clientReport, meta);
+		const report = data.filters.report;
+		if (report === 'filings' && data.filings) {
+			await (format === 'pdf' ? buildFilingsPdf : buildFilingsCsv)(data.filings, meta);
+		} else if (report === 'clients' && data.clientStats) {
+			await (format === 'pdf' ? buildClientsPdf : buildClientsCsv)(data.clientStats, meta);
+		} else if (report === 'integrity' && data.audit) {
+			await (format === 'pdf' ? buildIntegrityPdf : buildIntegrityCsv)(data.audit, meta);
+		} else if (report === 'client' && data.clientReport) {
+			await (format === 'pdf' ? buildClientPdf : buildClientCsv)(data.clientReport, meta);
 		} else {
 			throw new Error('No report data available to export.');
 		}
 		// Audit trail (fire-and-forget; result intentionally unused)
+		exportFormat = format;
+		await tick();
 		exportForm?.requestSubmit();
 	}
 </script>
@@ -69,7 +82,7 @@
 	<title>Reports | DMVault IP Consultancy</title>
 	<meta
 		name="description"
-		content="Generate filing, client statistics, and data integrity reports with configurable periods and PDF export."
+		content="Generate filing, client statistics, and data integrity reports with configurable periods and PDF/CSV export."
 	/>
 </svelte:head>
 
@@ -79,11 +92,12 @@
 		<div class="flex flex-col gap-1">
 			<h2 class="font-heading text-2xl font-bold tracking-tight">Reports</h2>
 			<p class="text-sm text-muted-foreground">
-				Business insights & compliance reporting. Pick a report, tune the period, export to PDF
+				Business insights & compliance reporting. Pick a report, tune the period, export to PDF or
+				CSV
 			</p>
 		</div>
 		{#if data.canGenerate}
-			<ExportPdfButton {buildPdf} disabled={!canExport} />
+			<ExportReportButton onExport={buildExport} disabled={!canExport} />
 		{/if}
 	</div>
 
@@ -193,7 +207,7 @@
 	{/if}
 </div>
 
-<!-- Hidden enhanced form: fires the Generated Report audit entry after PDF export -->
+<!-- Hidden enhanced form: fires the Generated Report audit entry after PDF/CSV export -->
 <form
 	method="POST"
 	action="?/logExport"
@@ -207,6 +221,7 @@
 >
 	<input type="hidden" name="report" value={data.filters.report} />
 	<input type="hidden" name="period" value={data.periodLabel} />
+	<input type="hidden" name="format" value={exportFormat} />
 	{#if data.filters.report === 'client' && data.filters.client}
 		<input type="hidden" name="client" value={data.filters.client} />
 	{/if}
