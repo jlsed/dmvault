@@ -1,6 +1,7 @@
 import {
 	pctChange,
 	type AuditReport,
+	type ClientReport,
 	type ClientStatsReport,
 	type FilingsReport,
 	type ReportHighlight
@@ -128,6 +129,51 @@ export function clientStatsHighlights(report: ClientStatsReport): ReportHighligh
 
 	if (items.length === 0) {
 		items.push({ text: 'No client data available for analysis', type: 'neutral' });
+	}
+	return items;
+}
+
+export function clientReportHighlights(report: ClientReport): ReportHighlight[] {
+	const items: ReportHighlight[] = [];
+	const { current, billing, deadlines } = report;
+
+	const topType = current.by_type[0];
+	if (topType && current.total_filings > 0) {
+		items.push({
+			text: `${topType.name} leads with ${topType.filings} filing${topType.filings !== 1 ? 's' : ''} this period`,
+			type: 'neutral'
+		});
+	}
+
+	const topStatus = current.by_status[0];
+	if (topStatus && current.total_filings > 0) {
+		items.push({
+			text: `${topStatus.count} application${topStatus.count !== 1 ? 's' : ''} in "${topStatus.status}" status`,
+			type: 'neutral'
+		});
+	}
+
+	if (billing.outstanding_balance > 0) {
+		items.push({
+			text: `Outstanding balance of ${billing.outstanding_balance.toLocaleString('en-US', { style: 'currency', currency: 'PHP' })}`,
+			type: 'negative'
+		});
+	} else if (billing.invoice_count > 0) {
+		items.push({ text: 'No outstanding balance on record', type: 'positive' });
+	}
+
+	if (deadlines.length > 0) {
+		items.push({
+			text: `${deadlines.length} deadline${deadlines.length !== 1 ? 's' : ''} within the selected period`,
+			type: 'neutral'
+		});
+	}
+
+	if (items.length === 0) {
+		items.push({
+			text: 'No activity recorded for this client in the selected period',
+			type: 'neutral'
+		});
 	}
 	return items;
 }

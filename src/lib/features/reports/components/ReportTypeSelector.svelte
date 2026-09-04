@@ -1,5 +1,10 @@
 <script lang="ts">
-	import { IconFileAnalytics, IconShieldLock, IconUsersGroup } from '@tabler/icons-svelte';
+	import {
+		IconFileAnalytics,
+		IconShieldLock,
+		IconUser,
+		IconUsersGroup
+	} from '@tabler/icons-svelte';
 	import type { Icon as TablerIcon } from '@tabler/icons-svelte';
 	import { REPORT_TYPE_META, type ReportType } from '../types';
 
@@ -13,11 +18,16 @@
 	const reports: { type: ReportType; icon: TablerIcon }[] = [
 		{ type: 'filings', icon: IconFileAnalytics },
 		{ type: 'clients', icon: IconUsersGroup },
-		{ type: 'integrity', icon: IconShieldLock }
+		{ type: 'integrity', icon: IconShieldLock },
+		{ type: 'client', icon: IconUser }
 	];
 </script>
 
-<div class="grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Report type">
+<div
+	class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+	role="radiogroup"
+	aria-label="Report type"
+>
 	{#each reports as report (report.type)}
 		{@const isActive = selected === report.type}
 		{@const meta = REPORT_TYPE_META[report.type]}

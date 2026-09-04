@@ -23,6 +23,7 @@
 	const canEditClient = $derived(hasPermission(permissions, 'clients.edit'));
 	const canViewApplications = $derived(hasPermission(permissions, 'applications.view'));
 	const canViewFiles = $derived(hasPermission(permissions, 'files.view'));
+	const canViewReports = $derived(hasPermission(permissions, 'reports.view'));
 
 	const client = $derived(data.client);
 	const clientName = $derived(getClientDisplayName(client));
@@ -95,6 +96,7 @@
 			clientId={client.client_id}
 			canEdit={canEditClient}
 			{canViewFiles}
+			{canViewReports}
 			onToggleEdit={toggleEdit}
 		/>
 

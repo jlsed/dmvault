@@ -7,17 +7,19 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import * as Empty from '$lib/shadcn/components/ui/empty';
 	import AuditReportView from '$lib/features/reports/components/AuditReportView.svelte';
+	import ClientReportView from '$lib/features/reports/components/ClientReportView.svelte';
 	import ClientStatsReportView from '$lib/features/reports/components/ClientStatsReportView.svelte';
 	import ExportPdfButton from '$lib/features/reports/components/ExportPdfButton.svelte';
 	import FilingsReportView from '$lib/features/reports/components/FilingsReportView.svelte';
 	import ReportLockedCard from '$lib/features/reports/components/ReportLockedCard.svelte';
 	import ReportPeriodBar from '$lib/features/reports/components/ReportPeriodBar.svelte';
 	import ReportTypeSelector from '$lib/features/reports/components/ReportTypeSelector.svelte';
+	import { buildClientPdf } from '$lib/features/reports/pdf/client';
 	import { buildClientsPdf } from '$lib/features/reports/pdf/clients';
 	import { buildFilingsPdf } from '$lib/features/reports/pdf/filings';
 	import { buildIntegrityPdf } from '$lib/features/reports/pdf/integrity';
 	import { REPORT_TYPE_META, type ReportType } from '$lib/features/reports/types';
-	import { IconAlertCircle, IconReportAnalytics } from '@tabler/icons-svelte';
+	import { IconAlertCircle, IconReportAnalytics, IconUser } from '@tabler/icons-svelte';
 
 	let { data }: PageProps = $props();
 
@@ -30,7 +32,8 @@
 	const hasData = $derived(
 		(data.filters.report === 'filings' && data.filings !== null) ||
 			(data.filters.report === 'clients' && data.clientStats !== null) ||
-			(data.filters.report === 'integrity' && data.audit !== null)
+			(data.filters.report === 'integrity' && data.audit !== null) ||
+			(data.filters.report === 'client' && data.clientReport !== null)
 	);
 	const canExport = $derived(data.canGenerate && hasData && !data.error && !isUpdating);
 
@@ -52,6 +55,8 @@
 			await buildClientsPdf(data.clientStats, meta);
 		} else if (data.filters.report === 'integrity' && data.audit) {
 			await buildIntegrityPdf(data.audit, meta);
+		} else if (data.filters.report === 'client' && data.clientReport) {
+			await buildClientPdf(data.clientReport, meta);
 		} else {
 			throw new Error('No report data available to export.');
 		}
@@ -150,6 +155,27 @@
 					periodLabel={data.periodLabel}
 					generatedAt={data.generatedAt}
 				/>
+			{:else if data.filters.report === 'client' && data.clientReport}
+				<ClientReportView
+					report={data.clientReport}
+					periodLabel={data.periodLabel}
+					generatedAt={data.generatedAt}
+				/>
+			{:else if data.filters.report === 'client' && data.clientMissing}
+				<div class="rounded-lg border border-dashed bg-muted/20">
+					<Empty.Root class="py-16">
+						<Empty.Header>
+							<Empty.Media variant="icon"><IconUser /></Empty.Media>
+							<Empty.Title>Client report needs a client</Empty.Title>
+							<Empty.Description>
+								Open a client profile and click "Generate Report" to build that client's report.
+							</Empty.Description>
+						</Empty.Header>
+						<Empty.Content>
+							<Button variant="outline" size="sm" href="/client">Back to Clients</Button>
+						</Empty.Content>
+					</Empty.Root>
+				</div>
 			{:else}
 				<div class="rounded-lg border border-dashed bg-muted/20">
 					<Empty.Root class="py-16">
@@ -181,4 +207,7 @@
 >
 	<input type="hidden" name="report" value={data.filters.report} />
 	<input type="hidden" name="period" value={data.periodLabel} />
+	{#if data.filters.report === 'client' && data.filters.client}
+		<input type="hidden" name="client" value={data.filters.client} />
+	{/if}
 </form>

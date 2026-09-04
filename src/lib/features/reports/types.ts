@@ -3,7 +3,7 @@ import { formatCurrency } from '$lib/utils/formatter';
 
 // ── Report types ────────────────────────────────────────────────
 
-export const REPORT_TYPES = ['filings', 'clients', 'integrity'] as const;
+export const REPORT_TYPES = ['filings', 'clients', 'integrity', 'client'] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
 export const REPORT_TYPE_META: Record<
@@ -24,6 +24,11 @@ export const REPORT_TYPE_META: Record<
 		title: 'Data Integrity & Security',
 		description: 'System security & data integrity metrics',
 		pdfBaseName: 'data_integrity_security_report'
+	},
+	client: {
+		title: 'Client Report',
+		description: 'Single-client portfolio, filings, billing & deadlines',
+		pdfBaseName: 'client_report'
 	}
 };
 
@@ -126,6 +131,52 @@ export const AuditReportSchema = z.object({
 	trend: z.array(z.object({ month: z.string(), events: z.number().int() }))
 });
 export type AuditReport = z.infer<typeof AuditReportSchema>;
+
+// ── Individual Client Report payload (api.get_report_client) ────
+
+export const ClientReportSchema = z.object({
+	company: ReportCompanySchema,
+	client: z.object({
+		client_id: z.uuid(),
+		is_individual: z.boolean(),
+		first_name: z.string(),
+		middle_name: z.string().nullable(),
+		last_name: z.string(),
+		email: z.string().nullable(),
+		mobile_number: z.string().nullable(),
+		nationality: z.string().nullable(),
+		company_name: z.string().nullable(),
+		tin: z.string().nullable(),
+		business_style: z.string().nullable(),
+		registered_address: z.string().nullable(),
+		created_at: z.string()
+	}),
+	range: ReportRangeSchema,
+	current: z.object({
+		total_filings: z.number().int(),
+		total_fees: z.number(),
+		by_type: z.array(z.object({ name: z.string(), filings: z.number().int() })),
+		by_status: z.array(z.object({ status: z.string(), count: z.number().int() }))
+	}),
+	billing: z.object({
+		total_invoiced: z.number(),
+		total_paid: z.number(),
+		outstanding_balance: z.number(),
+		invoice_count: z.number().int()
+	}),
+	deadlines: z.array(
+		z.object({
+			application_id: z.uuid(),
+			application_number: z.string().nullable(),
+			title_of_invention: z.string(),
+			type_of_invention: z.string(),
+			status: z.string(),
+			deadline: z.string()
+		})
+	),
+	trend: z.array(z.object({ month: z.string(), filings: z.number().int() }))
+});
+export type ClientReport = z.infer<typeof ClientReportSchema>;
 
 // ── Highlight model (preview + PDF shared) ─────────────────────
 

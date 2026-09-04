@@ -1,4 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
+import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
 import { hasPermission } from '$lib/constants/permissions';
 import {
@@ -11,16 +12,19 @@ import {
 	REPORT_TYPE_META,
 	REPORT_TYPES,
 	type AuditReport,
+	type ClientReport,
 	type ClientStatsReport,
 	type FilingsReport,
 	type ReportType
 } from '$lib/features/reports/types';
 import {
 	fetchAuditReport,
+	fetchClientReport,
 	fetchClientStatsReport,
 	fetchFilingsReport,
 	parseReportQuery
 } from '$lib/server/queries/reports';
+import { getClientDisplayName } from '$lib/features/clients/types';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { formatName } from '$lib/utils/formatter';
 
@@ -31,6 +35,7 @@ interface ReportsPageData {
 		month: string | null;
 		from: string | null;
 		to: string | null;
+		client: string | null;
 	};
 	range: { from: string; to: string };
 	periodLabel: string;
@@ -43,6 +48,9 @@ interface ReportsPageData {
 	filings: FilingsReport | null;
 	clientStats: ClientStatsReport | null;
 	audit: AuditReport | null;
+	clientReport: ClientReport | null;
+	/** True when the client report is selected but no client id was provided. */
+	clientMissing: boolean;
 	error: string | null;
 }
 
@@ -68,7 +76,8 @@ export const load = (async ({ url, depends, locals: { supabase, safeGetSession }
 			preset: query.preset,
 			month: query.month,
 			from: query.from,
-			to: query.to
+			to: query.to,
+			client: query.client
 		},
 		range: query.range,
 		periodLabel: formatPeriodLabel(query.range, query.preset),
@@ -84,6 +93,8 @@ export const load = (async ({ url, depends, locals: { supabase, safeGetSession }
 		filings: null,
 		clientStats: null,
 		audit: null,
+		clientReport: null,
+		clientMissing: false,
 		error: null
 	};
 
@@ -92,6 +103,12 @@ export const load = (async ({ url, depends, locals: { supabase, safeGetSession }
 			base.filings = await fetchFilingsReport(supabase, query.range);
 		} else if (query.report === 'clients') {
 			base.clientStats = await fetchClientStatsReport(supabase);
+		} else if (query.report === 'client') {
+			if (!query.client) {
+				base.clientMissing = true;
+			} else {
+				base.clientReport = await fetchClientReport(supabase, query.client, query.range);
+			}
 		} else if (!auditLocked) {
 			base.audit = await fetchAuditReport(supabase, query.range);
 		}
@@ -129,12 +146,33 @@ export const actions = {
 			? formatName(actor.first_name ?? '', actor.middle_name, actor.last_name ?? '')
 			: (session.user.email ?? 'Unknown');
 
+		// Resolve the client name server-side (never trust a client-supplied label).
+		let clientName: string | null = null;
+		if (reportType === 'client') {
+			const rawClient = String(formData.get('client') ?? '');
+			const parsedClientId = z.uuid().safeParse(rawClient);
+			if (parsedClientId.success) {
+				const { data: clientRow } = await supabase
+					.schema('api')
+					.from('client_profiles')
+					.select('client_id, is_individual, first_name, middle_name, last_name, company_name')
+					.eq('client_id', parsedClientId.data)
+					.single();
+				if (clientRow) clientName = getClientDisplayName(clientRow);
+			}
+		}
+
 		let ipAddress = getClientAddress();
 		if (ipAddress === '::1') ipAddress = '127.0.0.1';
 
+		const details =
+			reportType === 'client' && clientName
+				? `${actorName} exported the ${REPORT_TYPE_META[reportType].title} for ${clientName} (${period}) as PDF`
+				: `${actorName} exported the ${REPORT_TYPE_META[reportType].title} (${period}) as PDF`;
+
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
-			details: `${actorName} exported the ${REPORT_TYPE_META[reportType].title} (${period}) as PDF`,
+			details,
 			severityLevel: 'notice',
 			ipAddress,
 			eventType: 'Generated Report'

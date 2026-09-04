@@ -57,4 +57,24 @@ describe('parseReportQuery', () => {
 		expect(q.from).toBeNull();
 		expect(q.range).toEqual({ from: '2026-08-01', to: '2026-08-31' });
 	});
+
+	it('parses a valid client uuid and accepts the client report type', () => {
+		const q = parseReportQuery(
+			params({ report: 'client', client: '123e4567-e89b-12d3-a456-426614174000' }),
+			TODAY
+		);
+		expect(q.report).toBe('client');
+		expect(q.client).toBe('123e4567-e89b-12d3-a456-426614174000');
+	});
+
+	it('drops invalid client ids', () => {
+		const q = parseReportQuery(params({ report: 'client', client: 'not-a-uuid' }), TODAY);
+		expect(q.report).toBe('client');
+		expect(q.client).toBeNull();
+	});
+
+	it('defaults client to null when absent', () => {
+		const q = parseReportQuery(params({ report: 'client' }), TODAY);
+		expect(q.client).toBeNull();
+	});
 });

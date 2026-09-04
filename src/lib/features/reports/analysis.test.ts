@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
 	auditHighlights,
 	avgRevenuePerFiling,
+	clientReportHighlights,
 	clientStatsHighlights,
 	computeTypeBreakdown,
 	filingsHighlights
 } from './analysis';
-import type { AuditReport, ClientStatsReport, FilingsReport } from './types';
+import type { AuditReport, ClientReport, ClientStatsReport, FilingsReport } from './types';
 
 const COMPANY = { company_name: 'DMV', contact_info: 'c@dmv.ph', registered_address: 'Manila' };
 
@@ -124,6 +125,86 @@ describe('clientStatsHighlights', () => {
 		});
 		expect(items).toHaveLength(1);
 		expect(items[0].text).toBe('No client data available for analysis');
+	});
+});
+
+describe('clientReportHighlights', () => {
+	function makeClientReport(overrides: Partial<ClientReport> = {}): ClientReport {
+		return {
+			company: COMPANY,
+			client: {
+				client_id: '123e4567-e89b-12d3-a456-426614174000',
+				is_individual: false,
+				first_name: 'Ada',
+				middle_name: null,
+				last_name: 'Lovelace',
+				email: 'ada@example.com',
+				mobile_number: null,
+				nationality: 'British',
+				company_name: 'Analytical Engines Ltd',
+				tin: null,
+				business_style: null,
+				registered_address: null,
+				created_at: '2026-01-01T00:00:00.000Z'
+			},
+			range: { from: '2026-08-01', to: '2026-08-31' },
+			current: {
+				total_filings: 5,
+				total_fees: 50_000,
+				by_type: [{ name: 'Invention', filings: 3 }],
+				by_status: [{ status: 'Drafting', count: 3 }]
+			},
+			billing: {
+				total_invoiced: 40_000,
+				total_paid: 20_000,
+				outstanding_balance: 10_000,
+				invoice_count: 2
+			},
+			deadlines: [
+				{
+					application_id: 'a0000000-0000-4000-8000-000000000001',
+					application_number: null,
+					title_of_invention: 'Widget',
+					type_of_invention: 'Invention',
+					status: 'Filing',
+					deadline: '2026-08-15'
+				}
+			],
+			trend: [],
+			...overrides
+		};
+	}
+
+	it('flags the leading type, outstanding balance, and deadlines', () => {
+		const items = clientReportHighlights(makeClientReport());
+		expect(items.some((h) => h.text.includes('Invention leads with 3'))).toBe(true);
+		expect(items.some((h) => h.type === 'negative' && h.text.includes('Outstanding balance'))).toBe(
+			true
+		);
+		expect(items.some((h) => h.text.includes('1 deadline'))).toBe(true);
+	});
+
+	it('reports no outstanding balance as positive when invoiced', () => {
+		const items = clientReportHighlights(
+			makeClientReport({
+				billing: { total_invoiced: 1, total_paid: 1, outstanding_balance: 0, invoice_count: 1 }
+			})
+		);
+		expect(
+			items.some((h) => h.type === 'positive' && h.text.includes('No outstanding balance'))
+		).toBe(true);
+	});
+
+	it('falls back with no activity', () => {
+		const items = clientReportHighlights(
+			makeClientReport({
+				current: { total_filings: 0, total_fees: 0, by_type: [], by_status: [] },
+				billing: { total_invoiced: 0, total_paid: 0, outstanding_balance: 0, invoice_count: 0 },
+				deadlines: []
+			})
+		);
+		expect(items).toHaveLength(1);
+		expect(items[0].text).toBe('No activity recorded for this client in the selected period');
 	});
 });
 

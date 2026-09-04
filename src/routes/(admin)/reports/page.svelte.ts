@@ -22,7 +22,9 @@ export class ReportsPageState {
 	}
 
 	selectReport(report: ReportType): void {
-		this.updateParams({ report });
+		// The client report requires a client context - drop any stale client id
+		// when switching back to the other (client-less) report types.
+		this.updateParams(report === 'client' ? { report } : { report, client: null });
 	}
 
 	/**

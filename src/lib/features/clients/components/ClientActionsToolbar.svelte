@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Folder, Pencil, Sparkles } from '@lucide/svelte';
+	import { FileText, Folder, Pencil, Sparkles } from '@lucide/svelte';
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { Badge } from '$lib/shadcn/components/ui/badge';
 
@@ -10,6 +10,8 @@
 		canEdit?: boolean;
 		/** Caller holds files.view → show the View Files shortcut. */
 		canViewFiles?: boolean;
+		/** Caller holds reports.view → show the Generate Report shortcut. */
+		canViewReports?: boolean;
 		onToggleEdit: () => void;
 	}
 
@@ -18,6 +20,7 @@
 		clientId,
 		canEdit = false,
 		canViewFiles = false,
+		canViewReports = false,
 		onToggleEdit
 	}: Props = $props();
 </script>
@@ -37,6 +40,19 @@
 		>
 			<Folder class="size-3.5 text-muted-foreground" />
 			View Files
+		</Button>
+	{/if}
+
+	<!-- Generate Report Button → client report on /reports -->
+	{#if canViewReports}
+		<Button
+			variant="outline"
+			size="sm"
+			href={`/reports?report=client&client=${clientId}`}
+			class="h-8 gap-2 text-xs font-medium"
+		>
+			<FileText class="size-3.5 text-muted-foreground" />
+			Generate Report
 		</Button>
 	{/if}
 
