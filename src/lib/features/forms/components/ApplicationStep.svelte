@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { FormsPageState } from '../../../../routes/(admin)/new-filing/page.svelte';
 	import type { LookupEntry } from '$lib/features/applications/types';
+	import { MAX_CONTACT_DETAILS, MAX_INVENTORS } from '../types';
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Label } from '$lib/shadcn/components/ui/label';
@@ -16,7 +17,7 @@
 
 	let { form, inventionTypes, showErrors }: Props = $props();
 
-	const TITLE_MAX = 200;
+	const TITLE_MAX = 500;
 
 	function fieldInvalid(id: string): boolean {
 		return showErrors && form.currentIssues.some((issue) => issue.fieldId === id);
@@ -57,6 +58,7 @@
 	}
 
 	function addInventor(): void {
+		if (form.application.inventorNames.length >= MAX_INVENTORS) return;
 		form.application.inventorNames = [...form.application.inventorNames, ''];
 	}
 
@@ -65,6 +67,7 @@
 	}
 
 	function addContactDetail(): void {
+		if (form.application.contactDetails.length >= MAX_CONTACT_DETAILS) return;
 		form.application.contactDetails = [...form.application.contactDetails, ''];
 	}
 
@@ -172,11 +175,12 @@
 			bind:value={form.application.remarks}
 			placeholder="Additional remarks, deadlines, or context for the assigned team…"
 			rows={3}
+			maxlength={5000}
 		/>
 	</div>
 
 	<!-- Inventor Names -->
-	<div class="space-y-3">
+	<div id="inventor_names" class="scroll-mt-24 space-y-3">
 		<div class="flex items-center justify-between">
 			<div>
 				<span class="text-sm font-medium text-foreground">Inventor Names</span>
@@ -231,7 +235,7 @@
 	</div>
 
 	<!-- Contact Details -->
-	<div class="space-y-3">
+	<div id="contact_details" class="scroll-mt-24 space-y-3">
 		<div class="flex items-center justify-between">
 			<div>
 				<span class="text-sm font-medium text-foreground">Contact Details</span>

@@ -221,6 +221,13 @@ export const FILE_BUCKET = 'application-files';
  */
 export const MAX_FILE_SIZE_BYTES = 20 * 1024 ** 2;
 
+/**
+ * Hard cap on the number of files that can be staged for a single intake.
+ * Prevents a user from exhausting storage and processing budget with unbounded
+ * uploads (mirrors the per-file size gate in `MAX_FILE_SIZE_BYTES`).
+ */
+export const MAX_FILES_PER_INTAKE = 50;
+
 /** Schema for client profile rows fetched on the /files page with application teams. */
 export const ClientProfileWithAppsSchema = z.object({
 	client_id: z.uuid(),

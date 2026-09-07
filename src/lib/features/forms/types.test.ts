@@ -88,6 +88,47 @@ describe('getStepIssues - steps 1-3', () => {
 
 // ─── buildSubmissionPayload + IntakeSubmissionSchema ─────────────────────────
 
+describe('getStepIssues - input injection', () => {
+	const filledClient = { ...emptyClientForm(), clientId: crypto.randomUUID() };
+
+	it('flags markup in client fields on step 0', () => {
+		const client = {
+			...emptyClientForm(),
+			isIndividual: true,
+			firstName: 'Jane',
+			lastName: 'Doe',
+			email: 'jane@example.com',
+			mobileNumber: '+63 917 000 0000',
+			nationality: 'Filipino',
+			middleName: '<script>alert(1)</script>'
+		};
+		const issues = getStepIssues(0, client, emptyApplicationForm(), [], false);
+		expect(issues.some((i) => i.fieldId === 'middle_name')).toBe(true);
+	});
+
+	it('flags markup in remarks on step 1', () => {
+		const application = {
+			...emptyApplicationForm(),
+			typeOfInventionId: 1,
+			titleOfInvention: 'Test',
+			remarks: '<img src=x onerror=alert(1)>'
+		};
+		const issues = getStepIssues(1, filledClient, application, [], false);
+		expect(issues.some((i) => i.fieldId === 'remarks')).toBe(true);
+	});
+
+	it('flags markup in inventor names on step 1', () => {
+		const application = {
+			...emptyApplicationForm(),
+			typeOfInventionId: 1,
+			titleOfInvention: 'Test',
+			inventorNames: ['<h1>Hacker</h1>']
+		};
+		const issues = getStepIssues(1, filledClient, application, [], false);
+		expect(issues.some((i) => i.fieldId === 'inventor_names')).toBe(true);
+	});
+});
+
 describe('buildSubmissionPayload → IntakeSubmissionSchema round-trip', () => {
 	it('builds a valid payload for a new individual client', () => {
 		const client = {

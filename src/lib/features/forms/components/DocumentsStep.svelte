@@ -130,7 +130,14 @@
 		{/if}
 	{/if}
 
-	<input bind:this={fileInput} type="file" multiple class="hidden" onchange={handleFileInput} />
+	<input
+		bind:this={fileInput}
+		type="file"
+		multiple
+		accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.rtf,.csv,.odt,.ods,.png,.jpg,.jpeg,.gif,.tif,.tiff,.bmp,.webp,.zip"
+		class="hidden"
+		onchange={handleFileInput}
+	/>
 
 	<!-- Staged files -->
 	{#if form.files.length > 0}

@@ -475,6 +475,13 @@ feature folder (`features/files/crypto/`), not in a global services folder.
 - Parameterized queries only (Supabase client handles this)
 - No `SECURITY DEFINER` without pinned `search_path`
 - No hardcoded secrets or peppers in source code
+- **Input-injection guard**: reject HTML/script markup in free-text fields at the boundary.
+  Svelte auto-escapes output (no `{@html}` anywhere), but hostile input is still blocked and
+  audited via `$lib/utils/input-injection.ts` (`containsMarkup` / `markupKind` /
+  `firstMarkupField`). Detects HTML tags, `javascript:` URIs, inline event handlers, and
+  comments/CDATA. Server actions return `400` and write an `Input Injection Attempt` audit
+  entry (`warning`) with actor + field + kind + snippet + IP; the client wizard mirrors the
+  check in `getStepIssues` to gate Continue/Submit.
 
 ### Testing
 

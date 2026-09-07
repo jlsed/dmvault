@@ -29,6 +29,8 @@ import {
 import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
 import { fetchKeyDirectory } from '$lib/features/files/crypto/share';
 import { uploadEncryptedFile } from '$lib/features/files/crypto/upload';
+import { MAX_FILES_PER_INTAKE, MAX_FILE_SIZE_BYTES } from '$lib/features/files/types';
+import { formatBytes } from '$lib/utils/formatter';
 
 const SAVE_DEBOUNCE_MS = 800;
 
@@ -108,13 +110,34 @@ export class FormsPageState {
 	// ── File staging ───────────────────────────────────────────────────────
 
 	addFiles(fileList: Iterable<File>): void {
-		for (const file of fileList) {
-			this.files = [
-				...this.files,
-				{ id: crypto.randomUUID(), file, category: 'Other' as FileCategory }
-			];
-		}
+		const incoming = Array.from(fileList);
+		const oversize = incoming.filter((file) => file.size > MAX_FILE_SIZE_BYTES);
+		const accepted = incoming.filter((file) => file.size <= MAX_FILE_SIZE_BYTES);
+
+		// Only stage up to the per-intake cap; the rest are dropped with a warning.
+		const room = MAX_FILES_PER_INTAKE - this.files.length;
+		const storable = accepted.slice(0, Math.max(room, 0));
+
+		this.files = [
+			...this.files,
+			...storable.map((file) => ({
+				id: crypto.randomUUID(),
+				file,
+				category: 'Other' as FileCategory
+			}))
+		];
 		if (this.files.length > 0) this.skipFiles = false;
+
+		if (oversize.length > 0) {
+			toast.error(
+				oversize.length === 1
+					? `"${oversize[0].name}" exceeds the ${formatBytes(MAX_FILE_SIZE_BYTES)} limit and was not added.`
+					: `${oversize.length} file(s) exceed the ${formatBytes(MAX_FILE_SIZE_BYTES)} limit and were not added.`
+			);
+		}
+		if (accepted.length > storable.length) {
+			toast.warning(`Only ${MAX_FILES_PER_INTAKE} files can be staged per application.`);
+		}
 	}
 
 	removeFile(id: string): void {

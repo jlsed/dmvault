@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FILE_CATEGORIES, type FileCategory } from '$lib/features/files/types';
+import { containsMarkup } from '$lib/utils/input-injection';
 
 // ─── Wizard constants ─────────────────────────────────────────────────────────
 
@@ -76,11 +77,14 @@ const NewClientSchema = z
 		}
 	});
 
+export const MAX_INVENTORS = 50;
+export const MAX_CONTACT_DETAILS = 50;
+
 const ApplicationPayloadSchema = z
 	.object({
 		title_of_invention: z.string().trim().min(1, 'Title is required').max(500),
-		inventor_names: z.array(z.string().trim().min(1).max(200)).max(50),
-		contact_details: z.array(z.string().trim().min(1).max(200)).max(50),
+		inventor_names: z.array(z.string().trim().min(1).max(200)).max(MAX_INVENTORS),
+		contact_details: z.array(z.string().trim().min(1).max(200)).max(MAX_CONTACT_DETAILS),
 		remarks: z.string().trim().max(5000).nullable(),
 		type_of_invention_id: z.number().int().positive('Type of invention is required'),
 		team_assigned: z.string().trim().min(1, 'Please select a team to assign').max(100)
@@ -186,6 +190,18 @@ export interface FieldIssue {
 	label: string;
 }
 
+/** Adds a field issue when `value` contains HTML/script-like markup. */
+function pushMarkupIssue(
+	issues: FieldIssue[],
+	fieldId: string,
+	label: string,
+	value: string
+): void {
+	if (containsMarkup(value)) {
+		issues.push({ fieldId, label: `${label} cannot contain HTML or script tags` });
+	}
+}
+
 /**
  * Missing mandatory fields per step, computed from live form state.
  * This is the single source of truth for step completion, the Continue-gate,
@@ -225,6 +241,15 @@ export function getStepIssues(
 				issues.push({ fieldId: 'mobile_number', label: 'Mobile number is required' });
 			if (!client.nationality.trim())
 				issues.push({ fieldId: 'nationality', label: 'Nationality is required' });
+
+			pushMarkupIssue(issues, 'first_name', 'First name', client.firstName);
+			pushMarkupIssue(issues, 'middle_name', 'Middle name', client.middleName);
+			pushMarkupIssue(issues, 'last_name', 'Last name', client.lastName);
+			pushMarkupIssue(issues, 'email', 'Email', client.email);
+			pushMarkupIssue(issues, 'mobile_number', 'Mobile number', client.mobileNumber);
+			pushMarkupIssue(issues, 'nationality', 'Nationality', client.nationality);
+			pushMarkupIssue(issues, 'company_name', 'Company name', client.companyName);
+			pushMarkupIssue(issues, 'company_address', 'Company address', client.companyAddress);
 			return issues;
 		}
 		case 1: {
@@ -233,6 +258,26 @@ export function getStepIssues(
 				issues.push({ fieldId: 'title_of_invention', label: 'Title of invention is required' });
 			if (!application.typeOfInventionId)
 				issues.push({ fieldId: 'type_of_invention_id', label: 'Type of invention is required' });
+
+			pushMarkupIssue(
+				issues,
+				'title_of_invention',
+				'Title of invention',
+				application.titleOfInvention
+			);
+			pushMarkupIssue(issues, 'remarks', 'Remarks', application.remarks);
+			if (application.inventorNames.some((value) => containsMarkup(value))) {
+				issues.push({
+					fieldId: 'inventor_names',
+					label: 'Inventor names cannot contain HTML or script tags'
+				});
+			}
+			if (application.contactDetails.some((value) => containsMarkup(value))) {
+				issues.push({
+					fieldId: 'contact_details',
+					label: 'Contact details cannot contain HTML or script tags'
+				});
+			}
 			return issues;
 		}
 		case 2: {

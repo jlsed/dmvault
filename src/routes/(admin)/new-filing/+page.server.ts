@@ -7,6 +7,7 @@ import { IntakeSubmissionSchema } from '$lib/features/forms/types';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { fetchUserIdsByRoles, insertNotificationBatch } from '$lib/server/services/notifications';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 	const { session } = await safeGetSession();
@@ -55,6 +56,15 @@ export const actions = {
 			return fail(403, { message: 'You do not have permission to submit intake forms.' });
 		}
 
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		const { data: currentProfile } = await supabase.schema('api').rpc('get_my_profile');
+		const profile = Array.isArray(currentProfile) ? currentProfile[0] : currentProfile;
+		const actorName = profile
+			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
+			: (session.user.email ?? 'Unknown');
+
 		const formData = await request.formData();
 		let rawPayload: unknown;
 		try {
@@ -73,6 +83,43 @@ export const actions = {
 		}
 		const payload = parsed.data;
 
+		// Reject HTML/script markup before any database write. Svelte escaping
+		// already neutralizes it, but hostile input is blocked and audited here.
+		const markupFields: Array<[string, string]> = [];
+		if (payload.new_client) {
+			const c = payload.new_client;
+			markupFields.push(
+				['first_name', c.first_name],
+				['middle_name', c.middle_name],
+				['last_name', c.last_name],
+				['email', c.email],
+				['mobile_number', c.mobile_number],
+				['nationality', c.nationality],
+				['company_name', c.company_name],
+				['company_address', c.company_address]
+			);
+		}
+		markupFields.push(['title_of_invention', payload.application.title_of_invention]);
+		markupFields.push(['remarks', payload.application.remarks ?? '']);
+		payload.application.inventor_names.forEach((value, index) =>
+			markupFields.push([`inventor_names[${index}]`, value])
+		);
+		payload.application.contact_details.forEach((value, index) =>
+			markupFields.push([`contact_details[${index}]`, value])
+		);
+
+		const markup = firstMarkupField(markupFields);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, { message: `"${markup.field}" contains disallowed HTML/script content.` });
+		}
+
 		// team_assigned must be a real team role - and RLS additionally requires
 		// it to be the caller's own role unless they are a System Admin.
 		const teamRoles = await fetchTeamRoles(supabase);
@@ -80,8 +127,34 @@ export const actions = {
 			return fail(400, { message: 'Invalid team assignment.' });
 		}
 
+		const inventionTypes = await fetchInventionTypes(supabase);
+		if (!inventionTypes.some((type) => type.id === payload.application.type_of_invention_id)) {
+			return fail(400, { message: 'Invalid type of invention.' });
+		}
+
 		// ── Client record ────────────────────────────────────────────────────
 		let clientId = payload.client_id;
+
+		// A referenced client must still exist and not be archived before we
+		// attach the application to it (graceful 400 instead of a raw FK/500).
+		if (clientId) {
+			const { data: existingClient } = await supabase
+				.schema('api')
+				.from('client_profiles')
+				.select('client_id, is_archived')
+				.eq('client_id', clientId)
+				.maybeSingle();
+
+			if (!existingClient) {
+				return fail(400, { message: 'The selected client no longer exists.' });
+			}
+			if (existingClient.is_archived) {
+				return fail(400, {
+					message: 'The selected client is archived and cannot be used for a new application.'
+				});
+			}
+		}
+
 		if (!clientId) {
 			const newClient = payload.new_client;
 			if (!newClient) return fail(400, { message: 'Missing client information.' });
@@ -142,15 +215,6 @@ export const actions = {
 		const applicationId = insertedApp.application_id;
 
 		// ── Audit + notifications (best effort, never blocks the response) ───
-		let ipAddress = getClientAddress();
-		if (ipAddress === '::1') ipAddress = '127.0.0.1';
-
-		const { data: currentProfile } = await supabase.schema('api').rpc('get_my_profile');
-		const profile = Array.isArray(currentProfile) ? currentProfile[0] : currentProfile;
-		const actorName = profile
-			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
-			: (session.user.email ?? 'Unknown');
-
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} submitted application ${applicationId} (${payload.application.title_of_invention})`,

@@ -29,7 +29,8 @@ DMVault starts clean with the same proven tech stack but a deliberate, security-
 The previous system remains live until DMVault achieves 100% replacement — this is a full
 cutover, not an incremental upgrade.
 
-**Timeline**: 1 month. MVP = 90% feature replacement of the old system.
+**Timeline**: 1-month MVP target met — the feature rebuild is complete. Remaining work is
+CI/CD, E2E coverage, WCAG, performance tuning, and production monitoring.
 
 ## Core Requirements
 
