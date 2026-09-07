@@ -16,6 +16,26 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Client/[id] input-injection guard + validation hardening (2026-09-07)
+
+The client detail edit action (`saveClient`) now rejects + audits hostile markup and the
+update schema gains per-field length caps and format checks:
+
+- `+page.server.ts` (`saveClient`): added a `firstMarkupField` scan over all 11 free-text
+  fields (`first_name`, `last_name`, `middle_name`, `email`, `mobile_number`, `nationality`,
+  `company_name`, `company_address`, `tin`, `business_style`, `registered_address`) before any
+  DB write. On detection it writes an `Input Injection Attempt` audit entry (warning) and
+  returns `fail(400)`. Actor + IP are resolved once up front and reused by the audit trail.
+- `types.ts` (`UpdateClientSchema`): shared `nullableText(max)` helper adds `.trim()` +
+  `.max()`; `email` (max 254 + format), `mobile_number` (max 40 + phone regex), and `tin`
+  (max 30 + charset) gain `.refine()` checks; the schema is now `.strict()` (mass-assignment
+  guard, matching `UpdateApplicationSchema`).
+- `ClientDetailSections.svelte`: `maxlength` aligned with the schema on every edit input
+  (names 100, email 254, nationality 100, company_name/business_style 200, addresses 500,
+  tin 30).
+- Tests: new `page.server.test.ts` (3) covering saveClient markup rejection + clean
+  pass-through; new `update-client.test.ts` (8) covering length/format/strict validation.
+
 ### Application/[id] input-injection guard + URL/length hardening (2026-09-07)
 
 The application detail edit action (`saveApplication`) now rejects + audits hostile markup in

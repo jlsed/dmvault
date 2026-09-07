@@ -15,6 +15,7 @@ import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { fetchClientApplications } from '$lib/server/queries/applications';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 export const load = (async ({ params, depends, locals: { supabase, safeGetSession } }) => {
 	depends('db:client-detail');
@@ -93,6 +94,47 @@ export const actions = {
 		}
 		const payload = parsedPayload.data;
 
+		// Resolve the actor + client IP once up front so the injection guard and
+		// the audit trail share the same values (and the guard runs before any
+		// database write).
+		const { data: currentProfile } = await supabase.schema('api').rpc('get_my_profile');
+		const profile = Array.isArray(currentProfile) ? currentProfile[0] : currentProfile;
+		const actorName = profile
+			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
+			: (session.user.email ?? 'Unknown');
+
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		// Reject HTML/script markup before any database write (defense-in-depth on
+		// top of Svelte auto-escaping); mirrors the new-filing / invoices / users
+		// / applications guards.
+		const markupFields: Array<[string, string]> = [
+			['first_name', payload.first_name ?? ''],
+			['last_name', payload.last_name ?? ''],
+			['middle_name', payload.middle_name ?? ''],
+			['email', payload.email ?? ''],
+			['mobile_number', payload.mobile_number ?? ''],
+			['nationality', payload.nationality ?? ''],
+			['company_name', payload.company_name ?? ''],
+			['company_address', payload.company_address ?? ''],
+			['tin', payload.tin ?? ''],
+			['business_style', payload.business_style ?? ''],
+			['registered_address', payload.registered_address ?? '']
+		];
+
+		const markup = firstMarkupField(markupFields);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, { saveError: `"${markup.field}" contains disallowed HTML/script content.` });
+		}
+
 		// Fetch current client record for computing audit diff
 		const { data: current, error: fetchError } = await supabase
 			.schema('api')
@@ -139,15 +181,6 @@ export const actions = {
 		if (!updated || updated.length === 0) {
 			return fail(404, { saveError: 'Client profile not found or not accessible.' });
 		}
-
-		const { data: currentProfile } = await supabase.schema('api').rpc('get_my_profile');
-		const profile = Array.isArray(currentProfile) ? currentProfile[0] : currentProfile;
-		const actorName = profile
-			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
-			: (session.user.email ?? 'Unknown');
-
-		let ipAddress = getClientAddress();
-		if (ipAddress === '::1') ipAddress = '127.0.0.1';
 
 		const updatedClientName = getClientDisplayName(updated[0]);
 

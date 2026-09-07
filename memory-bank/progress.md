@@ -18,6 +18,7 @@ archive, system health, account settings, and audit logs.
 
 | Date       | Item                                       | Notes |
 | ---------- | ------------------------------------------ | ----- |
+| 2026-09-07 | Client/[id] injection guard + validation   | `saveClient` scans 11 free-text fields via `firstMarkupField` (audit + 400); schema `.max()`/email/phone/TIN + `.strict()`; UI `maxlength`; 11 tests. |
 | 2026-09-07 | Application/[id] injection guard + hardening | `saveApplication` scans free-text via `firstMarkupField` (audit + 400); schema http(s) URL + per-item `.max(200)`; UI `maxlength`; 7 tests. |
 | 2026-09-07 | Timeline input-injection guard            | `rejectInjectedMarkup()` on `saveRemarks` + `addTask`; remarks `.trim()`; UI `maxlength` on remarks/search; 5 tests. |
 | 2026-09-07 | Input-injection guard + audit logging      | `$lib/utils/input-injection.ts`; submit action rejects + audits markup (`Input Injection Attempt`, warning); wizard gating in `getStepIssues`. |

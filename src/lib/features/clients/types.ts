@@ -66,65 +66,45 @@ export function getClientDisplayName(
 	return parts.join(' ') || 'Unnamed Client';
 }
 
+/**
+ * Shared base for nullable free-text client fields: trim, coerce '' → null,
+ * then enforce the given max length. Individual fields layer format checks
+ * (email / phone / TIN) on top via `.refine()`.
+ */
+function nullableText(max: number) {
+	return z
+		.string()
+		.trim()
+		.max(max)
+		.nullable()
+		.transform((val) => (val === '' ? null : val));
+}
+
 export const UpdateClientSchema = z
 	.object({
 		is_individual: z.boolean(),
-		first_name: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		last_name: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		middle_name: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		email: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		mobile_number: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		nationality: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		company_name: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		company_address: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		tin: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		business_style: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val)),
-		registered_address: z
-			.string()
-			.trim()
-			.nullable()
-			.transform((val) => (val === '' ? null : val))
+		first_name: nullableText(100),
+		last_name: nullableText(100),
+		middle_name: nullableText(100),
+		email: nullableText(254).refine(
+			(val) => val === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val),
+			'Enter a valid email address'
+		),
+		mobile_number: nullableText(40).refine(
+			(val) => val === null || /^\+?[0-9][0-9 ()-]*$/.test(val),
+			'Enter a valid phone number'
+		),
+		nationality: nullableText(100),
+		company_name: nullableText(200),
+		company_address: nullableText(500),
+		tin: nullableText(30).refine(
+			(val) => val === null || /^[0-9 -]*$/.test(val),
+			'Enter a valid TIN'
+		),
+		business_style: nullableText(200),
+		registered_address: nullableText(500)
 	})
+	.strict()
 	.superRefine((data, ctx) => {
 		if (data.is_individual) {
 			if (!data.first_name) {

@@ -486,7 +486,10 @@ feature folder (`features/files/crypto/`), not in a global services folder.
   The `/application/[id]` `saveApplication` action applies the same guard to
   `title_of_invention` / `application_number` / `remarks` / `ipophil_link` / `inventor_names[]` /
   `contact_details[]`, and `UpdateApplicationSchema` additionally requires `ipophil_link` to be
-  an http(s) URL and caps `inventor_names` / `contact_details` items at 200 chars.
+  an http(s) URL and caps `inventor_names` / `contact_details` items at 200 chars. The
+  `/client/[id]` `saveClient` action applies the same `firstMarkupField` guard to its 11
+  free-text fields, and `UpdateClientSchema` adds `.max()` caps, email/phone/TIN format
+  checks, and `.strict()` (mass-assignment guard).
 
 ### Testing
 

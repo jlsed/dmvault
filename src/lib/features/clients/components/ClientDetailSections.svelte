@@ -108,6 +108,7 @@
 								type="text"
 								bind:value={editData.company_name}
 								placeholder="e.g. Aether Technologies Inc."
+								maxlength={200}
 								disabled={editData.is_individual}
 								class="text-sm disabled:opacity-40"
 							/>
@@ -125,6 +126,7 @@
 								type="text"
 								bind:value={editData.first_name}
 								placeholder="Robert"
+								maxlength={100}
 								class="text-sm"
 							/>
 						</div>
@@ -137,6 +139,7 @@
 								type="text"
 								bind:value={editData.middle_name}
 								placeholder="Alexander"
+								maxlength={100}
 								class="text-sm"
 							/>
 						</div>
@@ -149,6 +152,7 @@
 								type="text"
 								bind:value={editData.last_name}
 								placeholder="Sterling"
+								maxlength={100}
 								class="text-sm"
 							/>
 						</div>
@@ -164,6 +168,7 @@
 							type="text"
 							bind:value={editData.nationality}
 							placeholder="American"
+							maxlength={100}
 							class="text-sm"
 						/>
 					</div>
@@ -177,6 +182,7 @@
 							id="company_address"
 							bind:value={editData.company_address}
 							rows={3}
+							maxlength={500}
 							placeholder="100 Silicon Valley Way, Suite 400, San Jose, CA 95110"
 							class="resize-none text-sm"
 						/>
@@ -264,6 +270,7 @@
 							type="email"
 							bind:value={editData.email}
 							placeholder="contact@aethertech.io"
+							maxlength={254}
 							class="text-sm"
 						/>
 					</div>
@@ -290,6 +297,7 @@
 							type="text"
 							bind:value={editData.tin}
 							placeholder="008-123-456-000"
+							maxlength={30}
 							class="text-sm"
 						/>
 					</div>
@@ -304,6 +312,7 @@
 							type="text"
 							bind:value={editData.business_style}
 							placeholder="Software & Hardware IP Solutions"
+							maxlength={200}
 							class="text-sm"
 						/>
 					</div>
@@ -317,6 +326,7 @@
 							id="registered_address"
 							bind:value={editData.registered_address}
 							rows={2}
+							maxlength={500}
 							placeholder="100 Silicon Valley Way, Suite 400, San Jose, CA 95110"
 							class="resize-none text-sm"
 						/>
