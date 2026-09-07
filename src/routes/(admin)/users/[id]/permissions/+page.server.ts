@@ -21,6 +21,7 @@ import {
 import { insertAuditLog } from '$lib/server/services/audit';
 import { hasPermission } from '$lib/constants/permissions';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 /** Route param must be a UUID, no number fallback, no existence leak. */
 const UserIdSchema = z.uuid();
@@ -141,6 +142,24 @@ export const actions = {
 			return fail(400, { action: 'saveOverrides', error: 'Invalid permission data.' });
 		}
 
+		const actorName = await resolveActorName(supabase, session.user.email);
+		const ipAddress = clientIp(getClientAddress);
+
+		const markup = firstMarkupField([['note', parsed.data.note]]);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, {
+				action: 'saveOverrides',
+				error: `"${markup.field}" contains disallowed HTML/script content.`
+			});
+		}
+
 		const catalog = await fetchPermissionCatalog(supabase);
 		const catalogIds = new Set(catalog.map((p) => p.permission_id));
 		const submitted = [...new Set(parsed.data.permission_ids)];
@@ -183,13 +202,12 @@ export const actions = {
 			}
 		}
 
-		const actorName = await resolveActorName(supabase, session.user.email);
 		const targetName = getUserDisplayName(target);
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} updated permission overrides for user "${targetName}" (+${diff.added.length} granted, −${diff.removed.length} revoked)`,
 			severityLevel: 'notice',
-			ipAddress: clientIp(getClientAddress),
+			ipAddress,
 			eventType: 'Edited Account',
 			changes: auditChanges(catalog, diff, parsed.data.note)
 		});
@@ -222,6 +240,24 @@ export const actions = {
 		const parsed = SaveRolePresetSchema.safeParse(rawPayload);
 		if (!parsed.success) {
 			return fail(400, { action: 'saveRolePreset', error: 'Invalid permission data.' });
+		}
+
+		const actorName = await resolveActorName(supabase, session.user.email);
+		const ipAddress = clientIp(getClientAddress);
+
+		const markup = firstMarkupField([['note', parsed.data.note]]);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, {
+				action: 'saveRolePreset',
+				error: `"${markup.field}" contains disallowed HTML/script content.`
+			});
 		}
 
 		if (parsed.data.role === 'System Admin') {
@@ -279,12 +315,11 @@ export const actions = {
 			}
 		}
 
-		const actorName = await resolveActorName(supabase, session.user.email);
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} updated permissions preset for role "${parsed.data.role}" (+${diff.added.length} granted, −${diff.removed.length} revoked)`,
 			severityLevel: 'warning',
-			ipAddress: clientIp(getClientAddress),
+			ipAddress,
 			eventType: 'Edited Account',
 			changes: auditChanges(catalog, diff, parsed.data.note)
 		});
@@ -315,6 +350,29 @@ export const actions = {
 			});
 		}
 
+		const actorName = await resolveActorName(supabase, session.user.email);
+		const ipAddress = clientIp(getClientAddress);
+
+		// Reject HTML/script markup before any database write (defense-in-depth on
+		// top of Svelte auto-escaping).
+		const markup = firstMarkupField([
+			['name', parsed.data.name],
+			['description', parsed.data.description]
+		]);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, {
+				action: 'createRole',
+				error: `"${markup.field}" contains disallowed HTML/script content.`
+			});
+		}
+
 		// Friendly duplicate check (name is CITEXT-free text UNIQUE, compare
 		// case-insensitively; the DB unique index is the backstop).
 		const { roles } = await fetchAccessRoles(supabase);
@@ -338,12 +396,11 @@ export const actions = {
 			return fail(500, { action: 'createRole', error: 'Failed to create role.' });
 		}
 
-		const actorName = await resolveActorName(supabase, session.user.email);
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} created new role "${parsed.data.name}"`,
 			severityLevel: 'notice',
-			ipAddress: clientIp(getClientAddress),
+			ipAddress,
 			eventType: 'Edited Account'
 		});
 

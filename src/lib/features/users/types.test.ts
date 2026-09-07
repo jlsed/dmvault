@@ -4,6 +4,7 @@ import {
 	DEFAULT_USER_SORTS,
 	parseUserSorts,
 	serializeUserSorts,
+	UpdateUserSchema,
 	type UserSort
 } from './types';
 
@@ -86,5 +87,45 @@ describe('cycleUserSort', () => {
 				true
 			)
 		).toEqual([{ column: 'name', dir: 'asc' }]);
+	});
+});
+
+describe('UpdateUserSchema', () => {
+	const base = {
+		first_name: 'Jane',
+		last_name: 'Doe',
+		middle_name: null,
+		role: 'Case Manager',
+		contact_number: '+63 917 555 0101',
+		address: '456 Makati',
+		is_active: true
+	};
+
+	it('accepts a well-formed payload', () => {
+		expect(UpdateUserSchema.safeParse(base).success).toBe(true);
+	});
+
+	it('rejects unknown keys (mass-assignment guard)', () => {
+		expect(UpdateUserSchema.safeParse({ ...base, is_super_admin: true }).success).toBe(false);
+	});
+
+	it('rejects an over-long first name', () => {
+		expect(UpdateUserSchema.safeParse({ ...base, first_name: 'a'.repeat(101) }).success).toBe(
+			false
+		);
+	});
+
+	it('rejects an invalid contact number', () => {
+		expect(UpdateUserSchema.safeParse({ ...base, contact_number: 'not a phone' }).success).toBe(
+			false
+		);
+	});
+
+	it('trims whitespace from names', () => {
+		const result = UpdateUserSchema.safeParse({ ...base, first_name: '  Jane  ' });
+		expect(result.success).toBe(true);
+		if (result.success) {
+			expect(result.data.first_name).toBe('Jane');
+		}
 	});
 });

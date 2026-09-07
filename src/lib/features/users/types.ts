@@ -340,20 +340,22 @@ export interface UserEditData {
 }
 
 /** Strict action payload (mass-assignment guard) for the saveUser action. */
-export const UpdateUserSchema = z.object({
-	first_name: z.string().trim().min(1, 'First name is required').max(100),
-	last_name: z.string().trim().min(1, 'Last name is required').max(100),
-	middle_name: z.string().trim().max(100).nullable(),
-	role: z.string().trim().min(1).max(50),
-	contact_number: z
-		.string()
-		.trim()
-		.max(30, 'Contact number looks too long')
-		.regex(/^\+?[0-9][0-9 ()-]*$/, 'Enter a valid phone number')
-		.nullable(),
-	address: z.string().trim().max(500).nullable(),
-	is_active: z.boolean()
-});
+export const UpdateUserSchema = z
+	.object({
+		first_name: z.string().trim().min(1, 'First name is required').max(100),
+		last_name: z.string().trim().min(1, 'Last name is required').max(100),
+		middle_name: z.string().trim().max(100).nullable(),
+		role: z.string().trim().min(1).max(50),
+		contact_number: z
+			.string()
+			.trim()
+			.max(30, 'Contact number looks too long')
+			.regex(/^\+?[0-9][0-9 ()-]*$/, 'Enter a valid phone number')
+			.nullable(),
+		address: z.string().trim().max(500).nullable(),
+		is_active: z.boolean()
+	})
+	.strict();
 
 export type UpdateUserPayload = z.infer<typeof UpdateUserSchema>;
 

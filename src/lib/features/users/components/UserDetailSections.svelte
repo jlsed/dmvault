@@ -95,6 +95,7 @@
 							<Input
 								id="first_name"
 								type="text"
+								maxlength={100}
 								bind:value={editData.first_name}
 								onblur={() => onBlurField('first_name')}
 								aria-invalid={errors.first_name !== undefined}
@@ -112,6 +113,7 @@
 							<Input
 								id="middle_name"
 								type="text"
+								maxlength={100}
 								bind:value={editData.middle_name}
 								onblur={() => onBlurField('middle_name')}
 								aria-invalid={errors.middle_name !== undefined}
@@ -129,6 +131,7 @@
 							<Input
 								id="last_name"
 								type="text"
+								maxlength={100}
 								bind:value={editData.last_name}
 								onblur={() => onBlurField('last_name')}
 								aria-invalid={errors.last_name !== undefined}
@@ -301,6 +304,7 @@
 						<label for="address" class="text-xs font-semibold text-muted-foreground">Address</label>
 						<Textarea
 							id="address"
+							maxlength={500}
 							bind:value={editData.address}
 							onblur={() => {
 								onBlurField('address');

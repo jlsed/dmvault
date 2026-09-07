@@ -493,7 +493,9 @@ feature folder (`features/files/crypto/`), not in a global services folder.
   action applies the same `firstMarkupField` guard to its name/contact fields, and
   `UpdateProfileSchema` adds a phone regex + `.strict()`; `ChangePasswordSchema` /
   `RegenerateRecoveryKeySchema` cap password/hex payload lengths, and `verifyMfa` validates
-  `factorId` (UUID) and `code` (6 digits).
+  `factorId` (UUID) and `code` (6 digits). The `/users/[id]` `saveUser` action applies the same `firstMarkupField` guard to `first_name` / `middle_name` / `last_name` / `contact_number` / `address`, and `UpdateUserSchema` is now `.strict()` (mass-assignment guard). The
+   `/users/[id]/permissions` `createRole` (`name` / `description`) and the `saveOverrides` /
+   `saveRolePreset` `note` fields apply the same `firstMarkupField` guard.
 
 ### Testing
 

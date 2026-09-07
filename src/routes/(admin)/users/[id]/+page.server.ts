@@ -21,6 +21,7 @@ import {
 } from '$lib/server/queries/users';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 const UserIdSchema = z.uuid();
 
@@ -117,6 +118,29 @@ export const actions = {
 		if (!target) return fail(404, { saveError: 'User not found.' });
 
 		const actor = await resolveActorName(supabase, session.user.email);
+		const ipAddress = clientIp(getClientAddress);
+
+		// Reject HTML/script markup before any database write (defense-in-depth on
+		// top of Svelte auto-escaping); mirrors the account/settings, client,
+		// application, users/add and invoices guards.
+		const markupFields: Array<[string, string]> = [
+			['first_name', payload.first_name],
+			['middle_name', payload.middle_name ?? ''],
+			['last_name', payload.last_name],
+			['contact_number', payload.contact_number ?? ''],
+			['address', payload.address ?? '']
+		];
+		const markup = firstMarkupField(markupFields);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actor.name} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, { saveError: `"${markup.field}" contains disallowed HTML/script content.` });
+		}
 
 		// Role-change rules: System Admin only, never their own account.
 		if (payload.role !== target.role) {
@@ -169,7 +193,7 @@ export const actions = {
 			details: `${actor.name} edited account ${getUserDisplayName(target)} (${target.email ?? userId.data})`,
 			changes,
 			severityLevel: 'notice',
-			ipAddress: clientIp(getClientAddress),
+			ipAddress,
 			eventType: 'Edited Account'
 		});
 

@@ -18,6 +18,7 @@ archive, system health, account settings, and audit logs.
 
 | Date       | Item                                       | Notes |
 | ---------- | ------------------------------------------ | ----- |
+| 2026-09-07 | Users/[id] injection guard + validation    | `saveUser` scans 5 free-text fields via `firstMarkupField` (audit + 400); `UpdateUserSchema` `.strict()`; UI `maxlength` on name/address; permissions `createRole`/`note` guarded; 11 tests. |
 | 2026-09-07 | Account/settings injection guard + hardening | `updateProfile` scans name/contact fields via `firstMarkupField` (audit + 400); `UpdateProfileSchema` phone regex + `.strict()`; `verifyMfa` UUID/6-digit validation; password/hex `.max()` caps; UI `maxlength`; 13 tests. |
 | 2026-09-07 | Client/[id] injection guard + validation   | `saveClient` scans 11 free-text fields via `firstMarkupField` (audit + 400); schema `.max()`/email/phone/TIN + `.strict()`; UI `maxlength`; 11 tests. |
 | 2026-09-07 | Application/[id] injection guard + hardening | `saveApplication` scans free-text via `firstMarkupField` (audit + 400); schema http(s) URL + per-item `.max(200)`; UI `maxlength`; 7 tests. |

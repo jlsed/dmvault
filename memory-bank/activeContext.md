@@ -16,6 +16,27 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Users/[id] input-injection guard + validation hardening (2026-09-07)
+
+The user profile edit action (`saveUser`) in `/users/[id]` now matches the input-guard + length
+validation hardening applied to every other free-text module:
+
+- `+page.server.ts` (`saveUser`): added a `firstMarkupField` scan over `first_name`,
+  `middle_name`, `last_name`, `contact_number`, and `address` before any DB write. On detection it
+  writes an `Input Injection Attempt` audit entry (warning, actor + field + kind + snippet + IP) and
+  returns `fail(400)`. The actor + IP are resolved once up front and reused for both the guard audit
+  and the `Edited Account` audit.
+- `types.ts` (`UpdateUserSchema`): now `.strict()` (mass-assignment guard, matching
+  `UpdateClientSchema` / `UpdateApplicationSchema` / `UpdateProfileSchema`). Length/format caps
+  (names 100, role 50, contact 30 + phone regex, address 500) were already present.
+- `UserDetailSections.svelte`: `maxlength` aligned with the schema on `first_name` / `middle_name` /
+  `last_name` (100) and `address` (500); contact number is already capped by `PhoneInput`.
+- Tests: new `page.server.test.ts` (3) covering saveUser markup rejection + clean pass-through;
+  new `UpdateUserSchema` block in `types.test.ts` (5) covering strict/length/format/trim.
+- `/users/[id]/permissions`: `createRole` (`name` / `description`) and the `note` fields of
+  `saveOverrides` / `saveRolePreset` run the same `firstMarkupField` guard before any DB write;
+  covered by a new `permissions/page.server.test.ts` (3).
+
 ### Account/settings input-injection guard + validation hardening (2026-09-07)
 
 The personal account settings page (`/account/settings`) now matches the input-guard + length
