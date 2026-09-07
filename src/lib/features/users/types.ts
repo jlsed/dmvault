@@ -41,12 +41,18 @@ export type RoleWithPermissions = z.infer<typeof RoleWithPermissionsSchema>;
 
 /** Invite form payload (superforms + server action share this schema). */
 export const AddUserFormSchema = z.object({
-	first_name: z.string().min(1, { message: 'First name is required' }),
-	middle_name: z.string().optional().default(''),
-	last_name: z.string().min(1, { message: 'Last name is required' }),
+	first_name: z.string().trim().min(1, { message: 'First name is required' }).max(100),
+	middle_name: z.string().trim().max(100).optional().default(''),
+	last_name: z.string().trim().min(1, { message: 'Last name is required' }).max(100),
 	email: z.email({ message: 'Please enter a valid email address' }),
-	contact_number: z.string().optional().default(''),
-	address: z.string().optional().default(''),
+	contact_number: z
+		.string()
+		.trim()
+		.max(30, 'Contact number looks too long')
+		.regex(/^(\+?[0-9][0-9 ()-]*)?$/, 'Enter a valid phone number')
+		.optional()
+		.default(''),
+	address: z.string().trim().max(500).optional().default(''),
 	role: z.string().min(1, { message: 'Please select a role' })
 });
 

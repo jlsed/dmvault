@@ -481,7 +481,8 @@ feature folder (`features/files/crypto/`), not in a global services folder.
   `firstMarkupField`). Detects HTML tags, `javascript:` URIs, inline event handlers, and
   comments/CDATA. Server actions return `400` and write an `Input Injection Attempt` audit
   entry (`warning`) with actor + field + kind + snippet + IP; the client wizard mirrors the
-  check in `getStepIssues` to gate Continue/Submit.
+  check in `getStepIssues` to gate Continue/Submit. The `/users/add` invite action applies the
+  same guard (`firstMarkupField`) and `AddUserFormSchema` adds trim/length/phone validation.
 
 ### Testing
 

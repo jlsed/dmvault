@@ -8,6 +8,7 @@ import { createServiceClient } from '$lib/server/supabase/admin';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { hasPermission } from '$lib/constants/permissions';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 export const load = (async ({ locals: { supabase } }) => {
 	// Only users.create holders may open the invite form (UI hides the entry
@@ -44,12 +45,46 @@ export const actions = {
 		const form = await superValidate(request, zod(AddUserFormSchema));
 		if (!form.valid) return fail(400, { form });
 
+		// Resolve the actor name + client IP up front so the injection guard can
+		// audit the attempt; reuse them for the "Added Account" entry below.
+		const { data: actorRows } = await supabase.schema('api').rpc('get_my_profile');
+		const actor = Array.isArray(actorRows) ? actorRows[0] : actorRows;
+		const actorName = actor
+			? formatName(actor.first_name ?? '', actor.middle_name, actor.last_name ?? '')
+			: (session.user.email ?? 'Unknown');
+
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		// Reject HTML/script markup before any side effect (email invite or
+		// profile write). Svelte already escapes output, but hostile input is
+		// blocked and audited here (defense-in-depth).
+		const markupFields: Array<[string, string]> = [
+			['first_name', form.data.first_name],
+			['middle_name', form.data.middle_name],
+			['last_name', form.data.last_name],
+			['email', form.data.email],
+			['contact_number', form.data.contact_number],
+			['address', form.data.address]
+		];
+		const markup = firstMarkupField(markupFields);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return message(form, `"${markup.field}" contains disallowed HTML/script content.`, {
+				status: 400
+			});
+		}
+
 		// Only System Admins may grant the System Admin role (mirrors the
 		// legacy editRole restriction, prevents privilege escalation chains).
 		if (form.data.role === 'System Admin') {
-			const { data: callerProfile } = await supabase.schema('api').rpc('get_my_profile');
-			const caller = Array.isArray(callerProfile) ? callerProfile[0] : callerProfile;
-			if (caller?.role !== 'System Admin') {
+			if (actor?.role !== 'System Admin') {
 				return message(form, 'You are not authorized to assign the System Admin role.', {
 					status: 403
 				});
@@ -105,15 +140,6 @@ export const actions = {
 		}
 
 		// Audit trail (RLS-enforced insert as the inviting actor)
-		const { data: actorRows } = await supabase.schema('api').rpc('get_my_profile');
-		const actor = Array.isArray(actorRows) ? actorRows[0] : actorRows;
-		const actorName = actor
-			? formatName(actor.first_name ?? '', actor.middle_name, actor.last_name ?? '')
-			: (session.user.email ?? 'Unknown');
-
-		let ipAddress = getClientAddress();
-		if (ipAddress === '::1') ipAddress = '127.0.0.1';
-
 		const newUserName = formatName(
 			form.data.first_name,
 			form.data.middle_name || null,

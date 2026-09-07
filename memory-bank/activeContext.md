@@ -37,6 +37,11 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
 - `ApplicationStep.svelte`: added `id="inventor_names"` / `id="contact_details"` anchors for
   error-summary focus.
 - Tests: `input-injection.test.ts` (9) + 3 new injection cases in `types.test.ts`.
+- `/users/add` invite: the `inviteUser` action now runs the same `firstMarkupField` scan over
+  `first_name` / `middle_name` / `last_name` / `email` / `contact_number` / `address` before
+  inviting, writes an `Input Injection Attempt` audit entry, and returns a `400` superforms
+  message. `AddUserFormSchema` gained `.trim()` + max lengths + a phone regex (aligned with
+  `UpdateUserSchema`). Covered by `page.server.test.ts` (2 tests).
 
 ### New-filing input hardening (2026-09-07)
 
