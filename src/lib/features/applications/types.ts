@@ -186,15 +186,23 @@ export const UpdateApplicationSchema = z
 		pre_protection_status_id: z.number().int().positive().nullable(),
 		type_of_office_action_id: z.number().int().positive().nullable(),
 		team_assigned: z.string().trim().min(1).max(100).nullable(),
-		inventor_names: z.array(z.string().trim().min(1)).max(50),
-		contact_details: z.array(z.string().trim().min(1)).max(50),
+		inventor_names: z.array(z.string().trim().min(1).max(200)).max(50),
+		contact_details: z.array(z.string().trim().min(1).max(200)).max(50),
 		filling_date: DateColumnSchema,
 		deadline: DateColumnSchema,
 		mailing_date: DateColumnSchema,
 		publication_date: DateColumnSchema,
-		ipophil_link: z.string().trim().max(2000).nullable(),
+		ipophil_link: z
+			.string()
+			.trim()
+			.max(2000)
+			.nullable()
+			.refine(
+				(value) => value == null || value === '' || /^https?:\/\//i.test(value),
+				'IPOPHL link must be an http(s) URL'
+			),
 		fees: z.number().nonnegative().max(9999999999.99).nullable(),
-		remarks: z.string().max(5000).nullable()
+		remarks: z.string().trim().max(5000).nullable()
 	})
 	.strict();
 

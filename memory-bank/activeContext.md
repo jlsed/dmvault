@@ -16,6 +16,40 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Application/[id] input-injection guard + URL/length hardening (2026-09-07)
+
+The application detail edit action (`saveApplication`) now rejects + audits hostile markup in
+its free-text fields, and the update schema gains URL-scheme + per-item length validation:
+
+- `+page.server.ts` (`saveApplication`): added a `firstMarkupField` scan over
+  `title_of_invention`, `application_number`, `remarks`, `ipophil_link`, and every
+  `inventor_names[i]` / `contact_details[i]` before any DB write. On detection it writes an
+  `Input Injection Attempt` audit entry (warning) and returns `fail(400)`. Actor + IP are
+  resolved once up front and reused by the audit trail.
+- `types.ts` (`UpdateApplicationSchema`): `inventor_names` / `contact_details` items capped at
+  `.max(200)`; `remarks` gains `.trim()`; `ipophil_link` now requires an http(s) URL
+  (rejects `javascript:` / `data:`).
+- `ApplicationDetailSections.svelte`: `maxlength` aligned with the schema (title 500,
+  application_number 100, inventor/contact 2000, ipophil_link 2000, remarks 5000).
+- Tests: new `page.server.test.ts` (4) covering saveApplication markup rejection + clean
+  pass-through; `application-update.test.ts` +3 (array item cap, URL scheme, remarks trim).
+
+### Timeline input-injection guard + length caps (2026-09-07)
+
+`/application/timeline` now blocks + audits hostile markup in its two free-text write
+actions and aligns UI length caps with the server schema:
+
+- `+page.server.ts`: added a shared `rejectInjectedMarkup()` helper (mirrors the
+  invoices/new guard) and applied it to `saveRemarks` (`remarks`) and `addTask`
+  (`title`, `description`). On detection it writes an `Input Injection Attempt`
+  audit entry (warning) and returns `fail(400)`.
+- `types.ts`: `SaveTimelineRemarksSchema.remarks` gained `.trim()` (max 5000 unchanged).
+- `RemarksEditor.svelte`: `maxlength={5000}` on the remarks textarea (was missing).
+- `TimelineToolbar.svelte`: `maxlength={100}` on search (matches `parseTimelineQuery`'s
+  `.slice(0, 100)`).
+- Tests: new `page.server.test.ts` (5) covering saveRemarks + addTask injection
+  rejection and clean-input pass-through.
+
 ### Input-injection guard + audit logging (2026-09-07)
 
 Svelte already auto-escapes interpolated text (no `{@html}` anywhere, so stored markup can't

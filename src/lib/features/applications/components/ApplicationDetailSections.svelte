@@ -64,7 +64,7 @@
 			<div class="sm:col-span-2">
 				<dt class="mb-1 text-xs text-muted-foreground">Title of Invention</dt>
 				{#if isEditing}
-					<Input bind:value={editData.title_of_invention} class="text-sm" />
+					<Input bind:value={editData.title_of_invention} maxlength={500} class="text-sm" />
 				{:else}
 					<dd class="font-medium">{app.title_of_invention}</dd>
 				{/if}
@@ -75,6 +75,7 @@
 					<Input
 						bind:value={editData.application_number}
 						placeholder="Enter application number"
+						maxlength={100}
 						class="font-mono text-sm"
 					/>
 				{:else}
@@ -233,6 +234,7 @@
 					<Input
 						bind:value={editData.inventor_names}
 						placeholder="Comma-separated names"
+						maxlength={2000}
 						class="text-sm"
 					/>
 				{:else}
@@ -282,6 +284,7 @@
 					<Input
 						bind:value={editData.contact_details}
 						placeholder="Comma-separated contact details"
+						maxlength={2000}
 						class="text-sm"
 					/>
 				{:else}
@@ -360,6 +363,7 @@
 					<Input
 						bind:value={editData.ipophil_link}
 						placeholder="https://ipophil.gov.ph/..."
+						maxlength={2000}
 						class="font-mono text-sm"
 					/>
 				{:else}
@@ -406,7 +410,7 @@
 			<div class="sm:col-span-2">
 				<dt class="mb-1 text-xs text-muted-foreground">Remarks</dt>
 				{#if isEditing}
-					<Textarea bind:value={editData.remarks} rows={3} class="text-sm" />
+					<Textarea bind:value={editData.remarks} rows={3} maxlength={5000} class="text-sm" />
 				{:else}
 					<dd class="font-medium whitespace-pre-wrap">{app.remarks ?? 'N/A'}</dd>
 				{/if}

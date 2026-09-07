@@ -20,8 +20,9 @@ DMVault is configured to support two levels of testing:
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
 colocated Vitest suite (server + browser environments), with several hundred tests total.
-Recent additions include `input-injection.test.ts` (9 tests) and the forms suite
-`types.test.ts` (17 tests). Run via `npm run test:unit` / `npm run test:e2e`.
+Recent additions include `input-injection.test.ts` (9 tests), the forms suite
+`types.test.ts` (17 tests), and `application/[id]/page.server.test.ts` (4 tests).
+Run via `npm run test:unit` / `npm run test:e2e`.
 
 Representative early coverage (superseded by the fuller suites above):
 
@@ -33,6 +34,7 @@ Representative early coverage (superseded by the fuller suites above):
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (5 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations, redirect logic (to MFA setup or MFA verify based on authenticator assurance level), and calls to the database service-role RPC `log_failed_login` to lock out accounts after 5 consecutive failed attempts.
 - [step-up.test.ts](file:///e:/DMVault/src/lib/server/services/step-up.test.ts) (5 tests): Verifies the email step-up cookie (HMAC-signed, user-bound, 12h TTL): issue/verify round-trip, wrong-user rejection, tampered-signature rejection, expiry, and clearing.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/page.server.test.ts>) (5 tests): Tests the `sendCode`/`verifyCode` actions for the email alternative: code issuance + email payload + rate-limit, and verification success (step-up cookie + redirect) and failure paths.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(admin)/application/[id]/page.server.test.ts>) (4 tests): Tests the `saveApplication` action's input-injection guard — rejects + audits markup in free-text fields and passes clean input through to the team-role check.
 
 
 ### 2. Client Browser Component Tests (Vitest - `client` project)

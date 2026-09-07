@@ -23,6 +23,7 @@ import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { fetchUserIdsByRoles, insertNotificationBatch } from '$lib/server/services/notifications';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 export const load = (async ({ params, depends, locals: { supabase, safeGetSession } }) => {
 	depends('db:application-detail');
@@ -119,6 +120,40 @@ export const actions = {
 		}
 		const payload = parsedPayload.data;
 
+		// Resolve the actor + client IP once up front so the injection guard and
+		// the audit trail share the same values (and the guard runs before any
+		// database write).
+		const actorName = await resolveActorName(supabase, session.user.email);
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		// Reject HTML/script markup before any database write (defense-in-depth on
+		// top of Svelte auto-escaping); mirrors the new-filing / invoices guards.
+		const markupFields: Array<[string, string]> = [
+			['title_of_invention', payload.title_of_invention],
+			['application_number', payload.application_number ?? ''],
+			['remarks', payload.remarks ?? ''],
+			['ipophil_link', payload.ipophil_link ?? '']
+		];
+		payload.inventor_names.forEach((value, index) =>
+			markupFields.push([`inventor_names[${index}]`, value])
+		);
+		payload.contact_details.forEach((value, index) =>
+			markupFields.push([`contact_details[${index}]`, value])
+		);
+
+		const markup = firstMarkupField(markupFields);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, { saveError: `"${markup.field}" contains disallowed HTML/script content.` });
+		}
+
 		// team_assigned must reference a real team role (DB-driven registry)
 		if (payload.team_assigned !== null) {
 			const teamRoles = await fetchTeamRoles(supabase);
@@ -166,16 +201,6 @@ export const actions = {
 			// RLS silently filters rows the user cannot see/update
 			return fail(404, { saveError: 'Application not found or not accessible.' });
 		}
-
-		const { data: currentProfile } = await supabase.schema('api').rpc('get_my_profile');
-
-		let ipAddress = getClientAddress();
-		if (ipAddress === '::1') ipAddress = '127.0.0.1';
-
-		const profile = Array.isArray(currentProfile) ? currentProfile[0] : currentProfile;
-		const actorName = profile
-			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
-			: (session.user.email ?? 'Unknown');
 
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,

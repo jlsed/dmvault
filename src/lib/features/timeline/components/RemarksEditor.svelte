@@ -44,7 +44,13 @@
 			class="flex flex-col gap-2"
 		>
 			<input type="hidden" name="application_id" value={applicationId} />
-			<Textarea name="remarks" bind:value={draft} rows={3} placeholder="Add remarks…" />
+			<Textarea
+				name="remarks"
+				bind:value={draft}
+				rows={3}
+				placeholder="Add remarks…"
+				maxlength={5000}
+			/>
 			<div class="flex items-center gap-2">
 				<Button type="submit" size="sm" class="h-7 text-xs">Save Remarks</Button>
 				<Button

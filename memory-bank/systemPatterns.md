@@ -483,6 +483,10 @@ feature folder (`features/files/crypto/`), not in a global services folder.
   entry (`warning`) with actor + field + kind + snippet + IP; the client wizard mirrors the
   check in `getStepIssues` to gate Continue/Submit. The `/users/add` invite action applies the
   same guard (`firstMarkupField`) and `AddUserFormSchema` adds trim/length/phone validation.
+  The `/application/[id]` `saveApplication` action applies the same guard to
+  `title_of_invention` / `application_number` / `remarks` / `ipophil_link` / `inventor_names[]` /
+  `contact_details[]`, and `UpdateApplicationSchema` additionally requires `ipophil_link` to be
+  an http(s) URL and caps `inventor_names` / `contact_details` items at 200 chars.
 
 ### Testing
 

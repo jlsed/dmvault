@@ -97,6 +97,7 @@
 			oninput={(e) => onSearch(e.currentTarget.value)}
 			type="search"
 			placeholder="Search title, app #, or client…"
+			maxlength={100}
 			class="pl-9"
 		/>
 	</div>

@@ -26,6 +26,7 @@ import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { fetchUserIdsByRoles, insertNotificationBatch } from '$lib/server/services/notifications';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 export const load = (async ({ url, depends, locals: { supabase }, parent }) => {
 	depends('db:timeline');
@@ -142,6 +143,32 @@ function resolveIp(getClientAddress: () => string): string {
 	return ip === '::1' ? '127.0.0.1' : ip;
 }
 
+/**
+ * Blocks and audits HTML/script markup in free-text fields, mirroring the
+ * invoices/new guard. Returns a `fail` result when markup is found (after
+ * writing an `Input Injection Attempt` audit entry) or null when clean.
+ */
+async function rejectInjectedMarkup(
+	supabase: SupabaseClient,
+	session: Session,
+	actorName: string,
+	ipAddress: string,
+	fields: Array<[string, string]>
+): Promise<ReturnType<typeof fail> | null> {
+	const markup = firstMarkupField(fields);
+	if (!markup) return null;
+
+	await insertAuditLog(supabase, {
+		actorId: session.user.id,
+		details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+		severityLevel: 'warning',
+		ipAddress,
+		eventType: 'Input Injection Attempt'
+	});
+
+	return fail(400, { formError: `"${markup.field}" contains disallowed HTML/script content.` });
+}
+
 /** Fetches the RLS-visible application row an action operates on (404 when invisible). */
 async function fetchActionTarget(supabase: SupabaseClient, applicationId: string) {
 	const { data } = await supabase
@@ -218,10 +245,20 @@ export const actions = {
 		);
 		if (!parsed.success) return fail(400, { formError: 'Invalid remarks payload.' });
 
+		const actorName = await resolveActorName(supabase, session.user.email ?? 'Unknown');
+		const ipAddress = resolveIp(getClientAddress);
+
+		// Reject HTML/script markup before any write (defense-in-depth on top of
+		// Svelte auto-escaping); mirrors the invoices/new guard.
+		const injected = await rejectInjectedMarkup(supabase, session, actorName, ipAddress, [
+			['remarks', parsed.data.remarks]
+		]);
+		if (injected) return injected;
+
 		const target = await fetchActionTarget(supabase, parsed.data.application_id);
 		if (!target) return fail(404, { formError: 'Application not found or not accessible.' });
 
-		const nextRemarks = parsed.data.remarks.trim() === '' ? null : parsed.data.remarks;
+		const nextRemarks = parsed.data.remarks === '' ? null : parsed.data.remarks;
 		if ((target.remarks ?? null) === nextRemarks) {
 			return { success: true, message: 'Remarks unchanged.' };
 		}
@@ -236,12 +273,11 @@ export const actions = {
 			return fail(500, { formError: 'Failed to save remarks.' });
 		}
 
-		const actorName = await resolveActorName(supabase, session.user.email ?? 'Unknown');
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} edited remarks of "${target.title_of_invention}"`,
 			severityLevel: 'notice',
-			ipAddress: resolveIp(getClientAddress),
+			ipAddress,
 			eventType: 'Edited Remarks',
 			changes: { remarks: { old: target.remarks ?? '', new: nextRemarks ?? '' } }
 		});
@@ -271,6 +307,17 @@ export const actions = {
 			return fail(400, { formError: parsed.error.issues[0]?.message ?? 'Invalid task payload.' });
 		}
 
+		const actorName = await resolveActorName(supabase, session.user.email ?? 'Unknown');
+		const ipAddress = resolveIp(getClientAddress);
+
+		// Reject HTML/script markup before any write (defense-in-depth on top of
+		// Svelte auto-escaping); mirrors the invoices/new guard.
+		const injected = await rejectInjectedMarkup(supabase, session, actorName, ipAddress, [
+			['title', parsed.data.title],
+			['description', parsed.data.description ?? '']
+		]);
+		if (injected) return injected;
+
 		const target = await fetchActionTarget(supabase, parsed.data.application_id);
 		if (!target) return fail(404, { formError: 'Application not found or not accessible.' });
 
@@ -287,7 +334,6 @@ export const actions = {
 			return fail(500, { formError: 'Failed to add the task.' });
 		}
 
-		const actorName = await resolveActorName(supabase, session.user.email ?? 'Unknown');
 		const dueSuffix = parsed.data.due_date ? ` (due ${parsed.data.due_date})` : '';
 
 		// Assignee gets a personal notification; the rest of the team gets the fan-out.
@@ -314,7 +360,7 @@ export const actions = {
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} added task "${parsed.data.title}" to "${target.title_of_invention}"${dueSuffix}`,
-			ipAddress: resolveIp(getClientAddress),
+			ipAddress,
 			eventType: 'Added Task'
 		});
 

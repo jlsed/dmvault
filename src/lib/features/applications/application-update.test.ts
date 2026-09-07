@@ -114,6 +114,43 @@ describe('UpdateApplicationSchema', () => {
 		});
 		expect(parsed.success).toBe(false);
 	});
+
+	it('rejects array items longer than 200 characters', () => {
+		const long = 'a'.repeat(201);
+		expect(
+			UpdateApplicationSchema.safeParse({ ...VALID_PAYLOAD, inventor_names: [long] }).success
+		).toBe(false);
+		expect(
+			UpdateApplicationSchema.safeParse({ ...VALID_PAYLOAD, contact_details: [long] }).success
+		).toBe(false);
+	});
+
+	it('rejects non-http(s) ipophil_link schemes', () => {
+		expect(
+			UpdateApplicationSchema.safeParse({ ...VALID_PAYLOAD, ipophil_link: 'javascript:alert(1)' })
+				.success
+		).toBe(false);
+		expect(
+			UpdateApplicationSchema.safeParse({
+				...VALID_PAYLOAD,
+				ipophil_link: 'data:text/html,<script>'
+			}).success
+		).toBe(false);
+		expect(
+			UpdateApplicationSchema.safeParse({
+				...VALID_PAYLOAD,
+				ipophil_link: 'https://ipophil.gov.ph/example'
+			}).success
+		).toBe(true);
+	});
+
+	it('trims remarks', () => {
+		const parsed = UpdateApplicationSchema.parse({
+			...VALID_PAYLOAD,
+			remarks: '  padded remarks  '
+		});
+		expect(parsed.remarks).toBe('padded remarks');
+	});
 });
 
 describe('splitJoined', () => {

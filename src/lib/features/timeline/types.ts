@@ -130,7 +130,7 @@ export const UpdateTimelineStatusSchema = z
 export const SaveTimelineRemarksSchema = z
 	.object({
 		application_id: z.uuid(),
-		remarks: z.string().max(5000)
+		remarks: z.string().trim().max(5000)
 	})
 	.strict();
 
