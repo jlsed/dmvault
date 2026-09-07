@@ -146,6 +146,7 @@
 						type="password"
 						id="current_password"
 						name="current_password"
+						maxlength={128}
 						bind:value={$form.current_password}
 						placeholder="Enter your current password"
 						autocomplete="current-password"
@@ -163,6 +164,7 @@
 							type="password"
 							id="new_password"
 							name="new_password"
+							maxlength={128}
 							bind:value={$form.new_password}
 							placeholder="Min. 7 characters"
 							autocomplete="new-password"
@@ -178,6 +180,7 @@
 						<Input
 							type="password"
 							id="confirm_new_password"
+							maxlength={128}
 							bind:value={confirmNewPassword}
 							placeholder="Re-enter new password"
 							autocomplete="new-password"

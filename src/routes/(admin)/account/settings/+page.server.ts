@@ -2,6 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail, message, superValidate } from 'sveltekit-superforms';
 import { zod4 as zod } from 'sveltekit-superforms/adapters';
 import { error, redirect } from '@sveltejs/kit';
+import { z } from 'zod';
 import type { SupabaseClient, Session } from '@supabase/supabase-js';
 import {
 	ChangePasswordSchema,
@@ -18,6 +19,7 @@ import {
 import { insertAuditLog } from '$lib/server/services/audit';
 import { createEphemeralClient } from '$lib/server/supabase/server';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 /** Display name for audit trails, profile name, falling back to email. */
 async function resolveActorName(supabase: SupabaseClient, session: Session): Promise<string> {
@@ -109,6 +111,26 @@ export const actions = {
 		});
 		if (!parsed.success) {
 			return fail(400, { message: parsed.error.issues[0]?.message ?? 'Invalid profile details.' });
+		}
+
+		// Reject HTML/script markup before any database write (defense-in-depth on
+		// top of Svelte auto-escaping); mirrors the client / application / users /
+		// invoices / new-filing guards.
+		const markup = firstMarkupField([
+			['first_name', parsed.data.first_name],
+			['middle_name', parsed.data.middle_name ?? ''],
+			['last_name', parsed.data.last_name],
+			['contact_number', parsed.data.contact_number ?? '']
+		]);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${await resolveActorName(supabase, session)} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress: clientIp(getClientAddress),
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, { message: `"${markup.field}" contains disallowed HTML/script content.` });
 		}
 
 		// Re-read the stored row for the server-computed audit diff.
@@ -285,8 +307,11 @@ export const actions = {
 		const code = formData.get('code')?.toString().trim() ?? '';
 		const factorId = formData.get('factorId')?.toString() ?? '';
 
-		if (!code || code.length !== 6) {
+		if (!/^\d{6}$/.test(code)) {
 			return fail(400, { error: 'Please enter a valid 6-digit code.' });
+		}
+		if (!z.uuid().safeParse(factorId).success) {
+			return fail(400, { error: 'Invalid MFA factor.' });
 		}
 
 		const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({

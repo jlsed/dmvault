@@ -227,6 +227,7 @@
 						</label>
 						<Input
 							id="recovery_password"
+							maxlength={128}
 							type="password"
 							placeholder="Enter your password"
 							autocomplete="current-password"

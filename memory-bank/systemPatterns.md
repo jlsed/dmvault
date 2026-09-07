@@ -489,7 +489,11 @@ feature folder (`features/files/crypto/`), not in a global services folder.
   an http(s) URL and caps `inventor_names` / `contact_details` items at 200 chars. The
   `/client/[id]` `saveClient` action applies the same `firstMarkupField` guard to its 11
   free-text fields, and `UpdateClientSchema` adds `.max()` caps, email/phone/TIN format
-  checks, and `.strict()` (mass-assignment guard).
+  checks, and `.strict()` (mass-assignment guard). The `/account/settings` `updateProfile`
+  action applies the same `firstMarkupField` guard to its name/contact fields, and
+  `UpdateProfileSchema` adds a phone regex + `.strict()`; `ChangePasswordSchema` /
+  `RegenerateRecoveryKeySchema` cap password/hex payload lengths, and `verifyMfa` validates
+  `factorId` (UUID) and `code` (6 digits).
 
 ### Testing
 

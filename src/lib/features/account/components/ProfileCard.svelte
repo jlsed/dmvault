@@ -150,11 +150,23 @@
 					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<Field.Field>
 							<Field.Label for="first_name">First Name</Field.Label>
-							<Input id="first_name" name="first_name" bind:value={form.first_name} required />
+							<Input
+								id="first_name"
+								name="first_name"
+								maxlength={100}
+								bind:value={form.first_name}
+								required
+							/>
 						</Field.Field>
 						<Field.Field>
 							<Field.Label for="last_name">Last Name</Field.Label>
-							<Input id="last_name" name="last_name" bind:value={form.last_name} required />
+							<Input
+								id="last_name"
+								name="last_name"
+								maxlength={100}
+								bind:value={form.last_name}
+								required
+							/>
 						</Field.Field>
 					</div>
 					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -162,7 +174,12 @@
 							<Field.Label for="middle_name"
 								>Middle Name <span class="text-muted-foreground">(optional)</span></Field.Label
 							>
-							<Input id="middle_name" name="middle_name" bind:value={form.middle_name} />
+							<Input
+								id="middle_name"
+								name="middle_name"
+								maxlength={100}
+								bind:value={form.middle_name}
+							/>
 						</Field.Field>
 						<Field.Field data-invalid={!phoneValid ? true : undefined}>
 							<Field.Label for="contact_number">Contact Number</Field.Label>

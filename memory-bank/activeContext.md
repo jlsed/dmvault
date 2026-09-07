@@ -16,6 +16,24 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Account/settings input-injection guard + validation hardening (2026-09-07)
+
+The personal account settings page (`/account/settings`) now matches the input-guard + length
+validation hardening applied to every other free-text module:
+
+- `+page.server.ts` (`updateProfile`): added a `firstMarkupField` scan over `first_name`,
+  `middle_name`, `last_name`, and `contact_number` before any DB write. On detection it writes an
+  `Input Injection Attempt` audit entry (warning, actor + field + kind + snippet + IP) and returns
+  `fail(400)`. `verifyMfa` now validates `code` as exactly 6 digits and `factorId` as a UUID.
+- `types.ts` (`UpdateProfileSchema`): `contact_number` gains a phone regex (max 30) and the schema
+  is now `.strict()` (mass-assignment guard). `ChangePasswordSchema` caps `current_password` /
+  `new_password` at 128 chars and the three key-material hex fields; `RegenerateRecoveryKeySchema`
+  caps its three `recovery_*` fields and is `.strict()`.
+- `ProfileCard.svelte` / `ChangePasswordCard.svelte` / `RecoveryKeyCard.svelte`: `maxlength`
+  attributes aligned with the schemas.
+- Tests: new `page.server.test.ts` (3) covering updateProfile markup rejection + clean pass-through;
+  new `types.test.ts` (10) covering length/format/strict validation.
+
 ### Client/[id] input-injection guard + validation hardening (2026-09-07)
 
 The client detail edit action (`saveClient`) now rejects + audits hostile markup and the
