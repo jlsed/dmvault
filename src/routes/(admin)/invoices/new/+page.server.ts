@@ -11,6 +11,7 @@ import {
 import { insertAuditLog } from '$lib/server/services/audit';
 import { hasPermission } from '$lib/constants/permissions';
 import { formatName } from '$lib/utils/formatter';
+import { firstMarkupField } from '$lib/utils/input-injection';
 
 export const load = (async ({ locals: { supabase, safeGetSession }, depends }) => {
 	depends('db:invoice-lookups');
@@ -103,6 +104,34 @@ export const actions = {
 		}
 		const payload = parsed.data;
 
+		// Reject HTML/script markup before any database write. Svelte already
+		// escapes output, but hostile input is blocked and audited here
+		// (defense-in-depth).
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		const actorName = await getActorName(supabase, session.user.email);
+
+		const markupFields: Array<[string, string]> = [
+			['invoice_number', payload.invoice_number],
+			['notes', payload.notes]
+		];
+		payload.line_items.forEach((item, index) =>
+			markupFields.push([`line_items[${index}].description`, item.description])
+		);
+
+		const markup = firstMarkupField(markupFields);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, { message: `"${markup.field}" contains disallowed HTML/script content.` });
+		}
+
 		// The application must belong to the chosen client - the combobox
 		// enforces this in the UI, but the payload itself is never trusted.
 		const { data: application, error: appError } = await supabase
@@ -186,10 +215,6 @@ export const actions = {
 			});
 		}
 
-		let ipAddress = getClientAddress();
-		if (ipAddress === '::1') ipAddress = '127.0.0.1';
-
-		const actorName = await getActorName(supabase, session.user.email);
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} Created Invoice ${invoice.invoice_number}`,
@@ -222,6 +247,25 @@ export const actions = {
 			return fail(400, { message: parsed.error.issues[0]?.message ?? 'Invalid TIN.' });
 		}
 
+		// Reject HTML/script markup in the TIN before any client write.
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		const actorName = await getActorName(supabase, session.user.email);
+
+		const markupFields: Array<[string, string]> = [['tin', parsed.data.tin]];
+		const markup = firstMarkupField(markupFields);
+		if (markup) {
+			await insertAuditLog(supabase, {
+				actorId: session.user.id,
+				details: `${actorName} attempted input injection (${markup.kind}) in "${markup.field}": "${markup.snippet}"`,
+				severityLevel: 'warning',
+				ipAddress,
+				eventType: 'Input Injection Attempt'
+			});
+			return fail(400, { message: `"${markup.field}" contains disallowed HTML/script content.` });
+		}
+
 		// Server-computed audit diff - the client never supplies the old value.
 		const { data: current, error: fetchError } = await supabase
 			.schema('api')
@@ -247,10 +291,6 @@ export const actions = {
 			return fail(500, { message: 'Failed to save the TIN. Please try again.' });
 		}
 
-		let ipAddress = getClientAddress();
-		if (ipAddress === '::1') ipAddress = '127.0.0.1';
-
-		const actorName = await getActorName(supabase, session.user.email);
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actorName} Edited Client (added TIN from invoice creation)`,

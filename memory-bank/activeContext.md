@@ -52,6 +52,15 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
 - Length/array alignment: `MAX_INVENTORS` / `MAX_CONTACT_DETAILS` (= 50) extracted into the
   schema and UI guards; title max aligned to 500; remarks `maxlength={5000}`.
 
+### Invoices input-injection guard (2026-09-07)
+
+- `/invoices/new`: both server actions now run the shared `firstMarkupField` scan before any
+  DB write and audit attempts. `createInvoice` scans `invoice_number`, `notes`, and every
+  `line_items[].description`; `updateClientTin` scans `tin`. On detection it returns
+  `fail(400)` and writes an `Input Injection Attempt` audit entry (warning, actor + field +
+  kind + snippet + IP). UUID/date fields are already schema-constrained. Covered by
+  `page.server.test.ts` (4 tests).
+
 ## Active Decisions
 
 - **Tech stack**: Locked — SvelteKit 2 + Svelte 5 (runes) + Supabase + Rust/WASM.

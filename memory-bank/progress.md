@@ -21,6 +21,7 @@ archive, system health, account settings, and audit logs.
 | 2026-09-07 | Input-injection guard + audit logging      | `$lib/utils/input-injection.ts`; submit action rejects + audits markup (`Input Injection Attempt`, warning); wizard gating in `getStepIssues`. |
 | 2026-09-07 | New-filing input hardening                 | 50-file / 20 MiB upload caps, `client_id` / `type_of_invention_id` server verification, length/array alignment. |
 | 2026-09-07 | /users/add injection guard                 | `inviteUser` scans free-text fields via `firstMarkupField`, audits + 400s markup; `AddUserFormSchema` trimmed/limited/phone-validated. |
+| 2026-09-07 | /invoices/new injection guard              | `createInvoice` + `updateClientTin` scan free-text fields via `firstMarkupField`, audit + 400 markup; 4 tests. |
 | 2026-08-11 | Weekly deadline digest cron                | `deadline-checker` → GitHub Actions + `/api/cron/deadline-reminders`. |
 | 2026-08-09 | Files body extraction (Client Vault)       | `VaultWorkspaceState` + `/files/[id]`; file categories extended. |
 | 2026-08-05 | Archive hub                                | `/archive` with dependency-aware restore + role-gated purge. |
