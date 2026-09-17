@@ -16,6 +16,38 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Audit trail CSV export (2026-09-17)
+
+`/audit-logs` can now be exported as CSV for legal reporting and external security audits. The
+export covers the **whole currently-filtered set** (search + severity + event type + sort), not
+just the visible page:
+
+- **Endpoint** — `/(admin)/audit-logs/export/+server.ts` (GET). Gates on `audit_logs.view`
+  (401 without a session, 403 without the permission — RLS alone is insufficient because the
+  `audit_logs_select_own` policy would silently return only the caller's own rows), reuses
+  `parseAuditLogQuery`, and returns `text/csv` with `Content-Disposition`, `cache-control:
+  no-store`, and an `x-audit-truncated` flag. The export is itself audited (`notice`,
+  `Exported Audit Trail`, recording row count + filter summary + IP).
+- **Query** — `$lib/server/queries/audit.ts` refactor: `fetchAuditLogs` and the new
+  `fetchAuditLogsForExport` now share `runAuditLogPage` (identical filter/sort semantics).
+  The export pages internally in 1,000-row chunks (PostgREST cap) up to
+  `AUDIT_LOG_EXPORT_MAX_ROWS = 10_000`, trims over-returns defensively, and reports
+  `truncated` when more rows matched than were collected.
+- **Serialization** — `$lib/features/audit-logs/export.ts` (pure): reports-style preamble
+  (title, generated timestamp, filters, row count) → header → data rows, RFC 4180 via the
+  existing `CsvReportBuilder`/`escapeCell`; `changes` flattened as `field: "old" → "new"`
+  joined by ` ; `; a trailing note when truncated; `auditTrailFilename()` →
+  `dmvault-audit-trail-<YYYY-MM-DD>-<HHmmss>.csv`.
+- **GeoIP** — `resolveIpLocationsBounded()` added to `$lib/server/services/geoip.ts`: unique
+  IPs only, fixed worker pool (10), capped at 200, per-lookup hard timeout. Prevents a 10k-row
+  export from fanning out thousands of simultaneous ipwho.is requests.
+- **UI** — new `AuditLogExportButton.svelte` (single "Export CSV", spinner + `svelte-sonner`
+  toasts, truncation warning) rendered inside `AuditLogToolbar`; fetches → blob → download.
+- **Tests** — `export.test.ts` (11), `fetchAuditLogsForExport` block in `audit.test.ts` (+4),
+  `export/server.test.ts` (4). Note: route test files must NOT use a `+` filename prefix
+  (`+server.test.ts` breaks `svelte-kit sync`) — name it `server.test.ts`, matching the
+  existing drop-the-plus convention.
+
 ### Users/[id] input-injection guard + validation hardening (2026-09-07)
 
 The user profile edit action (`saveUser`) in `/users/[id]` now matches the input-guard + length

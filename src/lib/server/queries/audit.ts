@@ -70,15 +70,53 @@ export interface FetchAuditLogsResult {
 	error: string | null;
 }
 
-export async function fetchAuditLogs(
-	supabase: SupabaseClient,
-	options: Partial<AuditLogQueryOptions> = {}
-): Promise<FetchAuditLogsResult> {
-	const opts: AuditLogQueryOptions = {
-		...DEFAULT_AUDIT_LOG_OPTIONS,
-		...options
-	};
+export interface FetchAuditLogsExportResult {
+	logs: AuditLog[];
+	totalCount: number;
+	truncated: boolean;
+	error: string | null;
+}
 
+/** Hard ceiling for a single audit-trail export (keeps the response bounded). */
+export const AUDIT_LOG_EXPORT_MAX_ROWS = 10_000;
+
+/**
+ * PostgREST caps one read at 1,000 rows, so an export pages through in chunks
+ * of this size rather than issuing one oversized range.
+ */
+const AUDIT_LOG_EXPORT_CHUNK = 1_000;
+
+interface AuditLogPageResult {
+	rows: Record<string, unknown>[];
+	count: number;
+	error: { message?: string } | null;
+}
+
+/** Parses rows one-by-one; corrupt records are skipped and logged. */
+function parseAuditLogRows(rows: readonly Record<string, unknown>[]): AuditLog[] {
+	const logs: AuditLog[] = [];
+	for (const row of rows) {
+		const parsed = AuditLogSchema.safeParse(row);
+		if (parsed.success) {
+			logs.push(parsed.data);
+		} else {
+			console.warn('Corrupted audit log record skipped:', parsed.error);
+		}
+	}
+	return logs;
+}
+
+/**
+ * Builds and runs one filtered/sorted page of audit logs. Shared by the
+ * paginated view (`fetchAuditLogs`) and the full export
+ * (`fetchAuditLogsForExport`) so both honour identical filter semantics.
+ */
+async function runAuditLogPage(
+	supabase: SupabaseClient,
+	opts: AuditLogQueryOptions,
+	from: number,
+	to: number
+): Promise<AuditLogPageResult> {
 	let query = supabase
 		.schema('api')
 		.from('audit_logs')
@@ -107,34 +145,88 @@ export async function fetchAuditLogs(
 		query = query.order(s.column, { ascending: s.dir === 'asc' });
 	}
 
+	const { data, count, error } = await query.range(from, to);
+	if (error) {
+		return { rows: [], count: 0, error };
+	}
+	return { rows: (data ?? []) as Record<string, unknown>[], count: count ?? 0, error: null };
+}
+
+export async function fetchAuditLogs(
+	supabase: SupabaseClient,
+	options: Partial<AuditLogQueryOptions> = {}
+): Promise<FetchAuditLogsResult> {
+	const opts: AuditLogQueryOptions = {
+		...DEFAULT_AUDIT_LOG_OPTIONS,
+		...options
+	};
+
 	const from = (opts.page - 1) * opts.pageSize;
 	const to = opts.page * opts.pageSize - 1;
-	query = query.range(from, to);
+	const page = await runAuditLogPage(supabase, opts, from, to);
 
-	const { data, count, error } = await query;
-
-	if (error) {
-		console.error('Failed to fetch audit logs:', error);
+	if (page.error) {
+		console.error('Failed to fetch audit logs:', page.error);
 		return {
 			logs: [],
 			totalCount: 0,
-			error: error.message || 'Failed to fetch audit logs'
+			error: page.error.message || 'Failed to fetch audit logs'
 		};
 	}
 
+	return {
+		logs: parseAuditLogRows(page.rows),
+		totalCount: page.count,
+		error: null
+	};
+}
+
+/**
+ * Collects every audit log matching `options` (same filters + sort as the
+ * paginated view) for export, paging internally and stopping at `maxRows`.
+ * `truncated` is true when more rows matched than were collected.
+ */
+export async function fetchAuditLogsForExport(
+	supabase: SupabaseClient,
+	options: Partial<AuditLogQueryOptions> = {},
+	maxRows: number = AUDIT_LOG_EXPORT_MAX_ROWS
+): Promise<FetchAuditLogsExportResult> {
+	const opts: AuditLogQueryOptions = {
+		...DEFAULT_AUDIT_LOG_OPTIONS,
+		...options
+	};
+
 	const logs: AuditLog[] = [];
-	for (const row of data ?? []) {
-		const parsed = AuditLogSchema.safeParse(row);
-		if (parsed.success) {
-			logs.push(parsed.data);
-		} else {
-			console.warn('Corrupted audit log record skipped:', parsed.error);
+	let totalCount = 0;
+	let fetched = 0;
+
+	while (fetched < maxRows) {
+		const size = Math.min(AUDIT_LOG_EXPORT_CHUNK, maxRows - fetched);
+		const page = await runAuditLogPage(supabase, opts, fetched, fetched + size - 1);
+
+		if (page.error) {
+			console.error('Failed to fetch audit logs for export:', page.error);
+			return {
+				logs: [],
+				totalCount: 0,
+				truncated: false,
+				error: page.error.message || 'Failed to fetch audit logs'
+			};
 		}
+
+		totalCount = page.count;
+		// Defensive: never accept more rows than this chunk (or the cap) allowed,
+		// so the export cap holds even if the backend over-returns.
+		const rows = page.rows.slice(0, size);
+		logs.push(...parseAuditLogRows(rows));
+		fetched += rows.length;
+		if (rows.length < size) break;
 	}
 
 	return {
 		logs,
-		totalCount: count ?? 0,
+		totalCount,
+		truncated: totalCount > fetched,
 		error: null
 	};
 }

@@ -50,3 +50,38 @@ export async function resolveIpLocations(
 	);
 	return locations;
 }
+
+export interface BoundedGeoIpOptions {
+	/** Max simultaneous lookups (default 10). */
+	concurrency?: number;
+	/** Max unique IPs enriched; the remainder are omitted (default 200). */
+	maxUnique?: number;
+	/** Per-lookup hard timeout in ms (default 2000). */
+	timeoutMs?: number;
+}
+
+/**
+ * Export-scale variant: resolves each unique public IP at most once through a
+ * fixed-size worker pool, capped at `maxUnique`. Keeps a 10k-row export from
+ * fanning out thousands of simultaneous ipwho.is requests (and from running
+ * unbounded when every row carries a distinct IP). Missing keys read as null.
+ */
+export async function resolveIpLocationsBounded(
+	ips: readonly (string | null | undefined)[],
+	{ concurrency = 10, maxUnique = 200, timeoutMs = 2000 }: BoundedGeoIpOptions = {}
+): Promise<Map<string, string | null>> {
+	const unique = [...new Set(ips.filter((ip): ip is string => !!ip))].slice(0, maxUnique);
+	const locations = new Map<string, string | null>();
+	let cursor = 0;
+
+	const poolSize = Math.max(1, Math.min(concurrency, unique.length));
+	const workers = Array.from({ length: poolSize }, async () => {
+		while (cursor < unique.length) {
+			const ip = unique[cursor++];
+			locations.set(ip, await resolveIpLocation(ip, timeoutMs));
+		}
+	});
+	await Promise.all(workers);
+
+	return locations;
+}

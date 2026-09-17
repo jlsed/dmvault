@@ -3,6 +3,7 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import AuditLogFilters from './AuditLogFilters.svelte';
 	import AuditLogSort from './AuditLogSort.svelte';
+	import AuditLogExportButton from './AuditLogExportButton.svelte';
 	import type { AuditLogSort as AuditLogSortType } from '../types';
 	import { IconSearch, IconRefresh } from '@tabler/icons-svelte';
 
@@ -66,4 +67,6 @@
 	>
 		<IconRefresh class={isBusy ? 'animate-spin' : ''} />
 	</Button>
+
+	<AuditLogExportButton />
 </div>
