@@ -26,6 +26,11 @@ import {
 } from '$lib/server/queries/reports';
 import { getClientDisplayName } from '$lib/features/clients/types';
 import { insertAuditLog } from '$lib/server/services/audit';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission,
+	verifyPermissions
+} from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
 
 interface ReportsPageData {
@@ -60,8 +65,10 @@ export const load = (async ({ url, depends, locals: { supabase, safeGetSession }
 	const { session } = await safeGetSession();
 	if (!session) error(401, 'Unauthorized.');
 
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	const perms: string[] = permissions ?? [];
+	const check = await verifyPermissions(supabase);
+	if (check.status === 'unavailable') error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
+
+	const perms = check.permissions;
 	if (!hasPermission(perms, 'reports.view')) {
 		error(403, 'You do not have permission to view reports.');
 	}
@@ -127,8 +134,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'reports.generate')) {
+		const verdict = await verifyPermission(supabase, 'reports.generate');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'You do not have permission to generate reports.' });
 		}
 

@@ -6,6 +6,11 @@ import { permanentlyDeleteArchivedItem } from '$lib/server/services/archive-purg
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission,
+	verifyPermissions
+} from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
 import { flattenArchivedItems } from '$lib/features/archive/helpers';
 import { ARCHIVE_KIND_LABELS, type ArchiveKind } from '$lib/features/archive/types';
@@ -35,8 +40,9 @@ const PurgePayloadSchema = z.object({
 export const load = (async ({ depends, locals: { supabase } }) => {
 	depends('db:archived-items');
 
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	const perms: string[] = permissions ?? [];
+	const check = await verifyPermissions(supabase);
+	if (check.status === 'unavailable') throw error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
+	const perms = check.permissions;
 
 	const canView =
 		hasPermission(perms, 'clients.archive') ||
@@ -77,8 +83,11 @@ export const actions = {
 			return fail(400, { restoreError: 'Invalid restore payload.' });
 		}
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		const perms: string[] = permissions ?? [];
+		const check = await verifyPermissions(supabase);
+		if (check.status === 'unavailable') {
+			return fail(503, { restoreError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		const perms = check.permissions;
 
 		// Pre-filter by the caller's permissions; the RPC re-checks per item.
 		const allowed = items.filter((item) => hasPermission(perms, RESTORE_PERMISSION[item.kind]));
@@ -147,8 +156,11 @@ export const actions = {
 		}
 		const { kind, id } = parsed.data;
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'archive.purge')) {
+		const verdict = await verifyPermission(supabase, 'archive.purge');
+		if (verdict === 'unavailable') {
+			return fail(503, { purgeError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { purgeError: 'You do not have permission to permanently delete items.' });
 		}
 

@@ -20,6 +20,11 @@ import {
 	payloadToEditData
 } from '$lib/features/applications/utils';
 import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission,
+	verifyPermissions
+} from '$lib/server/services/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { fetchUserIdsByRoles, insertNotificationBatch } from '$lib/server/services/notifications';
 import { formatName } from '$lib/utils/formatter';
@@ -93,8 +98,11 @@ export const actions = {
 		if (!session) return fail(401, { saveError: 'Unauthorized.' });
 
 		// Effective permissions of the caller (RLS is the enforcement backstop)
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'applications.edit')) {
+		const verdict = await verifyPermission(supabase, 'applications.edit');
+		if (verdict === 'unavailable') {
+			return fail(503, { saveError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { saveError: 'You do not have permission to edit applications.' });
 		}
 
@@ -261,8 +269,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { fileError: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'files.archive')) {
+		const verdict = await verifyPermission(supabase, 'files.archive');
+		if (verdict === 'unavailable') {
+			return fail(503, { fileError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { fileError: 'You do not have permission to archive files.' });
 		}
 
@@ -312,8 +323,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { fileError: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'files.archive')) {
+		const verdict = await verifyPermission(supabase, 'files.archive');
+		if (verdict === 'unavailable') {
+			return fail(503, { fileError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { fileError: 'You do not have permission to archive files.' });
 		}
 
@@ -373,8 +387,11 @@ export const actions = {
 
 		// Rename is a metadata write: allowed for uploaders and revisors;
 		// ownership/team scope is re-enforced by the RLS update policy.
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		const granted = permissions ?? [];
+		const check = await verifyPermissions(supabase);
+		if (check.status === 'unavailable') {
+			return fail(503, { fileError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		const granted = check.permissions;
 		if (
 			!hasPermission(granted, 'files.upload') &&
 			!hasPermission(granted, 'files.revision') &&

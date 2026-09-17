@@ -6,17 +6,19 @@ import { AddUserFormSchema } from '$lib/features/users/types';
 import { fetchRolesWithPermissions } from '$lib/server/queries/users';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { insertAuditLog } from '$lib/server/services/audit';
-import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
 import { firstMarkupField } from '$lib/utils/input-injection';
 
 export const load = (async ({ locals: { supabase } }) => {
 	// Only users.create holders may open the invite form (UI hides the entry
 	// point too; this is the server-side backstop).
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	if (!hasPermission(permissions ?? [], 'users.create')) {
-		error(403, 'You do not have permission to invite users.');
-	}
+	const verdict = await verifyPermission(supabase, 'users.create');
+	if (verdict === 'unavailable') error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
+	if (verdict === 'denied') error(403, 'You do not have permission to invite users.');
 
 	let roles = [];
 	try {
@@ -37,8 +39,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { error: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'users.create')) {
+		const verdict = await verifyPermission(supabase, 'users.create');
+		if (verdict === 'unavailable') {
+			return fail(503, { error: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { error: 'You do not have permission to invite users.' });
 		}
 

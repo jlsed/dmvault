@@ -9,7 +9,10 @@ import {
 	UpdateClientTinSchema
 } from '$lib/features/invoices/create';
 import { insertAuditLog } from '$lib/server/services/audit';
-import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
 import { firstMarkupField } from '$lib/utils/input-injection';
 
@@ -21,10 +24,9 @@ export const load = (async ({ locals: { supabase, safeGetSession }, depends }) =
 
 	// Only invoices.create holders may open the form (UI hides the entry point
 	// too; this is the server-side backstop).
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	if (!hasPermission(permissions ?? [], 'invoices.create')) {
-		error(403, 'You do not have permission to create invoices.');
-	}
+	const verdict = await verifyPermission(supabase, 'invoices.create');
+	if (verdict === 'unavailable') error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
+	if (verdict === 'denied') error(403, 'You do not have permission to create invoices.');
 
 	// Both api views already exclude archived rows.
 	const [clientsResult, applicationsResult] = await Promise.all([
@@ -80,8 +82,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'invoices.create')) {
+		const verdict = await verifyPermission(supabase, 'invoices.create');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'You do not have permission to create invoices.' });
 		}
 
@@ -233,8 +238,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'clients.edit')) {
+		const verdict = await verifyPermission(supabase, 'clients.edit');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'You do not have permission to edit clients.' });
 		}
 

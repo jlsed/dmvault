@@ -3,7 +3,10 @@ import { fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import { fetchClients, parseClientQuery, PAGE_SIZE } from '$lib/server/queries/clients';
 import { getClientDisplayName } from '$lib/features/clients/types';
-import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { formatName } from '$lib/utils/formatter';
 
@@ -43,8 +46,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { archiveError: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'clients.archive')) {
+		const verdict = await verifyPermission(supabase, 'clients.archive');
+		if (verdict === 'unavailable') {
+			return fail(503, { archiveError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { archiveError: 'You do not have permission to archive client profiles.' });
 		}
 

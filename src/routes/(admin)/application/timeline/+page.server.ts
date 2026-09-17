@@ -23,6 +23,10 @@ import {
 	parseMonthParam
 } from '$lib/features/timeline/helpers';
 import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { fetchUserIdsByRoles, insertNotificationBatch } from '$lib/server/services/notifications';
 import { formatName } from '$lib/utils/formatter';
@@ -122,8 +126,11 @@ async function requireTimelineEditor(
 	const { session } = await safeGetSession();
 	if (!session) return { failure: fail(401, { formError: 'Unauthorized.' }) };
 
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	if (!hasPermission(permissions ?? [], 'applications.edit')) {
+	const verdict = await verifyPermission(supabase, 'applications.edit');
+	if (verdict === 'unavailable') {
+		return { failure: fail(503, { formError: PERMISSIONS_UNAVAILABLE_MESSAGE }) };
+	}
+	if (verdict === 'denied') {
 		return { failure: fail(403, { formError: 'You do not have permission to edit cases.' }) };
 	}
 	return { session };

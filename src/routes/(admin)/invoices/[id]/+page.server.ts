@@ -6,6 +6,10 @@ import { RecordPaymentSchema, isProofPathForInvoice } from '$lib/features/invoic
 import { getInvoiceBalance } from '$lib/features/invoices/types';
 import { hasPermission } from '$lib/constants/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
 
 export const load = (async ({ params, depends, parent, locals: { supabase } }) => {
@@ -61,17 +65,15 @@ function invoiceAuditRef(invoice: { invoice_number: string | null }): string {
 	return invoice.invoice_number ?? 'unknown';
 }
 
-/** Shared gate: session + invoices.edit, re-checked on every action. */
-async function requireInvoiceEditor(supabase: App.Locals['supabase']) {
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	return hasPermission(permissions ?? [], 'invoices.edit');
-}
-
 export const actions = {
 	sendInvoice: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized.' });
-		if (!(await requireInvoiceEditor(supabase))) {
+		const verdict = await verifyPermission(supabase, 'invoices.edit');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'You do not have permission to edit invoices.' });
 		}
 
@@ -123,7 +125,11 @@ export const actions = {
 	cancelInvoice: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized.' });
-		if (!(await requireInvoiceEditor(supabase))) {
+		const verdict = await verifyPermission(supabase, 'invoices.edit');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'You do not have permission to edit invoices.' });
 		}
 
@@ -175,7 +181,11 @@ export const actions = {
 	recordPayment: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized.' });
-		if (!(await requireInvoiceEditor(supabase))) {
+		const verdict = await verifyPermission(supabase, 'invoices.edit');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'You do not have permission to edit invoices.' });
 		}
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { actions } from './+page.server';
+import { actions, load } from './+page.server';
 
 const { insertAuditLogMock } = vi.hoisted(() => ({
 	insertAuditLogMock: vi.fn()
@@ -11,9 +11,10 @@ const ADMIN_ID = 'a47ac10b-58cc-4372-a567-0e02b2c3d499';
 const VALID_UUID_1 = 'b47ac10b-58cc-4372-a567-0e02b2c3d479';
 const VALID_UUID_2 = 'c47ac10b-58cc-4372-a567-0e02b2c3d479';
 
-function makeSupabase(permissions: string[]) {
+function makeSupabase(permissions: string[] | null, permissionsError: unknown = null) {
 	const rpc = vi.fn((fn: string) => {
-		if (fn === 'get_my_permissions') return Promise.resolve({ data: permissions });
+		if (fn === 'get_my_permissions')
+			return Promise.resolve({ data: permissions, error: permissionsError });
 		if (fn === 'get_my_profile') {
 			return Promise.resolve({
 				data: { first_name: 'Grace', middle_name: null, last_name: 'Hopper' }
@@ -55,6 +56,14 @@ function payloadFormData(payload: unknown): FormData {
 	fd.set('payload', JSON.stringify(payload));
 	return fd;
 }
+
+/** The shape supabase-js produces for a failed fetch (undici timeout). */
+const TRANSPORT_ERROR = {
+	message: 'TypeError: fetch failed',
+	details: 'ConnectTimeoutError: Connect Timeout Error',
+	hint: '',
+	code: ''
+};
 
 function validInvoicePayload() {
 	return {
@@ -171,5 +180,61 @@ describe('updateClientTin action — input-injection guard', () => {
 				details: expect.stringContaining('tin')
 			})
 		);
+	});
+});
+
+// A transport failure while resolving `api.get_my_permissions()` must never be
+// reported as 403 — that reads as an authorization verdict and hides the real
+// cause. 503 is honest and retryable.
+describe('invoices/new — permission verification (503 ≠ 403)', () => {
+	const makeLoadContext = (supabase: unknown) => ({
+		depends: vi.fn(),
+		locals: {
+			supabase,
+			safeGetSession: async () => ({
+				session: { user: { id: ADMIN_ID, email: 'admin@example.com' } }
+			})
+		}
+	});
+
+	it('load: 403 when the check verified a denial', async () => {
+		const { supabase } = makeSupabase(['files.view']);
+
+		await expect(load(makeLoadContext(supabase) as never)).rejects.toMatchObject({ status: 403 });
+	});
+
+	it('load: 503 when the permission check cannot be reached', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { supabase } = makeSupabase(null, TRANSPORT_ERROR);
+
+		await expect(load(makeLoadContext(supabase) as never)).rejects.toMatchObject({ status: 503 });
+		expect(errorSpy).toHaveBeenCalledWith(
+			'Failed to load user permissions:',
+			expect.objectContaining({ message: 'TypeError: fetch failed' })
+		);
+		errorSpy.mockRestore();
+	});
+
+	it('createInvoice: 403 when the check verified a denial', async () => {
+		const { supabase } = makeSupabase(['files.view']);
+
+		const result = (await actions.createInvoice(
+			makeContext(supabase, payloadFormData(validInvoicePayload())) as never
+		)) as { status: number };
+
+		expect(result.status).toBe(403);
+	});
+
+	it('createInvoice: 503 when the permission check cannot be reached', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { supabase } = makeSupabase(null, TRANSPORT_ERROR);
+
+		const result = (await actions.createInvoice(
+			makeContext(supabase, payloadFormData(validInvoicePayload())) as never
+		)) as { status: number; data: { message: string } };
+
+		expect(result.status).toBe(503);
+		expect(result.data.message).toContain('Could not verify your permissions');
+		errorSpy.mockRestore();
 	});
 });

@@ -19,18 +19,15 @@ import {
 	fetchUsers
 } from '$lib/server/queries/users';
 import { insertAuditLog } from '$lib/server/services/audit';
-import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
 import { firstMarkupField } from '$lib/utils/input-injection';
 
 /** Route param must be a UUID, no number fallback, no existence leak. */
 const UserIdSchema = z.uuid();
-
-/** Re-checks permissions.manage inside every action (load's 403 is not enough). */
-async function requireManageAccess(supabase: SupabaseClient): Promise<boolean> {
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	return hasPermission(permissions ?? [], 'permissions.manage');
-}
 
 /** Actor display name for audit entries (falls back to the session email). */
 async function resolveActorName(
@@ -71,10 +68,9 @@ function auditChanges(
 export const load = (async ({ params, depends, locals: { supabase } }) => {
 	depends('db:user-access');
 
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	if (!hasPermission(permissions ?? [], 'permissions.manage')) {
-		error(403, 'You do not have permission to manage permissions.');
-	}
+	const verdict = await verifyPermission(supabase, 'permissions.manage');
+	if (verdict === 'unavailable') error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
+	if (verdict === 'denied') error(403, 'You do not have permission to manage permissions.');
 
 	const userId = UserIdSchema.safeParse(params.id);
 	if (!userId.success) error(404, 'User not found.');
@@ -111,7 +107,14 @@ export const actions = {
 	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { action: 'saveOverrides', error: 'Unauthorized.' });
-		if (!(await requireManageAccess(supabase))) {
+		const verdict = await verifyPermission(supabase, 'permissions.manage');
+		if (verdict === 'unavailable') {
+			return fail(503, {
+				action: 'saveOverrides',
+				error: PERMISSIONS_UNAVAILABLE_MESSAGE
+			});
+		}
+		if (verdict === 'denied') {
 			return fail(403, {
 				action: 'saveOverrides',
 				error: 'You do not have permission to manage permissions.'
@@ -223,7 +226,14 @@ export const actions = {
 	saveRolePreset: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { action: 'saveRolePreset', error: 'Unauthorized.' });
-		if (!(await requireManageAccess(supabase))) {
+		const verdict = await verifyPermission(supabase, 'permissions.manage');
+		if (verdict === 'unavailable') {
+			return fail(503, {
+				action: 'saveRolePreset',
+				error: PERMISSIONS_UNAVAILABLE_MESSAGE
+			});
+		}
+		if (verdict === 'denied') {
 			return fail(403, {
 				action: 'saveRolePreset',
 				error: 'You do not have permission to manage permissions.'
@@ -331,7 +341,14 @@ export const actions = {
 	createRole: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { action: 'createRole', error: 'Unauthorized.' });
-		if (!(await requireManageAccess(supabase))) {
+		const verdict = await verifyPermission(supabase, 'permissions.manage');
+		if (verdict === 'unavailable') {
+			return fail(503, {
+				action: 'createRole',
+				error: PERMISSIONS_UNAVAILABLE_MESSAGE
+			});
+		}
+		if (verdict === 'denied') {
 			return fail(403, {
 				action: 'createRole',
 				error: 'You do not have permission to manage permissions.'
@@ -416,7 +433,14 @@ export const actions = {
 	deleteRole: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { action: 'deleteRole', error: 'Unauthorized.' });
-		if (!(await requireManageAccess(supabase))) {
+		const verdict = await verifyPermission(supabase, 'permissions.manage');
+		if (verdict === 'unavailable') {
+			return fail(503, {
+				action: 'deleteRole',
+				error: PERMISSIONS_UNAVAILABLE_MESSAGE
+			});
+		}
+		if (verdict === 'denied') {
 			return fail(403, {
 				action: 'deleteRole',
 				error: 'You do not have permission to manage permissions.'

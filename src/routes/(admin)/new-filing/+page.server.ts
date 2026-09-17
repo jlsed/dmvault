@@ -1,6 +1,9 @@
 import type { Actions, PageServerLoad } from './$types';
 import { error, fail, redirect } from '@sveltejs/kit';
-import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { fetchInventionTypes, fetchTeamRoles } from '$lib/server/queries/applications';
 import { ClientProfileSchema, type ClientProfile } from '$lib/features/clients/types';
 import { IntakeSubmissionSchema } from '$lib/features/forms/types';
@@ -13,10 +16,9 @@ export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 	const { session } = await safeGetSession();
 	if (!session) redirect(303, '/login');
 
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	if (!hasPermission(permissions ?? [], 'forms.view')) {
-		error(403, 'You do not have permission to access intake forms.');
-	}
+	const verdict = await verifyPermission(supabase, 'forms.view');
+	if (verdict === 'unavailable') throw error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
+	if (verdict === 'denied') throw error(403, 'You do not have permission to access intake forms.');
 
 	const [inventionTypes, teamRoles, profile, clientsResult] = await Promise.all([
 		fetchInventionTypes(supabase),
@@ -51,8 +53,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'forms.submit')) {
+		const verdict = await verifyPermission(supabase, 'forms.submit');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'You do not have permission to submit intake forms.' });
 		}
 

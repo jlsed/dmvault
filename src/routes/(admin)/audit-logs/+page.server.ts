@@ -8,6 +8,10 @@ import {
 	parseAuditLogQuery
 } from '$lib/server/queries/audit';
 import { resolveIpLocations } from '$lib/server/services/geoip';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermissions
+} from '$lib/server/services/permissions';
 
 export interface AuditLogStats {
 	total_events: number;
@@ -19,24 +23,14 @@ export interface AuditLogStats {
 export const load = (async ({ url, depends, locals: { supabase } }) => {
 	depends('db:audit-logs');
 
-	const { data: userPermissions, error: permError } = await supabase
-		.schema('api')
-		.rpc('get_my_permissions');
-
-	// Distinguish "could not verify" from "verified: denied". A transport
+	// Distinguish "could not verify" from "verified: denied": a transport
 	// failure (e.g. an undici ConnectTimeoutError on a Supabase blip) must not
 	// surface as 403 — that reads as a permission decision and hides the real
 	// cause. 503 is honest and retryable; RLS still gates the actual data.
-	// (The `(admin)` layout guard is fail-open for the same reason.)
-	if (permError) {
-		console.error('Failed to load user permissions:', permError);
-		error(
-			503,
-			'Could not verify your permissions because the audit service is temporarily unavailable. Please retry.'
-		);
-	}
+	const check = await verifyPermissions(supabase);
+	if (check.status === 'unavailable') error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
 
-	const permissions = userPermissions ?? [];
+	const permissions = check.permissions;
 	if (!hasPermission(permissions, 'audit_logs.view')) {
 		error(403, 'Unauthorized access to audit logs');
 	}

@@ -3,6 +3,10 @@ import { hasPermission } from '$lib/constants/permissions';
 import { fetchAuditLogsForExport, parseAuditLogQuery } from '$lib/server/queries/audit';
 import { resolveIpLocationsBounded } from '$lib/server/services/geoip';
 import { insertAuditLog } from '$lib/server/services/audit';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermissions
+} from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
 import {
 	auditTrailFilename,
@@ -28,21 +32,12 @@ export const GET: RequestHandler = async ({
 	// Enforce the same permission the page load does. RLS alone is not enough:
 	// without a check, a viewer lacking audit_logs.view would silently receive
 	// only their own rows via the `audit_logs_select_own` policy.
-	const { data: permissions, error: permError } = await supabase
-		.schema('api')
-		.rpc('get_my_permissions');
-
 	// "Could not verify" is not "denied": a transport failure must not be
 	// reported as 403 (see the page load for the same reasoning).
-	if (permError) {
-		console.error('Failed to load user permissions:', permError);
-		error(
-			503,
-			'Could not verify your permissions because the audit service is temporarily unavailable. Please retry.'
-		);
-	}
+	const check = await verifyPermissions(supabase);
+	if (check.status === 'unavailable') error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
 
-	if (!hasPermission(permissions ?? [], 'audit_logs.view')) {
+	if (!hasPermission(check.permissions, 'audit_logs.view')) {
 		error(403, 'Unauthorized access to audit logs');
 	}
 

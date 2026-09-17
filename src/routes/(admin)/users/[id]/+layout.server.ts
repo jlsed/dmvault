@@ -3,6 +3,10 @@ import { z } from 'zod';
 import type { LayoutServerLoad } from './$types';
 import { hasPermission } from '$lib/constants/permissions';
 import { fetchUserProfileDetail, isRootUser } from '$lib/server/queries/users';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermissions
+} from '$lib/server/services/permissions';
 
 const UserIdSchema = z.uuid();
 
@@ -17,8 +21,9 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 	const { session } = await safeGetSession();
 	if (!session) error(401, 'Unauthorized');
 
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	const granted = permissions ?? [];
+	const check = await verifyPermissions(supabase);
+	if (check.status === 'unavailable') error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
+	const granted = check.permissions;
 	if (!hasPermission(granted, 'users.view')) {
 		error(403, 'You do not have permission to view users.');
 	}

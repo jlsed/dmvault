@@ -7,7 +7,10 @@ import {
 	parseApplicationQuery,
 	PAGE_SIZE
 } from '$lib/server/queries/applications';
-import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { formatName } from '$lib/utils/formatter';
 
@@ -56,8 +59,11 @@ export const actions = {
 		if (!session) return fail(401, { archiveError: 'Unauthorized.' });
 
 		// Effective permissions of the caller (RLS is the enforcement backstop)
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'applications.archive')) {
+		const verdict = await verifyPermission(supabase, 'applications.archive');
+		if (verdict === 'unavailable') {
+			return fail(503, { archiveError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { archiveError: 'You do not have permission to archive applications.' });
 		}
 

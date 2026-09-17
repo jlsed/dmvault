@@ -6,6 +6,10 @@ import { computeScheduleChanges } from '$lib/features/backups/helpers';
 import { BACKUP_FOLDER_PATTERN, UpdateBackupScheduleSchema } from '$lib/features/backups/types';
 import { fetchBackupLogs, fetchBackupSchedule } from '$lib/server/queries/backups';
 import { insertAuditLog } from '$lib/server/services/audit';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { dispatchWorkflow } from '$lib/server/services/github-actions';
 import { formatName } from '$lib/utils/formatter';
 
@@ -33,12 +37,6 @@ export const load = (async ({ depends, parent, locals: { supabase } }) => {
 	};
 }) satisfies PageServerLoad;
 
-/** Re-checks `settings.company` inside every action, load's gates are not enough. */
-async function canManageBackups(supabase: SupabaseClient): Promise<boolean> {
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	return hasPermission(permissions ?? [], 'settings.company');
-}
-
 /** Display name of the acting user, for audit details. */
 async function resolveActorName(
 	supabase: SupabaseClient,
@@ -65,7 +63,11 @@ export const actions = {
 	triggerBackup: async ({ locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized' });
-		if (!(await canManageBackups(supabase))) {
+		const verdict = await verifyPermission(supabase, 'settings.company');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'Only System Admins can run backups.' });
 		}
 
@@ -142,7 +144,11 @@ export const actions = {
 	triggerRecovery: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized' });
-		if (!(await canManageBackups(supabase))) {
+		const verdict = await verifyPermission(supabase, 'settings.company');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'Only System Admins can run a restore.' });
 		}
 
@@ -186,7 +192,11 @@ export const actions = {
 	updateSchedule: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { message: 'Unauthorized' });
-		if (!(await canManageBackups(supabase))) {
+		const verdict = await verifyPermission(supabase, 'settings.company');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'Only System Admins can change the schedule.' });
 		}
 

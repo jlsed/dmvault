@@ -1,16 +1,20 @@
 import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
-import { hasPermission } from '$lib/constants/permissions';
 import { fetchSystemHealth } from '$lib/server/queries/system-health';
 import { fetchSpeedVitals, fetchWebAnalytics } from '$lib/server/services/vercel-analytics';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 
 const ANALYTICS_WINDOW_DAYS = 7;
 
 export const load = (async ({ depends, locals: { supabase } }) => {
 	depends('app:system-health');
 
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	if (!hasPermission(permissions ?? [], 'system.health')) {
+	const verdict = await verifyPermission(supabase, 'system.health');
+	if (verdict === 'unavailable') throw error(503, PERMISSIONS_UNAVAILABLE_MESSAGE);
+	if (verdict === 'denied') {
 		throw error(403, 'You do not have permission to view system health.');
 	}
 

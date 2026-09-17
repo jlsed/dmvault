@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { actions } from './+page.server';
+import { actions, load } from './+page.server';
 
 const {
 	superValidateMock,
@@ -42,9 +42,13 @@ const ROLES = [{ name: 'Encoder', description: null, is_system: false, permissio
 
 const makeForm = (data: Record<string, string>) => ({ valid: true, data });
 
-const makeSupabase = (permissions: string[] = ['users.create']) => {
+const makeSupabase = (
+	permissions: string[] | null = ['users.create'],
+	permissionsError: unknown = null
+) => {
 	const rpc = vi.fn((fn: string) => {
-		if (fn === 'get_my_permissions') return Promise.resolve({ data: permissions });
+		if (fn === 'get_my_permissions')
+			return Promise.resolve({ data: permissions, error: permissionsError });
 		if (fn === 'get_my_profile') {
 			return Promise.resolve({
 				data: {
@@ -78,13 +82,11 @@ const makeContext = (supabase: unknown, { session = true } = {}) => ({
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	messageMock.mockImplementation(
-		(form: unknown, text: string, opts?: { status?: number }) => ({
-			form,
-			message: text,
-			status: opts?.status ?? 200
-		})
-	);
+	messageMock.mockImplementation((form: unknown, text: string, opts?: { status?: number }) => ({
+		form,
+		message: text,
+		status: opts?.status ?? 200
+	}));
 	fetchRolesMock.mockResolvedValue(ROLES);
 });
 
@@ -149,5 +151,58 @@ describe('inviteUser action — input-injection guard', () => {
 			supabase,
 			expect.objectContaining({ eventType: 'Added Account' })
 		);
+	});
+});
+
+// A transport failure while resolving `api.get_my_permissions()` must never be
+// reported as 403 — that reads as an authorization verdict and hides the real
+// cause. 503 is honest and retryable.
+describe('users/add — permission verification (503 ≠ 403)', () => {
+	const TRANSPORT_ERROR = {
+		message: 'TypeError: fetch failed',
+		details: 'ConnectTimeoutError: Connect Timeout Error',
+		hint: '',
+		code: ''
+	};
+
+	it('load: 403 when the check verified a denial', async () => {
+		const { supabase } = makeSupabase(['files.view']);
+
+		await expect(load({ locals: { supabase } } as never)).rejects.toMatchObject({ status: 403 });
+	});
+
+	it('load: 503 when the permission check cannot be reached', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { supabase } = makeSupabase(null, TRANSPORT_ERROR);
+
+		await expect(load({ locals: { supabase } } as never)).rejects.toMatchObject({ status: 503 });
+		expect(errorSpy).toHaveBeenCalledWith(
+			'Failed to load user permissions:',
+			expect.objectContaining({ message: 'TypeError: fetch failed' })
+		);
+		errorSpy.mockRestore();
+	});
+
+	it('inviteUser: 403 when the check verified a denial', async () => {
+		const { supabase } = makeSupabase(['files.view']);
+
+		const result = (await actions.inviteUser(makeContext(supabase) as never)) as { status: number };
+
+		expect(result.status).toBe(403);
+	});
+
+	it('inviteUser: 503 when the permission check cannot be reached', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { supabase } = makeSupabase(null, TRANSPORT_ERROR);
+
+		const result = (await actions.inviteUser(makeContext(supabase) as never)) as {
+			status: number;
+			data: { error: string };
+		};
+
+		expect(result.status).toBe(503);
+		expect(result.data.error).toContain('Could not verify your permissions');
+		expect(inviteUserByEmailMock).not.toHaveBeenCalled();
+		errorSpy.mockRestore();
 	});
 });

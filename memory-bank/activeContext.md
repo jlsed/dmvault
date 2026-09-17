@@ -16,7 +16,7 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
-### Permission-guard hardening: 503 ≠ 403 (2026-09-17)
+### Permission-guard hardening: 503 ≠ 403, all route guards (2026-09-17)
 
 A transient Supabase transport failure (undici `ConnectTimeoutError`, 10s connect timeout to
 `<ref>.supabase.co:443`) on `/audit-logs` surfaced as **403 "Unauthorized access to audit logs"** —
@@ -24,19 +24,32 @@ an authorization verdict for what was actually an unreachable server. Root cause
 `permError` and then fell through to `hasPermission(userPermissions ?? [], …)`, so `null` data was
 read as "no permissions granted".
 
-- `/audit-logs` `+page.server.ts` (load) and `export/+server.ts` (GET) now capture `permError` and
-  fail with **503** ("Could not verify your permissions…") *before* the 403 check, so "could not
-  verify" is never reported as "verified: denied". The fail-closed decision on a *successful* check
-  is unchanged (403), and RLS remains the enforcement layer.
+- **Shared helper** — `$lib/server/services/permissions.ts` now owns the invariant:
+  `verifyPermissions(supabase)` → `{ status: 'verified', permissions }` |
+  `{ status: 'unavailable', error }` (logging `'Failed to load user permissions:'`), plus
+  `verifyPermission(supabase, key)` → `'granted' | 'denied' | 'unavailable'` and
+  `PERMISSIONS_UNAVAILABLE_MESSAGE`. A *successful* check that granted nothing still resolves as
+  `verified` → `[]`, so the fail-closed **403** is unchanged; only a **failed** check becomes
+  **503**. RLS/RPC policies remain the enforcement layer — the guard decides which error the caller
+  sees. Loads use `error(503, …)`, actions `fail(503, …)` with their existing payload key.
+- **Applied everywhere the conflation existed** — the earlier "9 remaining guards" note
+  under-counted: the identical destructure-only-`data` bug sat in **20 route files / 30 guard
+  sites**. All converted: `audit-logs` load + CSV export, `application`, `application/timeline`,
+  `application/[id]` (4), `archive` (load + restore + purge), `client`, `client/[id]`,
+  `files` (2), `files/[id]` (3), `invoices/[id]` (3), `invoices/new` (load + 2),
+  `new-filing` (load + submit), `reports` (load + export), `system/health`, `system/details`,
+  `system/backups` (3), `users` (5), `users/add` (load + invite), `users/[id]`, `users/[id]/+layout`,
+  `users/[id]/permissions` (load + 4). The four boolean local gates (`callerHasPermission` ×2,
+  `requireInvoiceEditor`, `canManageBackups`, `requireManageAccess`) were deleted in favour of the
+  verdict idiom. `api/search` already inspects the error (fails closed to `{ results: [] }`) and was
+  left alone.
 - The `(admin)` layout guard was already correct — it is deliberately **fail-open**
   (`if (!permError && !canAccessRoute(...))`) for exactly this reason, so it does not share the bug.
-- Tests: `page.server.test.ts` (4) and `export/server.test.ts` (5) each gained a "503 not 403 on a
-  transport failure" case built on the real supabase-js error shape
-  (`{ message: 'TypeError: fetch failed', details, hint: '', code: '' }`). Suite 904 green.
-- **Remaining (not yet applied):** 9 further route guards still conflate the two — `reports`,
-  `archive`, `system/health`, `system/details`, `system/backups`, `invoices/new`, `new-filing`,
-  `users/add` destructure only `data` (`const { data: permissions } = …`) and never inspect the
-  error, so a network blip renders a misleading 403 there as well. Mechanical fix.
+- Tests: **+45** — helper `permissions.test.ts` (8), new guard suites for `reports` (6),
+  `archive` (7), `system/health` (3), `system/details` (2), `system/backups` (5), `new-filing` (6),
+  and 503 cases added to `invoices/new` (4) and `users/add` (4), all built on the real supabase-js
+  error shape (`{ message: 'TypeError: fetch failed', details, hint: '', code: '' }`).
+  Suite **949 green**; `svelte-check` 0 errors.
 
 ### Audit-log rich filter surface (2026-09-17)
 
@@ -289,8 +302,5 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
 
 - CI/CD (GitHub Actions → Vercel).
 - E2E (Playwright) coverage; WCAG 2.2 AA audit; performance tuning; production monitoring.
-- Extend the 503-vs-403 permission-guard fix to the 9 remaining route guards (`reports`,
-  `archive`, `system/health`, `system/details`, `system/backups`, `invoices/new`, `new-filing`,
-  `users/add`) — they still report a transport failure as 403.
-- (Optional) scrub the already-saved tainted row(s) in `client_profiles` / `ip_applications`,
-  and extend the injection guard to staged `file.name` values.
+- Extend the injection guard to staged `file.name` values (already-saved tainted rows in
+  `client_profiles` / `ip_applications` were optionally scrubbed).

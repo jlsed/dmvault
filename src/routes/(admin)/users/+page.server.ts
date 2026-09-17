@@ -13,7 +13,10 @@ import {
 } from '$lib/server/queries/users';
 import { canGovernTarget, roleGovernanceDenial } from '$lib/features/users/profile';
 import { getUserDisplayName, getUserStatus } from '$lib/features/users/types';
-import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { insertAuditLog } from '$lib/server/services/audit';
 import {
@@ -24,15 +27,6 @@ import { sendInviteEmail, sendPasswordResetEmail } from '$lib/server/services/em
 import { formatName } from '$lib/utils/formatter';
 
 const UserIdSchema = z.uuid();
-
-/** Re-checks a permission inside every action (load's gates are not enough). */
-async function callerHasPermission(
-	supabase: SupabaseClient,
-	key: Parameters<typeof hasPermission>[1]
-): Promise<boolean> {
-	const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-	return hasPermission(permissions ?? [], key);
-}
 
 /** Caller display name for audit entries (falls back to the session email). */
 async function resolveActorName(
@@ -120,7 +114,11 @@ export const actions = {
 	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { statusError: 'Unauthorized.' });
-		if (!(await callerHasPermission(supabase, 'users.archive'))) {
+		const verdict = await verifyPermission(supabase, 'users.archive');
+		if (verdict === 'unavailable') {
+			return fail(503, { statusError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { statusError: 'You do not have permission to archive users.' });
 		}
 
@@ -210,7 +208,11 @@ export const actions = {
 	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { roleError: 'Unauthorized.' });
-		if (!(await callerHasPermission(supabase, 'users.edit'))) {
+		const verdict = await verifyPermission(supabase, 'users.edit');
+		if (verdict === 'unavailable') {
+			return fail(503, { roleError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { roleError: 'You do not have permission to edit users.' });
 		}
 
@@ -303,7 +305,11 @@ export const actions = {
 	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { resetError: 'Unauthorized.' });
-		if (!(await callerHasPermission(supabase, 'users.reset_password'))) {
+		const verdict = await verifyPermission(supabase, 'users.reset_password');
+		if (verdict === 'unavailable') {
+			return fail(503, { resetError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { resetError: 'You do not have permission to reset user passwords.' });
 		}
 
@@ -384,7 +390,11 @@ export const actions = {
 	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { inviteError: 'Unauthorized.' });
-		if (!(await callerHasPermission(supabase, 'users.create'))) {
+		const verdict = await verifyPermission(supabase, 'users.create');
+		if (verdict === 'unavailable') {
+			return fail(503, { inviteError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { inviteError: 'You do not have permission to invite users.' });
 		}
 
@@ -472,7 +482,11 @@ export const actions = {
 	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { deleteError: 'Unauthorized.' });
-		if (!(await callerHasPermission(supabase, 'users.delete'))) {
+		const verdict = await verifyPermission(supabase, 'users.delete');
+		if (verdict === 'unavailable') {
+			return fail(503, { deleteError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { deleteError: 'You do not have permission to delete users.' });
 		}
 

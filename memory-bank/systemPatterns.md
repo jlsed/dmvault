@@ -535,6 +535,17 @@ feature folder (`features/files/crypto/`), not in a global services folder.
 - Parameterized queries only (Supabase client handles this)
 - No `SECURITY DEFINER` without pinned `search_path`
 - No hardcoded secrets or peppers in source code
+- **Permission guards (503 ≠ 403)**: every `api.get_my_permissions()` gate goes through
+  `$lib/server/services/permissions.ts` — `verifyPermissions` (full set) / `verifyPermission`
+  (single key) / `PERMISSIONS_UNAVAILABLE_MESSAGE`. Why: guards used to destructure only `data`
+  (`const { data: permissions } = …`), so a transport failure (undici `ConnectTimeoutError`, DNS
+  blip, PostgREST 5xx) resolved `data: null` and read as "verified: denied" — a **403** for an
+  unreachable server, which hides the real cause from whoever is on call. Rule: a *successful*
+  check that granted nothing still fails closed (**403**); only a *failed* check becomes **503**
+  (honest and retryable). Loads call `error(503, …)`, actions `return fail(503, …)` with their
+  existing payload key. The `(admin)` layout guard stays deliberately **fail-open**
+  (`if (!permError && !canAccessRoute(...))`) so a blip cannot lock every user out. RLS/RPC policies
+  remain the enforcement layer — the guard only decides which error the caller sees.
 - **Input-injection guard**: reject HTML/script markup in free-text fields at the boundary.
   Svelte auto-escapes output (no `{@html}` anywhere), but hostile input is still blocked and
   audited via `$lib/utils/input-injection.ts` (`containsMarkup` / `markupKind` /

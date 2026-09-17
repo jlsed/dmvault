@@ -11,7 +11,10 @@ import {
 	computeClientChanges,
 	payloadToEditData
 } from '$lib/features/clients/utils';
-import { hasPermission } from '$lib/constants/permissions';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { fetchClientApplications } from '$lib/server/queries/applications';
 import { formatName } from '$lib/utils/formatter';
@@ -67,8 +70,11 @@ export const actions = {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { saveError: 'Unauthorized.' });
 
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'clients.edit')) {
+		const verdict = await verifyPermission(supabase, 'clients.edit');
+		if (verdict === 'unavailable') {
+			return fail(503, { saveError: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { saveError: 'You do not have permission to edit client profiles.' });
 		}
 

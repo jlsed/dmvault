@@ -5,6 +5,10 @@ import { UpdateCompanySettingsSchema } from '$lib/features/settings/types';
 import { computeSettingsChanges, extractSettingsFields } from '$lib/features/settings/helpers';
 import { fetchCompanySettings, fetchCompanySettingsHistory } from '$lib/server/queries/settings';
 import { insertAuditLog } from '$lib/server/services/audit';
+import {
+	PERMISSIONS_UNAVAILABLE_MESSAGE,
+	verifyPermission
+} from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
 
 export const load = (async ({ parent, locals: { supabase } }) => {
@@ -35,8 +39,11 @@ export const actions = {
 		if (!session) return fail(401, { message: 'Unauthorized' });
 
 		// Re-check inside the action, load's gates are not enough.
-		const { data: permissions } = await supabase.schema('api').rpc('get_my_permissions');
-		if (!hasPermission(permissions ?? [], 'settings.company')) {
+		const verdict = await verifyPermission(supabase, 'settings.company');
+		if (verdict === 'unavailable') {
+			return fail(503, { message: PERMISSIONS_UNAVAILABLE_MESSAGE });
+		}
+		if (verdict === 'denied') {
 			return fail(403, { message: 'Only System Admins can update company settings.' });
 		}
 
