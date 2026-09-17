@@ -7,14 +7,19 @@ import {
 	fetchRolesWithPermissions,
 	fetchUserProfileDetail,
 	fetchUsers,
+	isRootUser,
 	parseUserQuery,
 	PAGE_SIZE
 } from '$lib/server/queries/users';
-import { canEditTargetRole } from '$lib/features/users/profile';
+import { canGovernTarget, roleGovernanceDenial } from '$lib/features/users/profile';
 import { getUserDisplayName, getUserStatus } from '$lib/features/users/types';
 import { hasPermission } from '$lib/constants/permissions';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { insertAuditLog } from '$lib/server/services/audit';
+import {
+	GOVERNANCE_STEP_UP_DENIAL,
+	hasFreshGovernanceStepUp
+} from '$lib/server/services/governance';
 import { sendInviteEmail, sendPasswordResetEmail } from '$lib/server/services/email';
 import { formatName } from '$lib/utils/formatter';
 
@@ -84,6 +89,7 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 			filters: params,
 			roles,
 			availableRoles,
+			isRoot: await isRootUser(supabase),
 			error: null
 		};
 	} catch {
@@ -93,6 +99,7 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 			filters: params,
 			roles: [],
 			availableRoles: [],
+			isRoot: false,
 			error:
 				'We encountered an error while fetching data. The server might be temporarily unavailable. Please refresh the page.'
 		};
@@ -105,7 +112,12 @@ export const actions = {
 	 * gate; an admin can never archive their OWN account (lockout guard).
 	 * Audit-logged, mirrors the profile page's setUserStatus action.
 	 */
-	setUserStatus: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+	setUserStatus: async ({
+		request,
+		cookies,
+		locals: { supabase, safeGetSession },
+		getClientAddress
+	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { statusError: 'Unauthorized.' });
 		if (!(await callerHasPermission(supabase, 'users.archive'))) {
@@ -125,6 +137,25 @@ export const actions = {
 
 		const target = await fetchUserProfileDetail(supabase, userId.data);
 		if (!target) return fail(404, { statusError: 'User not found.' });
+
+		// System Admin immunity (D9/I10): only Root may change a System
+		// Admin's status (archive or restore).
+		const isSystemAdmin = target.role === 'System Admin';
+		if (isSystemAdmin) {
+			if (!(await isRootUser(supabase))) {
+				return fail(403, {
+					statusError: isActive
+						? 'Only the Root account can restore a System Admin.'
+						: 'Only the Root account can archive a System Admin.'
+				});
+			}
+			// RC-3/I5: Root ARCHIVING a System Admin needs a fresh step-up.
+			// Restore is not a demote/remove action, so it is not gated.
+			if (!isActive && !hasFreshGovernanceStepUp(session.user.id, cookies)) {
+				return fail(403, { statusError: GOVERNANCE_STEP_UP_DENIAL });
+			}
+		}
+
 		if (target.is_active === isActive) {
 			return { success: true, changed: false };
 		}
@@ -149,7 +180,11 @@ export const actions = {
 			details: `${actor.name} ${isActive ? 'restored' : 'archived'} account ${getUserDisplayName(target)} (${target.email ?? userId.data})`,
 			severityLevel: isActive ? 'notice' : 'warning',
 			ipAddress: clientIp(getClientAddress),
-			eventType: isActive ? 'Restored Account' : 'Archived Account',
+			eventType: isActive
+				? 'Restored Account'
+				: isSystemAdmin
+					? 'Root Archived Account'
+					: 'Archived Account',
 			changes: {
 				'Account Status': {
 					old: target.is_active ? 'Active' : 'Archived',
@@ -167,7 +202,12 @@ export const actions = {
 	 * role, and a System Admin can never change their OWN role (self-demotion
 	 * lockout guard). Audit-logged with the old → new role diff.
 	 */
-	changeRole: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+	changeRole: async ({
+		request,
+		cookies,
+		locals: { supabase, safeGetSession },
+		getClientAddress
+	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { roleError: 'Unauthorized.' });
 		if (!(await callerHasPermission(supabase, 'users.edit'))) {
@@ -186,19 +226,23 @@ export const actions = {
 		if (!target) return fail(404, { roleError: 'User not found.' });
 
 		const actor = await resolveActorName(supabase, session.user.email);
+		const viewer = { id: session.user.id, role: actor.role, isRoot: await isRootUser(supabase) };
+		const targetView = { id: target.user_id, role: target.role };
 
-		// Role-change rules: System Admin only, never their own account.
-		if (!canEditTargetRole({ id: session.user.id, role: actor.role }, target.user_id)) {
-			return fail(403, {
-				roleError:
-					session.user.id === target.user_id
-						? 'You cannot change your own role.'
-						: 'Only System Admins can change user roles.'
-			});
+		// Governance rules (D9/I10): only Root governs a System Admin target;
+		// System Admins govern non-admin roles; never your own account.
+		if (!canGovernTarget(viewer, targetView)) {
+			return fail(403, { roleError: roleGovernanceDenial(viewer, targetView) });
 		}
 
 		if (target.role === nextRole) {
 			return { success: true, changed: false };
+		}
+
+		// RC-3/I5: Root demoting a System Admin needs a fresh step-up.
+		const governingSystemAdmin = viewer.isRoot && target.role === 'System Admin';
+		if (governingSystemAdmin && !hasFreshGovernanceStepUp(session.user.id, cookies)) {
+			return fail(403, { roleError: GOVERNANCE_STEP_UP_DENIAL });
 		}
 
 		// The role must exist; otherwise the profile write fails on the FK.
@@ -229,7 +273,7 @@ export const actions = {
 			details: `${actor.name} changed role of ${getUserDisplayName(target)} (${target.email ?? userId.data}) from ${target.role} to ${nextRole}`,
 			severityLevel: 'warning',
 			ipAddress: clientIp(getClientAddress),
-			eventType: 'Edited Account',
+			eventType: governingSystemAdmin ? 'Root Demoted Account' : 'Edited Account',
 			changes: { Role: { old: target.role, new: nextRole } }
 		});
 
@@ -422,6 +466,7 @@ export const actions = {
 	 */
 	deleteUser: async ({
 		request,
+		cookies,
 		locals: { supabase, safeGetSession },
 		getClientAddress
 	}) => {
@@ -446,6 +491,21 @@ export const actions = {
 
 		const target = await fetchUserProfileDetail(supabase, userId.data);
 		if (!target) return fail(404, { deleteError: 'User not found.' });
+
+		// System Admin immunity (D9/I10): only Root may delete a System Admin.
+		const isSystemAdmin = target.role === 'System Admin';
+		if (isSystemAdmin) {
+			if (!(await isRootUser(supabase))) {
+				return fail(403, {
+					deleteError: 'Only the Root account can delete a System Admin.'
+				});
+			}
+			// RC-3/I5: Root deleting a System Admin needs a fresh step-up.
+			if (!hasFreshGovernanceStepUp(session.user.id, cookies)) {
+				return fail(403, { deleteError: GOVERNANCE_STEP_UP_DENIAL });
+			}
+		}
+
 		if (target.is_active) {
 			return fail(400, {
 				deleteError: 'Archive this account before deleting it.'
@@ -472,9 +532,9 @@ export const actions = {
 			details: `${actor.name} permanently deleted the account of ${deletedName} (${target.email ?? userId.data})`,
 			severityLevel: 'danger',
 			ipAddress: clientIp(getClientAddress),
-			eventType: 'Deleted Account',
+			eventType: isSystemAdmin ? 'Root Deleted Account' : 'Deleted Account',
 			changes: {
-				'Account': { old: deletedName, new: 'N/A' }
+				Account: { old: deletedName, new: 'N/A' }
 			}
 		});
 

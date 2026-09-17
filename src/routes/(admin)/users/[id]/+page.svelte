@@ -10,7 +10,8 @@
 	import { getUserDisplayName } from '$lib/features/users/types';
 	import {
 		buildUserEditData,
-		canEditTargetRole,
+		canGovernStatus,
+		canGovernTarget,
 		editDataToPayload,
 		isUserEditDirty,
 		validateUserEditData,
@@ -30,7 +31,10 @@
 	const displayName = $derived(getUserDisplayName(target));
 	const isSelf = $derived(data.viewer.id === target.user_id);
 	const roleEditable = $derived(
-		canEditTargetRole({ id: data.viewer.id, role: data.viewer.role }, target.user_id)
+		canGovernTarget(
+			{ id: data.viewer.id, role: data.viewer.role, isRoot: data.viewer.isRoot },
+			{ id: target.user_id, role: target.role }
+		)
 	);
 
 	// ─── Edit state ─────────────────────────────────────────────────────────
@@ -191,7 +195,7 @@
 				Edit Profile
 			</Button>
 
-			{#if data.can.archive && !isSelf}
+			{#if data.can.archive && canGovernStatus(data.viewer, { id: target.user_id, role: target.role })}
 				<Button
 					variant="outline"
 					size="sm"

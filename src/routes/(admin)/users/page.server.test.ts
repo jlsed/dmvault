@@ -1,11 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
 
-const { generateLink, sendPasswordResetEmail, sendInviteEmail, deleteUser } = vi.hoisted(() => ({
+const {
+	generateLink,
+	sendPasswordResetEmail,
+	sendInviteEmail,
+	deleteUser,
+	hasFreshGovernanceStepUp
+} = vi.hoisted(() => ({
 	generateLink: vi.fn(),
 	sendPasswordResetEmail: vi.fn(),
 	sendInviteEmail: vi.fn(),
-	deleteUser: vi.fn()
+	deleteUser: vi.fn(),
+	hasFreshGovernanceStepUp: vi.fn()
 }));
 
 vi.mock('$lib/server/supabase/admin', () => ({
@@ -13,6 +20,11 @@ vi.mock('$lib/server/supabase/admin', () => ({
 }));
 
 vi.mock('$lib/server/services/email', () => ({ sendPasswordResetEmail, sendInviteEmail }));
+
+vi.mock('$lib/server/services/governance', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/server/services/governance')>();
+	return { ...actual, hasFreshGovernanceStepUp };
+});
 
 const ADMIN_ID = 'a47ac10b-58cc-4372-a567-0e02b2c3d499';
 const TARGET_ID = 'b47ac10b-58cc-4372-a567-0e02b2c3d401';
@@ -44,13 +56,15 @@ interface MockOptions {
 	actorRole?: string;
 	target?: ReturnType<typeof makeTarget> | null;
 	updateError?: { message: string } | null;
+	isRoot?: boolean;
 }
 
 const makeSupabase = ({
 	permissions = [],
 	actorRole = 'System Admin',
 	target = makeTarget(),
-	updateError = null
+	updateError = null,
+	isRoot = false
 }: MockOptions = {}) => {
 	const updateEq = vi.fn().mockResolvedValue({ error: updateError });
 	const update = vi.fn(() => ({ eq: updateEq }));
@@ -70,6 +84,7 @@ const makeSupabase = ({
 		}
 		if (fn === 'get_user_profile_detail') return Promise.resolve({ data: target });
 		if (fn === 'list_roles_with_permissions') return Promise.resolve({ data: ROLE_CATALOG });
+		if (fn === 'is_root') return Promise.resolve({ data: isRoot });
 		return Promise.resolve({ data: null });
 	});
 	const schema = vi.fn(() => ({ rpc, from }));
@@ -100,6 +115,7 @@ const makeActionContext = (
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	hasFreshGovernanceStepUp.mockReturnValue(true);
 });
 
 describe('setUserStatus action', () => {
@@ -175,6 +191,62 @@ describe('setUserStatus action', () => {
 		expect(result).toMatchObject({ success: true, changed: false });
 		expect(update).not.toHaveBeenCalled();
 	});
+
+	it('blocks a non-root from archiving a System Admin (D9/I10)', async () => {
+		const { supabase, update } = makeSupabase({
+			permissions: ['users.archive'],
+			target: makeTarget({ role: 'System Admin' })
+		});
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('lets Root archive a System Admin', async () => {
+		const { supabase, update, insert } = makeSupabase({
+			permissions: ['users.archive'],
+			isRoot: true,
+			target: makeTarget({ role: 'System Admin' })
+		});
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
+		);
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(update).toHaveBeenCalledWith({ is_active: false });
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({ event_type: 'Root Archived Account', severity_level: 'warning' })
+		);
+	});
+
+	it('blocks Root archiving a System Admin without a fresh step-up (RC-3/I5)', async () => {
+		hasFreshGovernanceStepUp.mockReturnValue(false);
+		const { supabase, update } = makeSupabase({
+			permissions: ['users.archive'],
+			isRoot: true,
+			target: makeTarget({ role: 'System Admin' })
+		});
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('does not require step-up for Root to restore a System Admin', async () => {
+		hasFreshGovernanceStepUp.mockReturnValue(false);
+		const { supabase, update } = makeSupabase({
+			permissions: ['users.archive'],
+			isRoot: true,
+			target: makeTarget({ role: 'System Admin', is_active: false })
+		});
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'active' }), supabase) as never
+		);
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(update).toHaveBeenCalledWith({ is_active: true });
+	});
 });
 
 describe('changeRole action', () => {
@@ -239,6 +311,57 @@ describe('changeRole action', () => {
 				changes: { Role: { old: 'Encoder', new: 'User Admin' } }
 			})
 		);
+	});
+
+	it('blocks a non-root System Admin from demoting another System Admin', async () => {
+		const { supabase, update } = makeSupabase({
+			permissions: ['users.edit'],
+			actorRole: 'System Admin',
+			target: makeTarget({ role: 'System Admin' })
+		});
+		const result = await actions.changeRole(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, role: 'Encoder' }), supabase) as never
+		);
+		expect(result).toMatchObject({
+			status: 403,
+			data: { roleError: "Only the Root account can change a System Admin's role." }
+		});
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('lets Root demote a System Admin', async () => {
+		const { supabase, update, insert } = makeSupabase({
+			permissions: ['users.edit'],
+			actorRole: 'System Admin',
+			isRoot: true,
+			target: makeTarget({ role: 'System Admin' })
+		});
+		const result = await actions.changeRole(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, role: 'Encoder' }), supabase) as never
+		);
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(update).toHaveBeenCalledWith({ role: 'Encoder' });
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({
+				event_type: 'Root Demoted Account',
+				changes: { Role: { old: 'System Admin', new: 'Encoder' } }
+			})
+		);
+	});
+
+	it('blocks Root demoting a System Admin without a fresh step-up (RC-3/I5)', async () => {
+		hasFreshGovernanceStepUp.mockReturnValue(false);
+		const { supabase, update } = makeSupabase({
+			permissions: ['users.edit'],
+			actorRole: 'System Admin',
+			isRoot: true,
+			target: makeTarget({ role: 'System Admin' })
+		});
+		const result = await actions.changeRole(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, role: 'Encoder' }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(update).not.toHaveBeenCalled();
 	});
 });
 
@@ -569,5 +692,59 @@ describe('deleteUser action', () => {
 
 		expect(result).toMatchObject({ status: 500 });
 		expect(insert).not.toHaveBeenCalled();
+	});
+
+	it('blocks a non-root from deleting a System Admin (D9/I10)', async () => {
+		const { supabase } = makeSupabase({
+			permissions: ['users.delete'],
+			target: makeTarget({ role: 'System Admin', is_active: false })
+		});
+		const result = await actions.deleteUser(
+			makeActionContext(
+				makeRequest({ user_id: TARGET_ID, confirmation: 'DELETE' }),
+				supabase
+			) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(deleteUser).not.toHaveBeenCalled();
+	});
+
+	it('lets Root delete an archived System Admin', async () => {
+		const { supabase, insert } = makeSupabase({
+			permissions: ['users.delete'],
+			isRoot: true,
+			target: makeTarget({ role: 'System Admin', is_active: false })
+		});
+		deleteUser.mockResolvedValue({ error: null });
+
+		const result = await actions.deleteUser(
+			makeActionContext(
+				makeRequest({ user_id: TARGET_ID, confirmation: 'DELETE' }),
+				supabase
+			) as never
+		);
+
+		expect(result).toMatchObject({ success: true });
+		expect(deleteUser).toHaveBeenCalledWith(TARGET_ID);
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({ event_type: 'Root Deleted Account', severity_level: 'danger' })
+		);
+	});
+
+	it('blocks Root deleting a System Admin without a fresh step-up (RC-3/I5)', async () => {
+		hasFreshGovernanceStepUp.mockReturnValue(false);
+		const { supabase } = makeSupabase({
+			permissions: ['users.delete'],
+			isRoot: true,
+			target: makeTarget({ role: 'System Admin', is_active: false })
+		});
+		const result = await actions.deleteUser(
+			makeActionContext(
+				makeRequest({ user_id: TARGET_ID, confirmation: 'DELETE' }),
+				supabase
+			) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(deleteUser).not.toHaveBeenCalled();
 	});
 });

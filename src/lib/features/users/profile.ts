@@ -183,14 +183,67 @@ export function isUserEditDirty(original: UserEditData, current: UserEditData): 
 	);
 }
 
-// ─── Role-edit guard rules (user decision, server-enforced) ────────────────
+// ─── Role/status governance guard (D9/I10: System Admin immunity, RC-1) ────
+
+export interface RoleGovernanceViewer {
+	id: string;
+	role: string;
+	isRoot: boolean;
+}
+
+export interface RoleGovernanceTarget {
+	id: string;
+	role: string;
+}
 
 /**
- * Only System Admins may change ANY user's role; a System Admin can never
- * change their OWN role (self-demotion lockout guard). Pure.
+ * Whether the viewer may CHANGE the target's role. Pure and target-role
+ * aware (D9/I10):
+ * - no one may govern themselves (self-demotion lockout),
+ * - Root may govern any other account, including System Admins,
+ * - a System Admin may govern non-admin accounts but NOT other System Admins.
+ * Promotion (granting System Admin) is unchanged: a non-admin target is still
+ * governable by a System Admin.
  */
-export function canEditTargetRole(viewer: { id: string; role: string }, targetId: string): boolean {
-	return viewer.role === 'System Admin' && viewer.id !== targetId;
+export function canGovernTarget(
+	viewer: RoleGovernanceViewer,
+	target: RoleGovernanceTarget
+): boolean {
+	if (viewer.id === target.id) return false;
+	if (viewer.isRoot) return true;
+	return viewer.role === 'System Admin' && target.role !== 'System Admin';
+}
+
+/**
+ * Human denial message for when `canGovernTarget` returns false. Pure; called
+ * only on the denial path, so it reasons from failure rather than allowance.
+ */
+export function roleGovernanceDenial(
+	viewer: RoleGovernanceViewer,
+	target: RoleGovernanceTarget
+): string {
+	if (viewer.id === target.id) return 'You cannot change your own role.';
+	if (target.role === 'System Admin') {
+		return "Only the Root account can change a System Admin's role.";
+	}
+	return 'Only System Admins can change user roles.';
+}
+
+/**
+ * Whether the viewer may archive/restore or delete the target's account
+ * (D9/I10). This is the immunity half of the archive/delete rule — the
+ * caller's `users.archive` / `users.delete` permission is checked separately.
+ * Unlike `canGovernTarget` (role changes are System-Admin-only), status/delete
+ * permissions are granted per user, so any permitted actor may govern a
+ * non-admin target; only Root may govern a System Admin.
+ */
+export function canGovernStatus(
+	viewer: RoleGovernanceViewer,
+	target: RoleGovernanceTarget
+): boolean {
+	if (viewer.id === target.id) return false;
+	if (viewer.isRoot) return true;
+	return target.role !== 'System Admin';
 }
 
 // ─── Activity grouping ──────────────────────────────────────────────────────

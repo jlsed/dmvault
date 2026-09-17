@@ -159,7 +159,10 @@ export function applyUserQuery(users: AdminUser[], params: UserQueryParams): Use
 	return { users: sorted.slice(from, from + PAGE_SIZE), totalCount, pageCount };
 }
 
-/** Fetches the full staff directory via the guarded `api.list_users` RPC. */
+/**
+ * Fetches the staff directory via the guarded `api.list_users` RPC. Root is
+ * excluded by the RPC itself (RC-2/D7), so it never reaches the /users table.
+ */
 export async function fetchUsers(supabase: SupabaseClient): Promise<AdminUser[]> {
 	const { data, error } = await supabase.schema('api').rpc('list_users');
 
@@ -169,6 +172,21 @@ export async function fetchUsers(supabase: SupabaseClient): Promise<AdminUser[]>
 	}
 
 	return parseUserRows(data ?? []);
+}
+
+/**
+ * Resolves whether the signed-in caller is the Root account via the
+ * `api.is_root()` oracle (RLS self-only SELECT on `private.root_accounts`).
+ * Fail-closed: any query error resolves to false so a transient failure can
+ * never grant governance powers.
+ */
+export async function isRootUser(supabase: SupabaseClient): Promise<boolean> {
+	const { data, error } = await supabase.schema('api').rpc('is_root');
+	if (error) {
+		console.error('Failed to resolve root status:', error);
+		return false;
+	}
+	return data === true;
 }
 
 /** Fetches roles with their preset permissions for the invite form's role cards. */
@@ -310,8 +328,9 @@ export async function fetchAccessRoles(
 
 /**
  * Fetches the profile-page target via the guarded `api.get_user_profile_detail`
- * RPC (users.view). Returns null when the target does not exist OR the caller
- * lacks the gate (the RPC returns NULL either way — no existence leak).
+ * RPC (users.view). Returns null when the target does not exist, the caller
+ * lacks the gate, or the target is Root and the caller is not Root (the RPC
+ * returns NULL either way — no existence leak, RC-2/D7).
  */
 export async function fetchUserProfileDetail(
 	supabase: SupabaseClient,

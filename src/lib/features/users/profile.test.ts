@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildUserEditData,
-	canEditTargetRole,
+	canGovernStatus,
+	canGovernTarget,
 	combineUserPhone,
 	computeUserChanges,
 	editDataToPayload,
@@ -11,6 +12,7 @@ import {
 	isUserEditDirty,
 	isValidUserPhone,
 	parseUserPhone,
+	roleGovernanceDenial,
 	validateUserEditData,
 	validateUserField
 } from './profile';
@@ -230,17 +232,133 @@ describe('isUserEditDirty', () => {
 	});
 });
 
-describe('canEditTargetRole', () => {
-	it('lets a System Admin edit another user’s role', () => {
-		expect(canEditTargetRole({ id: 'admin-1', role: 'System Admin' }, 'user-2')).toBe(true);
+describe('canGovernTarget', () => {
+	it('lets a System Admin govern a non-admin target', () => {
+		expect(
+			canGovernTarget(
+				{ id: 'admin-1', role: 'System Admin', isRoot: false },
+				{ id: 'user-2', role: 'Encoder' }
+			)
+		).toBe(true);
 	});
 
-	it('blocks a System Admin from changing their own role', () => {
-		expect(canEditTargetRole({ id: 'admin-1', role: 'System Admin' }, 'admin-1')).toBe(false);
+	it('blocks a System Admin from governing another System Admin (D9)', () => {
+		expect(
+			canGovernTarget(
+				{ id: 'admin-1', role: 'System Admin', isRoot: false },
+				{ id: 'admin-2', role: 'System Admin' }
+			)
+		).toBe(false);
 	});
 
-	it('blocks non-System-Admins from changing roles', () => {
-		expect(canEditTargetRole({ id: 'ua-1', role: 'User Admin' }, 'user-2')).toBe(false);
+	it('lets Root govern another System Admin', () => {
+		expect(
+			canGovernTarget(
+				{ id: 'root-1', role: 'System Admin', isRoot: true },
+				{ id: 'admin-2', role: 'System Admin' }
+			)
+		).toBe(true);
+	});
+
+	it('blocks self-governance even for Root', () => {
+		expect(
+			canGovernTarget(
+				{ id: 'root-1', role: 'System Admin', isRoot: true },
+				{ id: 'root-1', role: 'System Admin' }
+			)
+		).toBe(false);
+	});
+
+	it('blocks non-System-Admins from governing anyone', () => {
+		expect(
+			canGovernTarget(
+				{ id: 'ua-1', role: 'User Admin', isRoot: false },
+				{ id: 'user-2', role: 'Encoder' }
+			)
+		).toBe(false);
+	});
+});
+
+describe('roleGovernanceDenial', () => {
+	it('explains self-governance', () => {
+		expect(
+			roleGovernanceDenial(
+				{ id: 'a', role: 'System Admin', isRoot: false },
+				{ id: 'a', role: 'System Admin' }
+			)
+		).toBe('You cannot change your own role.');
+	});
+
+	it('explains System Admin immunity', () => {
+		expect(
+			roleGovernanceDenial(
+				{ id: 'a', role: 'System Admin', isRoot: false },
+				{ id: 'b', role: 'System Admin' }
+			)
+		).toBe("Only the Root account can change a System Admin's role.");
+	});
+
+	it('explains a non-admin denial', () => {
+		expect(
+			roleGovernanceDenial(
+				{ id: 'a', role: 'User Admin', isRoot: false },
+				{ id: 'b', role: 'Encoder' }
+			)
+		).toBe('Only System Admins can change user roles.');
+	});
+});
+
+describe('canGovernStatus', () => {
+	it('lets Root archive or delete another System Admin', () => {
+		expect(
+			canGovernStatus(
+				{ id: 'root-1', role: 'System Admin', isRoot: true },
+				{ id: 'admin-2', role: 'System Admin' }
+			)
+		).toBe(true);
+	});
+
+	it('blocks self-governance even for Root', () => {
+		expect(
+			canGovernStatus(
+				{ id: 'root-1', role: 'System Admin', isRoot: true },
+				{ id: 'root-1', role: 'System Admin' }
+			)
+		).toBe(false);
+	});
+
+	it('blocks any non-root actor from governing a System Admin', () => {
+		expect(
+			canGovernStatus(
+				{ id: 'admin-1', role: 'System Admin', isRoot: false },
+				{ id: 'admin-2', role: 'System Admin' }
+			)
+		).toBe(false);
+	});
+
+	it('lets any permitted actor govern a non-admin target', () => {
+		// Unlike canGovernTarget, status/delete are not System-Admin-only.
+		expect(
+			canGovernStatus(
+				{ id: 'ua-1', role: 'User Admin', isRoot: false },
+				{ id: 'user-2', role: 'Encoder' }
+			)
+		).toBe(true);
+		expect(
+			canGovernStatus(
+				{ id: 'admin-1', role: 'System Admin', isRoot: false },
+				{ id: 'user-2', role: 'Encoder' }
+			)
+		).toBe(true);
+	});
+
+	it('blocks self-governance for non-admin actors too', () => {
+		expect(
+			canGovernStatus(
+				{ id: 'ua-1', role: 'User Admin', isRoot: false },
+				{ id: 'ua-1', role: 'User Admin' }
+			)
+		).toBe(false);
 	});
 });
 

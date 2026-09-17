@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { LayoutServerLoad } from './$types';
 import { hasPermission } from '$lib/constants/permissions';
-import { fetchUserProfileDetail } from '$lib/server/queries/users';
+import { fetchUserProfileDetail, isRootUser } from '$lib/server/queries/users';
 
 const UserIdSchema = z.uuid();
 
@@ -36,7 +36,8 @@ export const load = (async ({ params, depends, locals: { supabase, safeGetSessio
 		target,
 		viewer: {
 			id: session.user.id,
-			role: (viewer?.role as string | undefined) ?? ''
+			role: (viewer?.role as string | undefined) ?? '',
+			isRoot: await isRootUser(supabase)
 		},
 		can: {
 			edit: hasPermission(granted, 'users.edit'),

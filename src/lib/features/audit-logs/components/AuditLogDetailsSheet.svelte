@@ -6,8 +6,9 @@
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
 	import AuditLogDiffViewer from './AuditLogDiffViewer.svelte';
 	import { formatDate, formatTime } from '$lib/utils/formatter';
-	import { IconMapPin, IconMaximize, IconWorld } from '@tabler/icons-svelte';
+	import { IconCrown, IconMapPin, IconMaximize, IconWorld } from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
+	import { isRootGovernanceEvent } from '../event-types';
 
 	interface Props {
 		log: AuditLog | null;
@@ -158,7 +159,16 @@
 					<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
 						<div>
 							<dt class="text-muted-foreground">Event Type</dt>
-							<dd class="font-medium">{log.event_type}</dd>
+							<dd class="font-medium">
+								{#if isRootGovernanceEvent(log.event_type)}
+									<span class="inline-flex items-center gap-1.5">
+										<IconCrown class="size-4 text-violet-500" />
+										{log.event_type}
+									</span>
+								{:else}
+									{log.event_type}
+								{/if}
+							</dd>
 						</div>
 						<div class="sm:col-span-2">
 							<dt class="text-muted-foreground">Log ID</dt>

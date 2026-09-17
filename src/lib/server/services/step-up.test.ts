@@ -2,7 +2,8 @@ import {
 	EMAIL_MFA_COOKIE_NAME,
 	clearEmailMfaCookie,
 	issueEmailMfaCookie,
-	verifyEmailMfaCookie
+	verifyEmailMfaCookie,
+	verifyFreshEmailMfaCookie
 } from './step-up';
 import type { Cookies } from '@sveltejs/kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +64,34 @@ describe('email step-up cookie', () => {
 
 		vi.setSystemTime(new Date('2026-01-02T00:00:00Z')); // > 12 hours later
 		expect(verifyEmailMfaCookie('user-1', cookies)).toBe(false);
+	});
+
+	it('accepts a cookie as fresh within the governance window', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+
+		const { cookies } = makeCookies();
+		issueEmailMfaCookie('user-1', cookies, false);
+
+		vi.setSystemTime(new Date('2026-01-01T00:09:59Z')); // < 10 minutes later
+		expect(verifyFreshEmailMfaCookie('user-1', cookies)).toBe(true);
+	});
+
+	it('rejects a cookie as stale past the governance window', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+
+		const { cookies } = makeCookies();
+		issueEmailMfaCookie('user-1', cookies, false);
+
+		vi.setSystemTime(new Date('2026-01-01T00:10:01Z')); // > 10 minutes later
+		expect(verifyFreshEmailMfaCookie('user-1', cookies)).toBe(false);
+	});
+
+	it('rejects a fresh check for a mismatched user', () => {
+		const { cookies } = makeCookies();
+		issueEmailMfaCookie('user-1', cookies, false);
+		expect(verifyFreshEmailMfaCookie('user-2', cookies)).toBe(false);
 	});
 
 	it('clearing the cookie invalidates it', () => {

@@ -27,7 +27,7 @@
 		USER_SORTABLE_COLUMN_LABELS,
 		type UserSortColumn
 	} from '$lib/features/users/types';
-	import { canEditTargetRole } from '$lib/features/users/profile';
+	import { canGovernStatus, canGovernTarget } from '$lib/features/users/profile';
 	import { navigating, page } from '$app/state';
 	import { invalidate } from '$app/navigation';
 	import { enhance } from '$app/forms';
@@ -61,6 +61,8 @@
 	const canResetPasswords = $derived(hasPermission(permissions, 'users.reset_password'));
 	const viewerId = $derived(data.user.id);
 	const viewerRole = $derived(data.profile?.role ?? '');
+	const viewerIsRoot = $derived(data.isRoot ?? false);
+	const viewer = $derived({ id: viewerId, role: viewerRole, isRoot: viewerIsRoot });
 
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
 	// True only when leaving this route, search/sort/filter/pagination are
@@ -327,11 +329,11 @@
 						<UserTableRow
 							{user}
 							{canManageAccess}
-							canArchive={canArchiveUsers}
-							canDelete={canDeleteUsers}
+							canArchive={canArchiveUsers && canGovernStatus(viewer, { id: user.user_id, role: user.role })}
+							canDelete={canDeleteUsers && canGovernStatus(viewer, { id: user.user_id, role: user.role })}
 							canResetPassword={canResetPasswords}
 							canInviteAgain={canCreateUser}
-							canChangeRole={canEditTargetRole({ id: viewerId, role: viewerRole }, user.user_id)}
+							canChangeRole={canGovernTarget(viewer, { id: user.user_id, role: user.role })}
 							isSelf={user.user_id === viewerId}
 							onQuickView={(u) => state.openQuickView(u)}
 							onArchive={(u) => state.openArchive(u)}

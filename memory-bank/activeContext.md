@@ -169,8 +169,12 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
   app-level superuser with zero-knowledge preserved (no god key); one-time handover
   bootstrap via service-role runbook; MFA/TOTP mandatory with no bypass; audit append-only
   even for Root. **System Admin immunity (D9)**: no one below Root can demote, archive, or
-  delete a System Admin — Root alone governs admins (RC-1, the first implementation chunk).
-  RC-1…RC-7 not yet implemented.
+  delete a System Admin — Root alone governs admins. **RC-1…RC-7 shipped
+  2026-09-17** (marker + immunity migration `20260917000001_root_account_foundation.sql`;
+  invisible-Root migration `20260917000002_root_account_invisible.sql`; RC-3 adds fresh
+  step-up + distinct root audit events in the `/users` + `/users/[id]` actions; RC-4 one-time
+  bootstrap + `root_account_bootstrap` migration; RC-5 step-up enforcement delivered by RC-3;
+  RC-6 `canGovernStatus` governance UI; RC-7 audit event rendering + docs).
 
 ## Resolved Decisions
 
@@ -186,7 +190,6 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
 
 ## Next Steps
 
-- Root account implementation RC-1…RC-7 (see `memory-bank/rootAccount.md`).
 - CI/CD (GitHub Actions → Vercel).
 - E2E (Playwright) coverage; WCAG 2.2 AA audit; performance tuning; production monitoring.
 - (Optional) scrub the already-saved tainted row(s) in `client_profiles` / `ip_applications`,

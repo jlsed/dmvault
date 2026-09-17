@@ -33,3 +33,7 @@ rust/target/
 # Environement
 /.stfolder
 *.backup
+wipe-data.sql
+bootstrap-root.mjs
+root-bootstrap.mjs
+root-bootstrap.test.mjs

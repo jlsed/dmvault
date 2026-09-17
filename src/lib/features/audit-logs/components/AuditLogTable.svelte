@@ -5,8 +5,9 @@
 	import { Skeleton } from '$lib/shadcn/components/ui/skeleton';
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
 	import { formatTime, formatRelativeTime } from '$lib/utils/formatter';
-	import { IconAlertCircle, IconEye, IconMapPin, IconShieldLock } from '@tabler/icons-svelte';
+	import { IconAlertCircle, IconCrown, IconEye, IconMapPin, IconShieldLock } from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
+	import { isRootGovernanceEvent } from '../event-types';
 
 	interface Props {
 		logs: AuditLog[];
@@ -121,7 +122,16 @@
 						{/if}
 					</Table.Cell>
 					<Table.Cell>
-						<span class="text-sm">{log.event_type}</span>
+						{#if isRootGovernanceEvent(log.event_type)}
+							<span
+								class="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300"
+							>
+								<IconCrown class="size-3.5" />
+								{log.event_type}
+							</span>
+						{:else}
+							<span class="text-sm">{log.event_type}</span>
+						{/if}
 					</Table.Cell>
 					<Table.Cell>
 						<p class="max-w-[400px] truncate text-sm text-muted-foreground">

@@ -9,17 +9,23 @@ import {
 } from '$lib/features/users/types';
 import {
 	buildUserEditData,
-	canEditTargetRole,
+	canGovernTarget,
 	computeUserChanges,
-	groupUserActivity
+	groupUserActivity,
+	roleGovernanceDenial
 } from '$lib/features/users/profile';
 import { hasPermission } from '$lib/constants/permissions';
 import {
 	fetchRolesWithPermissions,
 	fetchUserActivity,
-	fetchUserProfileDetail
+	fetchUserProfileDetail,
+	isRootUser
 } from '$lib/server/queries/users';
 import { insertAuditLog } from '$lib/server/services/audit';
+import {
+	GOVERNANCE_STEP_UP_DENIAL,
+	hasFreshGovernanceStepUp
+} from '$lib/server/services/governance';
 import { formatName } from '$lib/utils/formatter';
 import { firstMarkupField } from '$lib/utils/input-injection';
 
@@ -88,7 +94,13 @@ export const actions = {
 	 * changes here are same-account; the dedicated setUserStatus action
 	 * carries the self-archive guard.
 	 */
-	saveUser: async ({ params, request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+	saveUser: async ({
+		params,
+		request,
+		cookies,
+		locals: { supabase, safeGetSession },
+		getClientAddress
+	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { saveError: 'Unauthorized.' });
 		if (!(await callerHasPermission(supabase, 'users.edit'))) {
@@ -142,16 +154,37 @@ export const actions = {
 			return fail(400, { saveError: `"${markup.field}" contains disallowed HTML/script content.` });
 		}
 
-		// Role-change rules: System Admin only, never their own account.
-		if (payload.role !== target.role) {
-			if (!canEditTargetRole({ id: session.user.id, role: actor.role }, target.user_id)) {
+		// Governance rules (D9/I10): role changes are target-role aware and a
+		// System Admin's status is Root-only. Status reaches saveUser only via
+		// the same-account Account Status select; the DB BEFORE UPDATE trigger
+		// is the second line of enforcement. RC-3/I5 additionally requires a
+		// fresh step-up when Root demotes or archives a System Admin here.
+		let governanceEventType: 'Root Demoted Account' | 'Root Archived Account' | null = null;
+
+		if (payload.role !== target.role || payload.is_active !== target.is_active) {
+			const isRoot = await isRootUser(supabase);
+			const viewer = { id: session.user.id, role: actor.role, isRoot };
+			const targetView = { id: target.user_id, role: target.role };
+
+			if (payload.role !== target.role && !canGovernTarget(viewer, targetView)) {
+				return fail(403, { saveError: roleGovernanceDenial(viewer, targetView) });
+			}
+			if (payload.is_active !== target.is_active && target.role === 'System Admin' && !isRoot) {
 				return fail(403, {
-					saveError:
-						session.user.id === target.user_id
-							? 'You cannot change your own role.'
-							: 'Only System Admins can change user roles.'
+					saveError: payload.is_active
+						? 'Only the Root account can restore a System Admin.'
+						: 'Only the Root account can archive a System Admin.'
 				});
 			}
+
+			const demoting = target.role === 'System Admin' && payload.role !== target.role;
+			const archiving =
+				target.role === 'System Admin' && target.is_active && payload.is_active === false;
+			if ((demoting || archiving) && !hasFreshGovernanceStepUp(session.user.id, cookies)) {
+				return fail(403, { saveError: GOVERNANCE_STEP_UP_DENIAL });
+			}
+			if (demoting) governanceEventType = 'Root Demoted Account';
+			else if (archiving) governanceEventType = 'Root Archived Account';
 		}
 
 		const changes = computeUserChanges(buildUserEditData(target), {
@@ -192,9 +225,9 @@ export const actions = {
 			actorId: session.user.id,
 			details: `${actor.name} edited account ${getUserDisplayName(target)} (${target.email ?? userId.data})`,
 			changes,
-			severityLevel: 'notice',
+			severityLevel: governanceEventType ? 'warning' : 'notice',
 			ipAddress,
-			eventType: 'Edited Account'
+			eventType: governanceEventType ?? 'Edited Account'
 		});
 
 		return { success: true, changed: true };
@@ -208,6 +241,7 @@ export const actions = {
 	setUserStatus: async ({
 		params,
 		request,
+		cookies,
 		locals: { supabase, safeGetSession },
 		getClientAddress
 	}) => {
@@ -230,6 +264,25 @@ export const actions = {
 
 		const target = await fetchUserProfileDetail(supabase, userId.data);
 		if (!target) return fail(404, { statusError: 'User not found.' });
+
+		// System Admin immunity (D9/I10): only Root may change a System
+		// Admin's status (archive or restore).
+		const isSystemAdmin = target.role === 'System Admin';
+		if (isSystemAdmin) {
+			if (!(await isRootUser(supabase))) {
+				return fail(403, {
+					statusError: isActive
+						? 'Only the Root account can restore a System Admin.'
+						: 'Only the Root account can archive a System Admin.'
+				});
+			}
+			// RC-3/I5: Root ARCHIVING a System Admin needs a fresh step-up.
+			// Restore is not a demote/remove action, so it is not gated.
+			if (!isActive && !hasFreshGovernanceStepUp(session.user.id, cookies)) {
+				return fail(403, { statusError: GOVERNANCE_STEP_UP_DENIAL });
+			}
+		}
+
 		if (target.is_active === isActive) {
 			return { success: true, changed: false };
 		}
@@ -253,7 +306,11 @@ export const actions = {
 			details: `${actor.name} ${isActive ? 'restored' : 'archived'} account ${getUserDisplayName(target)} (${target.email ?? userId.data})`,
 			severityLevel: isActive ? 'notice' : 'warning',
 			ipAddress: clientIp(getClientAddress),
-			eventType: isActive ? 'Restored Account' : 'Archived Account',
+			eventType: isActive
+				? 'Restored Account'
+				: isSystemAdmin
+					? 'Root Archived Account'
+					: 'Archived Account',
 			changes: {
 				'Account Status': {
 					old: target.is_active ? 'Active' : 'Archived',

@@ -430,8 +430,8 @@ Other rune rules (from svelte-core-bestpractices):
 
 ## Root Account (Governance Authority)
 
-Designed 2026-09-17 — full spec in `memory-bank/rootAccount.md` (RC-1…RC-7, not yet
-implemented). Pattern summary:
+Designed 2026-09-17 — full spec in `memory-bank/rootAccount.md` (RC-1…RC-7
+implemented 2026-09-17). Pattern summary:
 
 - **Marker, not role.** The break-glass authority is an ordinary System Admin login plus a
   `private.root_accounts` singleton row. This confines Root's extra power to a handful of
@@ -459,9 +459,11 @@ implemented). Pattern summary:
   action additionally requires a *fresh* email-OTP step-up and writes an append-only audit
   entry (`actor_id = root`). No dedicated governance RPCs. The audit log is append-only for
   everyone, Root included.
-- **One-time bootstrap.** Created once by a service-role script that refuses to run twice
-  (and audits the refusal). Root's password/recovery key/TOTP are set by Root via the
-  normal invite → `/setup` → MFA flow; the vendor never holds them.
+- **One-time bootstrap.** Created once by `scripts/bootstrap-root.mjs` (invite → promote to
+  System Admin → insert marker) through a service-role-only `api.bootstrap_root()` RPC that
+  refuses to run twice (atomic inert guard; audits both `Root Bootstrap` and `Root Bootstrap
+  Attempt Blocked`). Root's password/recovery key/TOTP are set by Root via the normal invite
+  → `/setup` → MFA flow; the vendor never holds them.
 
 ## Service Layer Pattern
 
