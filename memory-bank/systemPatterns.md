@@ -428,6 +428,41 @@ Other rune rules (from svelte-core-bestpractices):
 - Update URL with `replaceState`/`pushState` from `$app/navigation`
 - Do NOT parse `searchParams` in `+page.server.ts` load functions
 
+## Root Account (Governance Authority)
+
+Designed 2026-09-17 — full spec in `memory-bank/rootAccount.md` (RC-1…RC-7, not yet
+implemented). Pattern summary:
+
+- **Marker, not role.** The break-glass authority is an ordinary System Admin login plus a
+  `private.root_accounts` singleton row. This confines Root's extra power to a handful of
+  guarded governance endpoints instead of forking `private.has_permission()` and ~38
+  `role === 'System Admin'` check sites — the smallest possible attack surface.
+- **DB-enforced irremovability.** Singleton partial-unique index (`((true))`), a
+  `BEFORE DELETE` guard on the marker, and a `BEFORE UPDATE` guard on `user_profiles`
+  rejecting any demote/archive of the root row — no caller can remove Root, including
+  service_role (removal is a documented, irreversible maintenance operation only).
+- **Invisible authority.** `list_users_impl` excludes Root, so the directory RPC never
+  returns it; Root never appears in role pickers or invite flows. The is-root oracle is a
+  self-row-only RLS `SELECT` (`root_accounts WHERE user_id = auth.uid()`), usable
+  server-side without exposing Root to other users.
+- **Zero-knowledge holds.** Root governs accounts and application data — it gets no god
+  key and cannot decrypt ciphertext it is not a recipient of. A Root compromise is capped
+  at administrative control.
+- **System Admin immunity (D9/I10).** No signed-in account below Root can change a System
+  Admin's role, archive one, or delete one — the guard is target-based (any non-root actor,
+  including User Admins, gets 403 on a System Admin target). Enforced app-side in the
+  `/users` + `/users/[id]` actions and, as defense in depth, by `BEFORE UPDATE/DELETE`
+  triggers on `user_profiles` for authenticated sessions. Promotion (granting System Admin)
+  is unchanged.
+- **Governance with fresh step-up.** Root governs System Admins through the standard
+  `/users` actions with the RC-1 root exception; when the target is a System Admin the
+  action additionally requires a *fresh* email-OTP step-up and writes an append-only audit
+  entry (`actor_id = root`). No dedicated governance RPCs. The audit log is append-only for
+  everyone, Root included.
+- **One-time bootstrap.** Created once by a service-role script that refuses to run twice
+  (and audits the refusal). Root's password/recovery key/TOTP are set by Root via the
+  normal invite → `/setup` → MFA flow; the vendor never holds them.
+
 ## Service Layer Pattern
 
 Server-only code lives in `$lib/server/` — SvelteKit fails the build if browser code

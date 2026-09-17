@@ -15,6 +15,8 @@ export class UsersPageState {
 	archiveTarget: AdminUser | null = $state(null);
 	resetOpen = $state(false);
 	resetTarget: AdminUser | null = $state(null);
+	inviteOpen = $state(false);
+	inviteTarget: AdminUser | null = $state(null);
 	roleOpen = $state(false);
 	roleTarget: AdminUser | null = $state(null);
 	deleteTarget: AdminUser | null = $state(null);
@@ -54,6 +56,16 @@ export class UsersPageState {
 	closeReset(): void {
 		this.resetOpen = false;
 		this.resetTarget = null;
+	}
+
+	openInvite(user: AdminUser): void {
+		this.inviteTarget = user;
+		this.inviteOpen = true;
+	}
+
+	closeInvite(): void {
+		this.inviteOpen = false;
+		this.inviteTarget = null;
 	}
 
 	openRole(user: AdminUser): void {

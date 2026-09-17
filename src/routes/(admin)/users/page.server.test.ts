@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
 
-const { generateLink, sendPasswordResetEmail, deleteUser } = vi.hoisted(() => ({
+const { generateLink, sendPasswordResetEmail, sendInviteEmail, deleteUser } = vi.hoisted(() => ({
 	generateLink: vi.fn(),
 	sendPasswordResetEmail: vi.fn(),
+	sendInviteEmail: vi.fn(),
 	deleteUser: vi.fn()
 }));
 
@@ -11,7 +12,7 @@ vi.mock('$lib/server/supabase/admin', () => ({
 	createServiceClient: () => ({ auth: { admin: { generateLink, deleteUser } } })
 }));
 
-vi.mock('$lib/server/services/email', () => ({ sendPasswordResetEmail }));
+vi.mock('$lib/server/services/email', () => ({ sendPasswordResetEmail, sendInviteEmail }));
 
 const ADMIN_ID = 'a47ac10b-58cc-4372-a567-0e02b2c3d499';
 const TARGET_ID = 'b47ac10b-58cc-4372-a567-0e02b2c3d401';
@@ -332,6 +333,137 @@ describe('resetPassword action', () => {
 		sendPasswordResetEmail.mockResolvedValue({ success: false, error: 'invalid API key' });
 
 		const result = await actions.resetPassword(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ status: 500 });
+		expect(insert).not.toHaveBeenCalled();
+	});
+});
+
+describe('resendInvite action', () => {
+	it('rejects unauthenticated callers', async () => {
+		const { supabase } = makeSupabase({ permissions: ['users.create'] });
+		const result = await actions.resendInvite(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase, {
+				session: false
+			}) as never
+		);
+		expect(result).toMatchObject({ status: 401 });
+		expect(generateLink).not.toHaveBeenCalled();
+	});
+
+	it('rejects callers without users.create', async () => {
+		const { supabase } = makeSupabase({ permissions: [] });
+		const result = await actions.resendInvite(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 403 });
+		expect(generateLink).not.toHaveBeenCalled();
+	});
+
+	it('rejects archived accounts', async () => {
+		const { supabase } = makeSupabase({
+			permissions: ['users.create'],
+			target: makeTarget({ has_secret: false, is_active: false })
+		});
+		const result = await actions.resendInvite(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(generateLink).not.toHaveBeenCalled();
+	});
+
+	it('rejects accounts without an email address', async () => {
+		const { supabase } = makeSupabase({
+			permissions: ['users.create'],
+			target: makeTarget({ has_secret: false, email: null })
+		});
+		const result = await actions.resendInvite(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(generateLink).not.toHaveBeenCalled();
+	});
+
+	it('rejects accounts that already completed setup', async () => {
+		const { supabase } = makeSupabase({
+			permissions: ['users.create'],
+			target: makeTarget({ has_secret: true })
+		});
+		const result = await actions.resendInvite(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+		expect(result).toMatchObject({ status: 400 });
+		expect(generateLink).not.toHaveBeenCalled();
+	});
+
+	it('emails a fresh invite link routed through the client callback', async () => {
+		const { supabase, insert } = makeSupabase({
+			permissions: ['users.create'],
+			target: makeTarget({ has_secret: false })
+		});
+		generateLink.mockResolvedValue({
+			data: {
+				properties: { action_link: 'https://supabase.test/auth/v1/verify?token=abc&type=invite' }
+			},
+			error: null
+		});
+		sendInviteEmail.mockResolvedValue({ success: true });
+
+		const result = await actions.resendInvite(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+
+		expect(generateLink).toHaveBeenCalledWith({
+			type: 'invite',
+			email: 'ada@example.com',
+			options: { redirectTo: 'http://localhost/auth/callback' }
+		});
+		// The link goes to the user's inbox, never back to the admin's browser.
+		expect(sendInviteEmail).toHaveBeenCalledWith({
+			to: 'ada@example.com',
+			recipientName: 'Ada Lovelace',
+			inviteLink: 'https://supabase.test/auth/v1/verify?token=abc&type=invite',
+			siteUrl: 'http://localhost'
+		});
+		expect(result).toMatchObject({ success: true, emailedTo: 'ada@example.com' });
+		expect(result).not.toHaveProperty('inviteLink');
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({ event_type: 'Resent Invitation', severity_level: 'notice' })
+		);
+	});
+
+	it('surfaces provider errors instead of a silent success', async () => {
+		const { supabase, insert } = makeSupabase({
+			permissions: ['users.create'],
+			target: makeTarget({ has_secret: false })
+		});
+		generateLink.mockResolvedValue({ data: null, error: { message: 'rate limited' } });
+
+		const result = await actions.resendInvite(
+			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ status: 500 });
+		expect(sendInviteEmail).not.toHaveBeenCalled();
+		expect(insert).not.toHaveBeenCalled();
+	});
+
+	it('fails without an audit entry when the invite email cannot be sent', async () => {
+		const { supabase, insert } = makeSupabase({
+			permissions: ['users.create'],
+			target: makeTarget({ has_secret: false })
+		});
+		generateLink.mockResolvedValue({
+			data: {
+				properties: { action_link: 'https://supabase.test/auth/v1/verify?token=abc&type=invite' }
+			},
+			error: null
+		});
+		sendInviteEmail.mockResolvedValue({ success: false, error: 'invalid API key' });
+
+		const result = await actions.resendInvite(
 			makeActionContext(makeRequest({ user_id: TARGET_ID }), supabase) as never
 		);
 

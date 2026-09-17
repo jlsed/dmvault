@@ -4,7 +4,7 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { Badge } from '$lib/shadcn/components/ui/badge';
 	import UserStatusBadge from './UserStatusBadge.svelte';
-	import { getUserDisplayName, type AdminUser } from '../types';
+	import { getUserDisplayName, getUserStatus, type AdminUser } from '../types';
 	import { formatDate } from '$lib/utils/formatter';
 	import { goto } from '$app/navigation';
 	import {
@@ -15,6 +15,7 @@
 		IconKey,
 		IconLockPassword,
 		IconRestore,
+		IconSend,
 		IconTrash,
 		IconUserShield
 	} from '@tabler/icons-svelte';
@@ -30,6 +31,8 @@
 		canDelete?: boolean;
 		/** Caller holds users.reset_password → shows Reset Password (active accounts). */
 		canResetPassword?: boolean;
+		/** Caller holds users.create → shows Invite Again (pending invites only). */
+		canInviteAgain?: boolean;
 		/** Caller may change THIS row's role (System Admin, never their own). */
 		canChangeRole?: boolean;
 		/** Row belongs to the caller, self-targeting actions stay hidden. */
@@ -37,6 +40,7 @@
 		onArchive: (user: AdminUser) => void;
 		onDelete: (user: AdminUser) => void;
 		onResetPassword: (user: AdminUser) => void;
+		onInviteAgain: (user: AdminUser) => void;
 		onChangeRole: (user: AdminUser) => void;
 	}
 
@@ -47,15 +51,20 @@
 		canArchive = false,
 		canDelete = false,
 		canResetPassword = false,
+		canInviteAgain = false,
 		canChangeRole = false,
 		isSelf = false,
 		onArchive,
 		onDelete,
 		onResetPassword,
+		onInviteAgain,
 		onChangeRole
 	}: Props = $props();
 
 	const showResetPassword = $derived(canResetPassword && user.is_active && user.email !== null);
+	const showInviteAgain = $derived(
+		canInviteAgain && getUserStatus(user) === 'invited' && user.email !== null
+	);
 	const showArchive = $derived(canArchive && !isSelf);
 	const showDelete = $derived(canDelete && !user.is_active && !isSelf);
 </script>
@@ -112,6 +121,11 @@
 					{#if canChangeRole}
 						<DropdownMenu.Item onclick={() => onChangeRole(user)}>
 							<IconUserShield /> Change Role
+						</DropdownMenu.Item>
+					{/if}
+					{#if showInviteAgain}
+						<DropdownMenu.Item onclick={() => onInviteAgain(user)}>
+							<IconSend /> Invite Again
 						</DropdownMenu.Item>
 					{/if}
 					{#if showResetPassword}

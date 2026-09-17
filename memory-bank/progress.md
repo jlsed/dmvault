@@ -11,6 +11,7 @@ archive, system health, account settings, and audit logs.
 
 ### Remaining Work
 
+- Root account RC-1…RC-7 (design documented in `memory-bank/rootAccount.md`)
 - CI/CD (GitHub Actions → Vercel)
 - E2E (Playwright) coverage; WCAG 2.2 AA; performance tuning; production monitoring
 
@@ -18,6 +19,8 @@ archive, system health, account settings, and audit logs.
 
 | Date       | Item                                       | Notes |
 | ---------- | ------------------------------------------ | ----- |
+| 2026-09-17 | Root design revision: System Admin immunity | D9/I10 added — System Admins can no longer demote/archive/delete other System Admins; Root alone governs them (promotion unchanged). RC-1 re-scoped as the FIRST implementation chunk (immunity + `root_accounts` marker foundation); dedicated governance RPCs dropped in favour of the root exception in standard actions. Docs only. |
+| 2026-09-17 | Root account design (docs only)            | Grilled design settled → `memory-bank/rootAccount.md`: singular irremovable governance authority above System Admin via `private.root_accounts` marker (not a role); invisible on `/users`; ZK preserved (no god key); MFA no-bypass; append-only audit; one-time inert bootstrap runbook; RC-1…RC-7 implementation plan. |
 | 2026-09-07 | Users/[id] injection guard + validation    | `saveUser` scans 5 free-text fields via `firstMarkupField` (audit + 400); `UpdateUserSchema` `.strict()`; UI `maxlength` on name/address; permissions `createRole`/`note` guarded; 11 tests. |
 | 2026-09-07 | Account/settings injection guard + hardening | `updateProfile` scans name/contact fields via `firstMarkupField` (audit + 400); `UpdateProfileSchema` phone regex + `.strict()`; `verifyMfa` UUID/6-digit validation; password/hex `.max()` caps; UI `maxlength`; 13 tests. |
 | 2026-09-07 | Client/[id] injection guard + validation   | `saveClient` scans 11 free-text fields via `firstMarkupField` (audit + 400); schema `.max()`/email/phone/TIN + `.strict()`; UI `maxlength`; 11 tests. |

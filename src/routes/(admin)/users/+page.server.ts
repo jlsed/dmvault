@@ -11,11 +11,11 @@ import {
 	PAGE_SIZE
 } from '$lib/server/queries/users';
 import { canEditTargetRole } from '$lib/features/users/profile';
-import { getUserDisplayName } from '$lib/features/users/types';
+import { getUserDisplayName, getUserStatus } from '$lib/features/users/types';
 import { hasPermission } from '$lib/constants/permissions';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { insertAuditLog } from '$lib/server/services/audit';
-import { sendPasswordResetEmail } from '$lib/server/services/email';
+import { sendInviteEmail, sendPasswordResetEmail } from '$lib/server/services/email';
 import { formatName } from '$lib/utils/formatter';
 
 const UserIdSchema = z.uuid();
@@ -315,6 +315,94 @@ export const actions = {
 			severityLevel: 'warning',
 			ipAddress: clientIp(getClientAddress),
 			eventType: 'Reset Account Password'
+		});
+
+		return { success: true, emailedTo: target.email };
+	},
+
+	/**
+	 * Resends the account setup invitation to a user whose original invite
+	 * link expired or became invalid. users.create gate (invite privilege);
+	 * archived accounts must be restored first; only pending invites (no key
+	 * bootstrap yet) can be re-invited.
+	 *
+	 * Why generateLink instead of inviteUserByEmail: generateLink regenerates
+	 * the confirmation token (and returns the action link) without the
+	 * "already registered" ambiguity of inviteUserByEmail for an existing
+	 * auth user — same mechanics as the recovery link above. We deliver the
+	 * action link ourselves through Resend, so the admin never sees it.
+	 */
+	resendInvite: async ({
+		request,
+		url,
+		locals: { supabase, safeGetSession },
+		getClientAddress
+	}) => {
+		const { session } = await safeGetSession();
+		if (!session) return fail(401, { inviteError: 'Unauthorized.' });
+		if (!(await callerHasPermission(supabase, 'users.create'))) {
+			return fail(403, { inviteError: 'You do not have permission to invite users.' });
+		}
+
+		const formData = await request.formData();
+		const userId = UserIdSchema.safeParse(formData.get('user_id'));
+		if (!userId.success) return fail(400, { inviteError: 'A valid user ID is required.' });
+
+		const target = await fetchUserProfileDetail(supabase, userId.data);
+		if (!target) return fail(404, { inviteError: 'User not found.' });
+		if (!target.is_active) {
+			return fail(400, {
+				inviteError: 'This account is archived. Restore it before resending the invitation.'
+			});
+		}
+		if (!target.email) {
+			return fail(400, { inviteError: 'This account has no email address on file.' });
+		}
+		// Only pending invites can be re-sent; an account that finished the key
+		// bootstrap already has a session path (Reset Password covers it).
+		if (getUserStatus(target) !== 'invited') {
+			return fail(400, {
+				inviteError: 'This account has already completed setup. Use Reset Password instead.'
+			});
+		}
+
+		// Privileged auth-admin operation; the service client is required (no
+		// end-user credentials can call auth.admin).
+		const admin = createServiceClient();
+		const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+			type: 'invite',
+			email: target.email,
+			options: { redirectTo: `${url.origin}/auth/callback` }
+		});
+
+		const actionLink = linkData?.properties?.action_link;
+		if (linkError || !actionLink) {
+			console.error('Resend invite link error:', linkError);
+			return fail(500, {
+				inviteError: linkError?.message ?? 'Failed to generate the invitation link.'
+			});
+		}
+
+		// Deliver the link straight to the user's inbox; the admin never sees it.
+		const emailResult = await sendInviteEmail({
+			to: target.email,
+			recipientName: getUserDisplayName(target),
+			inviteLink: actionLink,
+			siteUrl: url.origin
+		});
+		if (!emailResult.success) {
+			return fail(500, {
+				inviteError: `The invitation link was generated but the email could not be sent: ${emailResult.error}`
+			});
+		}
+
+		const actor = await resolveActorName(supabase, session.user.email);
+		await insertAuditLog(supabase, {
+			actorId: session.user.id,
+			details: `${actor.name} resent the account invitation to ${getUserDisplayName(target)} (${target.email})`,
+			severityLevel: 'notice',
+			ipAddress: clientIp(getClientAddress),
+			eventType: 'Resent Invitation'
 		});
 
 		return { success: true, emailedTo: target.email };

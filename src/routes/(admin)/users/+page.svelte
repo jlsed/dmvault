@@ -15,6 +15,7 @@
 	import DeleteUserDialog from '$lib/features/users/components/DeleteUserDialog.svelte';
 	import ChangeRoleDialog from '$lib/features/users/components/ChangeRoleDialog.svelte';
 	import ResetPasswordDialog from '$lib/features/users/components/ResetPasswordDialog.svelte';
+	import InviteAgainDialog from '$lib/features/users/components/InviteAgainDialog.svelte';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
 	import SortableTableHead from '$lib/shared/components/SortableTableHead.svelte';
@@ -329,12 +330,14 @@
 							canArchive={canArchiveUsers}
 							canDelete={canDeleteUsers}
 							canResetPassword={canResetPasswords}
+							canInviteAgain={canCreateUser}
 							canChangeRole={canEditTargetRole({ id: viewerId, role: viewerRole }, user.user_id)}
 							isSelf={user.user_id === viewerId}
 							onQuickView={(u) => state.openQuickView(u)}
 							onArchive={(u) => state.openArchive(u)}
 							onDelete={(u) => state.openDelete(u)}
 							onResetPassword={(u) => state.openReset(u)}
+							onInviteAgain={(u) => state.openInvite(u)}
 							onChangeRole={(u) => state.openRole(u)}
 						/>
 					{/each}
@@ -428,4 +431,11 @@
 	bind:open={state.resetOpen}
 	user={state.resetTarget}
 	onClose={() => state.closeReset()}
+/>
+
+<!-- Resend the account setup invitation (pending invites only) -->
+<InviteAgainDialog
+	bind:open={state.inviteOpen}
+	user={state.inviteTarget}
+	onClose={() => state.closeInvite()}
 />

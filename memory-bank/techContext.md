@@ -199,3 +199,11 @@ e:\DMVault\
 
 6. **Route grouping by audience**: `(admin)` for staff, `(landing)` for public.
    No `(client)` group — DMVault is employee-only. Components mirror this structure.
+
+7. **Root account via marker, not role** (designed 2026-09-17, `memory-bank/rootAccount.md`):
+   the break-glass governance authority is an ordinary System Admin login carrying a
+   `private.root_accounts` marker (singleton index, RLS SELECT self-only, immutability
+   triggers). Root's extra power is a target-based exception in the existing
+   user-governance actions — System Admins cannot demote, archive, or delete other System
+   Admins (D9); Root alone can — no fork of `private.has_permission()` and no new broadcast
+   role.

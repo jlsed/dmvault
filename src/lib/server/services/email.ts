@@ -113,6 +113,56 @@ export async function sendPasswordResetEmail(params: {
 	});
 }
 
+function buildInviteHtml(recipientName: string, inviteLink: string, siteUrl: string): string {
+	const name = escapeHtml(recipientName);
+	const link = escapeHtml(inviteLink);
+	return buildEmailLayout({
+		heroTitle: 'Your DMV IP Consulting Account',
+		heroSubtitle: `Hi <strong>${name}</strong>, you've been invited to join <strong>DMV IP Consulting</strong>.`,
+		content: `<p style="margin: 0 0 32px 0; font-size: 16px; color: #3e4e4f; line-height: 1.6;">
+      Use the button below to set up your account and create your password. The link is <strong>single-use</strong> and <strong>time-limited</strong>.
+    </p>
+    ${buildEmailButton({ href: inviteLink, label: 'Accept Invitation' })}
+    <p style="margin: 32px 0 0 0; font-size: 13px; color: rgba(65, 74, 87, 0.71); line-height: 1.5;">
+      If the button above doesn't work, copy and paste this URL into your web browser:<br>
+      <a href="${link}" style="color: #3e4e4f; word-break: break-all; font-weight: 600; text-decoration: underline;">${link}</a>
+    </p>`,
+		footerNote:
+			'This invitation was sent by a system administrator. If you did not expect it, please contact your system administrator immediately.',
+		siteUrl
+	});
+}
+
+function buildInviteText(recipientName: string, inviteLink: string): string {
+	return `Hi ${recipientName},
+
+You've been invited to join DMV IP Consulting. Open the link below to set up your account and create your password. The link is single-use and time-limited.
+
+${inviteLink}
+
+If you did not expect this invitation, contact your system administrator immediately.
+
+- DMV IP Consulting (automated message, do not reply)`;
+}
+
+/**
+ * Emails an admin-generated account setup invitation to the target user.
+ * Used by the "Invite Again" flow to replace an expired/invalid invite link.
+ */
+export async function sendInviteEmail(params: {
+	to: string;
+	recipientName: string;
+	inviteLink: string;
+	siteUrl: string;
+}): Promise<EmailResult> {
+	return sendEmail({
+		to: params.to,
+		subject: 'You are invited to DMV IP Consulting',
+		html: buildInviteHtml(params.recipientName, params.inviteLink, params.siteUrl),
+		text: buildInviteText(params.recipientName, params.inviteLink)
+	});
+}
+
 function buildLoginCodeHtml(code: string, expiresInMinutes: number, siteUrl: string): string {
 	const escapedCode = escapeHtml(code);
 	return buildEmailLayout({

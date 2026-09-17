@@ -163,6 +163,14 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
   views/functions in `api`).
 - **UI**: shadcn-svelte + Tailwind CSS 4.
 - **Scope**: employee-only — no client-facing portal.
+- **Root account**: Designed (see `memory-bank/rootAccount.md`) — a singular, irremovable
+  governance authority above System Admin. Implemented as a `private.root_accounts` marker
+  on an ordinary System Admin login (not a new role); invisible on `/users`; full
+  app-level superuser with zero-knowledge preserved (no god key); one-time handover
+  bootstrap via service-role runbook; MFA/TOTP mandatory with no bypass; audit append-only
+  even for Root. **System Admin immunity (D9)**: no one below Root can demote, archive, or
+  delete a System Admin — Root alone governs admins (RC-1, the first implementation chunk).
+  RC-1…RC-7 not yet implemented.
 
 ## Resolved Decisions
 
@@ -178,6 +186,7 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
 
 ## Next Steps
 
+- Root account implementation RC-1…RC-7 (see `memory-bank/rootAccount.md`).
 - CI/CD (GitHub Actions → Vercel).
 - E2E (Playwright) coverage; WCAG 2.2 AA audit; performance tuning; production monitoring.
 - (Optional) scrub the already-saved tainted row(s) in `client_profiles` / `ip_applications`,
