@@ -208,3 +208,58 @@ describe('AuditLogsPageState realtime', () => {
 		state.destroyRealtime();
 	});
 });
+
+describe('AuditLogsPageState filter params', () => {
+	beforeEach(() => {
+		for (const key of Object.keys(mockClient)) delete mockClient[key];
+		mockPage.url = new URL('http://localhost/audit-logs');
+		mockGoto.mockClear();
+		mockInvalidate.mockClear();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('clearFilters drops every filter param, including a custom sort', () => {
+		mockPage.url = new URL(
+			'http://localhost/audit-logs' +
+				'?q=login&severity=danger&event_type=Logged+In&actor=system' +
+				'&from=2026-09-01T00%3A00%3A00.000Z&sort=details%3Aasc'
+		);
+		const state = new AuditLogsPageState('login');
+
+		state.clearFilters();
+
+		expect(mockGoto).toHaveBeenCalledTimes(1);
+		const target = mockGoto.mock.calls[0][0] as string;
+		expect(target).not.toContain('severity');
+		expect(target).not.toContain('event_type');
+		expect(target).not.toContain('actor');
+		expect(target).not.toContain('from');
+		expect(target).not.toContain('sort');
+		expect(target).not.toContain('q=');
+		expect(state.searchDraft).toBe('');
+	});
+
+	it.each([
+		['a date bound', '?from=2026-09-01T00%3A00%3A00.000Z'],
+		['an actor', '?actor=system'],
+		['an event category', '?event_type=Logged+In'],
+		['a camelCase sort alias', '?sortBy=details%3Aasc']
+	])('counts new events instead of reloading on %s view', (_label, query) => {
+		vi.useFakeTimers();
+		mockPage.url = new URL(`http://localhost/audit-logs${query}`);
+		const capture = wireClient();
+		const state = new AuditLogsPageState('');
+		state.initRealtime();
+
+		capture.broadcast(ENVELOPE);
+		vi.advanceTimersByTime(5000);
+
+		expect(mockInvalidate).not.toHaveBeenCalled();
+		expect(state.newEvents).toBe(1);
+
+		state.destroyRealtime();
+	});
+});

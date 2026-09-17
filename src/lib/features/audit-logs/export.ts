@@ -66,16 +66,42 @@ function scalarize(value: unknown): string {
 	return JSON.stringify(value);
 }
 
+/**
+ * Renders an ISO instant as a plain `YYYY-MM-DD` label for filter summaries.
+ * Pure.
+ */
+function labelInstant(iso: string): string {
+	const date = new Date(iso);
+	return Number.isNaN(date.getTime()) ? iso : date.toISOString().slice(0, 10);
+}
+
+/**
+ * Human-readable date-bound summary for chips + the export preamble:
+ * `from 2026-09-01 to 2026-09-17`, `from …`, `until …`, or ''. Pure.
+ */
+export function describeDateRange(from: string, to: string): string {
+	if (from && to) return `from ${labelInstant(from)} to ${labelInstant(to)}`;
+	if (from) return `from ${labelInstant(from)}`;
+	if (to) return `until ${labelInstant(to)}`;
+	return '';
+}
+
 /** Human-readable filter summary for the preamble + audit entry. Pure. */
 export function describeAuditFilters(opts: {
 	search: string;
-	severity: string;
-	eventType: string;
+	severities: readonly string[];
+	eventTypes: readonly string[];
+	actors: readonly string[];
+	from: string;
+	to: string;
 }): string {
 	const parts: string[] = [];
 	if (opts.search) parts.push(`search "${opts.search}"`);
-	if (opts.severity && opts.severity !== 'all') parts.push(`severity ${opts.severity}`);
-	if (opts.eventType) parts.push(`event "${opts.eventType}"`);
+	if (opts.severities.length > 0) parts.push(`severity ${opts.severities.join(' or ')}`);
+	if (opts.eventTypes.length > 0) parts.push(`event "${opts.eventTypes.join('" or "')}"`);
+	if (opts.actors.length > 0) parts.push(`actor ${opts.actors.join(', ')}`);
+	const range = describeDateRange(opts.from, opts.to);
+	if (range) parts.push(range);
 	return parts.join(', ');
 }
 

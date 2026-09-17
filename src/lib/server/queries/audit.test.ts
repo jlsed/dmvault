@@ -1,18 +1,22 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
+	fetchAuditLogActors,
+	fetchAuditLogEventTypes,
 	fetchAuditLogs,
 	fetchAuditLogsForExport,
 	parseAuditLogQuery,
 	sanitizeSearchTerm
 } from './audit';
 
-function createMockSupabase(response: { data: unknown[] | null; error: unknown; count?: number }) {
+function createMockSupabase(
+	response: { data: unknown[] | null; error: unknown; count?: number },
+	rpcResponse: { data: unknown; error: unknown } = { data: null, error: null }
+) {
 	const mockChain: Record<string, ReturnType<typeof vi.fn>> = {};
 
-	mockChain.select = vi.fn().mockImplementation(() => mockChain);
-	mockChain.or = vi.fn().mockImplementation(() => mockChain);
-	mockChain.eq = vi.fn().mockImplementation(() => mockChain);
-	mockChain.order = vi.fn().mockImplementation(() => mockChain);
+	for (const method of ['select', 'or', 'eq', 'in', 'is', 'gte', 'lt', 'order']) {
+		mockChain[method] = vi.fn().mockImplementation(() => mockChain);
+	}
 	mockChain.range = vi.fn().mockImplementation(() => mockChain);
 	mockChain.then = vi.fn().mockImplementation((resolve) =>
 		Promise.resolve(
@@ -24,13 +28,15 @@ function createMockSupabase(response: { data: unknown[] | null; error: unknown; 
 		)
 	);
 
+	const rpc = vi.fn().mockResolvedValue(rpcResponse);
 	const client = {
 		schema: vi.fn().mockReturnValue({
-			from: vi.fn().mockReturnValue(mockChain)
+			from: vi.fn().mockReturnValue(mockChain),
+			rpc
 		})
 	};
 
-	return { client: client as never, mockChain };
+	return { client: client as never, mockChain, rpc };
 }
 
 describe('sanitizeSearchTerm', () => {
@@ -45,8 +51,11 @@ describe('parseAuditLogQuery', () => {
 		const params = parseAuditLogQuery(new URLSearchParams());
 		expect(params).toEqual({
 			search: '',
-			severity: '',
-			eventType: '',
+			severities: [],
+			eventTypes: [],
+			actors: [],
+			from: '',
+			to: '',
 			page: 1,
 			pageSize: 10,
 			sorts: [{ column: 'timestamp', dir: 'desc' }]
@@ -65,14 +74,49 @@ describe('parseAuditLogQuery', () => {
 
 		const parsed = parseAuditLogQuery(params);
 		expect(parsed.search).toBe('application');
-		expect(parsed.severity).toBe('danger');
-		expect(parsed.eventType).toBe('Added Application');
+		expect(parsed.severities).toEqual(['danger']);
+		expect(parsed.eventTypes).toEqual(['Added Application']);
 		expect(parsed.page).toBe(3);
 		expect(parsed.pageSize).toBe(20);
 		expect(parsed.sorts).toEqual([
 			{ column: 'event_type', dir: 'asc' },
 			{ column: 'timestamp', dir: 'desc' }
 		]);
+	});
+
+	it('parses comma-separated multi-value filters and de-duplicates them', () => {
+		const params = new URLSearchParams({
+			severity: 'danger,warning,danger',
+			event_type: 'Logged In,Failed Login',
+			actor: 'system'
+		});
+
+		const parsed = parseAuditLogQuery(params);
+		expect(parsed.severities).toEqual(['danger', 'warning']);
+		expect(parsed.eventTypes).toEqual(['Logged In', 'Failed Login']);
+		expect(parsed.actors).toEqual(['system']);
+	});
+
+	it('keeps actor UUIDs and drops malformed actor values', () => {
+		const uuid = '123e4567-e89b-12d3-a456-426614174000';
+		const params = new URLSearchParams({ actor: `${uuid},not-a-uuid,system` });
+
+		const parsed = parseAuditLogQuery(params);
+		expect(parsed.actors).toEqual([uuid, 'system']);
+	});
+
+	it('normalizes date bounds to ISO instants and ignores unparseable ones', () => {
+		const params = new URLSearchParams({
+			from: '2026-09-01T00:00:00.000Z',
+			to: '2026-09-18T00:00:00.000Z'
+		});
+
+		const parsed = parseAuditLogQuery(params);
+		expect(parsed.from).toBe('2026-09-01T00:00:00.000Z');
+		expect(parsed.to).toBe('2026-09-18T00:00:00.000Z');
+
+		const bad = parseAuditLogQuery(new URLSearchParams({ from: 'not-a-date' }));
+		expect(bad.from).toBe('');
 	});
 
 	it('handles camelCase query parameter aliases', () => {
@@ -86,7 +130,7 @@ describe('parseAuditLogQuery', () => {
 
 		const parsed = parseAuditLogQuery(params);
 		expect(parsed.search).toBe('login');
-		expect(parsed.eventType).toBe('auth.logout');
+		expect(parsed.eventTypes).toEqual(['auth.logout']);
 		expect(parsed.pageSize).toBe(15);
 		expect(parsed.sorts).toEqual([{ column: 'details', dir: 'desc' }]);
 	});
@@ -102,7 +146,13 @@ describe('parseAuditLogQuery', () => {
 		const parsed = parseAuditLogQuery(params);
 		expect(parsed.page).toBe(1);
 		expect(parsed.pageSize).toBe(10);
+		expect(parsed.severities).toEqual([]);
 		expect(parsed.sorts).toEqual([{ column: 'timestamp', dir: 'desc' }]);
+	});
+
+	it('drops a legacy severity=all value (treated as no filter)', () => {
+		const parsed = parseAuditLogQuery(new URLSearchParams({ severity: 'all' }));
+		expect(parsed.severities).toEqual([]);
 	});
 });
 
@@ -175,7 +225,7 @@ describe('fetchAuditLogs', () => {
 		expect(warnSpy).toHaveBeenCalledWith('Corrupted audit log record skipped:', expect.anything());
 	});
 
-	it('applies search, severity, and eventType filters correctly', async () => {
+	it('applies search and multi-value filters correctly', async () => {
 		const { client, mockChain } = createMockSupabase({
 			data: [],
 			error: null,
@@ -184,16 +234,43 @@ describe('fetchAuditLogs', () => {
 
 		await fetchAuditLogs(client, {
 			search: 'login',
-			severity: 'warning',
-			eventType: 'auth.login',
+			severities: ['warning', 'danger'],
+			eventTypes: ['auth.login', 'Logged In'],
 			page: 2,
 			pageSize: 5
 		});
 
 		expect(mockChain.or).toHaveBeenCalledWith('details.ilike.%login%,event_type.ilike.%login%');
-		expect(mockChain.eq).toHaveBeenCalledWith('severity_level', 'warning');
-		expect(mockChain.eq).toHaveBeenCalledWith('event_type', 'auth.login');
+		expect(mockChain.in).toHaveBeenCalledWith('severity_level', ['warning', 'danger']);
+		expect(mockChain.in).toHaveBeenCalledWith('event_type', ['auth.login', 'Logged In']);
 		expect(mockChain.range).toHaveBeenCalledWith(5, 9);
+	});
+
+	it('filters by named actors, the system sentinel, and half-open date bounds', async () => {
+		const uuid = '123e4567-e89b-12d3-a456-426614174000';
+		const { client, mockChain } = createMockSupabase({ data: [], error: null, count: 0 });
+
+		await fetchAuditLogs(client, {
+			actors: [uuid],
+			from: '2026-09-01T00:00:00.000Z',
+			to: '2026-09-18T00:00:00.000Z'
+		});
+
+		expect(mockChain.in).toHaveBeenCalledWith('actor_id', [uuid]);
+		expect(mockChain.gte).toHaveBeenCalledWith('timestamp', '2026-09-01T00:00:00.000Z');
+		expect(mockChain.lt).toHaveBeenCalledWith('timestamp', '2026-09-18T00:00:00.000Z');
+	});
+
+	it('matches NULL-actor rows for the system sentinel, alone or mixed', async () => {
+		const uuid = '123e4567-e89b-12d3-a456-426614174000';
+
+		const systemOnly = createMockSupabase({ data: [], error: null, count: 0 });
+		await fetchAuditLogs(systemOnly.client, { actors: ['system'] });
+		expect(systemOnly.mockChain.is).toHaveBeenCalledWith('actor_id', null);
+
+		const mixed = createMockSupabase({ data: [], error: null, count: 0 });
+		await fetchAuditLogs(mixed.client, { actors: [uuid, 'system'] });
+		expect(mixed.mockChain.or).toHaveBeenCalledWith(`actor_id.eq.${uuid},actor_id.is.null`);
 	});
 
 	it('includes UUID filters in search when search term is a valid UUID', async () => {
@@ -258,7 +335,7 @@ describe('fetchAuditLogsForExport', () => {
 	) {
 		const ranges: [number, number][] = [];
 		const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-		for (const method of ['select', 'or', 'eq', 'order']) {
+		for (const method of ['select', 'or', 'eq', 'in', 'is', 'gte', 'lt', 'order']) {
 			chain[method] = vi.fn().mockImplementation(() => chain);
 		}
 		chain.range = vi.fn().mockImplementation((from: number, to: number) => {
@@ -321,13 +398,13 @@ describe('fetchAuditLogsForExport', () => {
 
 		await fetchAuditLogsForExport(client, {
 			search: 'login',
-			severity: 'warning',
-			eventType: 'auth.login'
+			severities: ['warning'],
+			eventTypes: ['auth.login']
 		});
 
 		expect(chain.or).toHaveBeenCalledWith('details.ilike.%login%,event_type.ilike.%login%');
-		expect(chain.eq).toHaveBeenCalledWith('severity_level', 'warning');
-		expect(chain.eq).toHaveBeenCalledWith('event_type', 'auth.login');
+		expect(chain.in).toHaveBeenCalledWith('severity_level', ['warning']);
+		expect(chain.in).toHaveBeenCalledWith('event_type', ['auth.login']);
 		expect(chain.order).toHaveBeenCalledWith('timestamp', { ascending: false });
 		expect(chain.range).toHaveBeenCalledWith(0, 999);
 	});
@@ -358,5 +435,48 @@ describe('fetchAuditLogsForExport', () => {
 			'Failed to fetch audit logs for export:',
 			expect.objectContaining({ message: 'Database connection error' })
 		);
+	});
+});
+describe('audit filter option sources', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('fetches event-category options from the trail RPC', async () => {
+		const rows = [{ event_type: 'Logged In', event_count: 42 }];
+		const { client, rpc } = createMockSupabase(
+			{ data: [], error: null },
+			{ data: rows, error: null }
+		);
+
+		const result = await fetchAuditLogEventTypes(client);
+
+		expect(rpc).toHaveBeenCalledWith('list_audit_event_types');
+		expect(result).toEqual(rows);
+	});
+
+	it('fetches actor options from the trail RPC', async () => {
+		const rows = [{ actor_id: '123e4567-e89b-12d3-a456-426614174000', full_name: 'A. B. Cruz' }];
+		const { client, rpc } = createMockSupabase(
+			{ data: [], error: null },
+			{ data: rows, error: null }
+		);
+
+		const result = await fetchAuditLogActors(client);
+
+		expect(rpc).toHaveBeenCalledWith('list_audit_actors');
+		expect(result).toEqual(rows);
+	});
+
+	it('degrades to an empty list when the RPC fails', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { client } = createMockSupabase(
+			{ data: [], error: null },
+			{ data: null, error: { message: 'permission denied' } }
+		);
+
+		expect(await fetchAuditLogEventTypes(client)).toEqual([]);
+		expect(await fetchAuditLogActors(client)).toEqual([]);
+		expect(errorSpy).toHaveBeenCalled();
 	});
 });

@@ -57,9 +57,11 @@ export class AuditLogsPageState {
 		this.updateParams({
 			severity: null,
 			event_type: null,
+			actor: null,
+			from: null,
+			to: null,
 			q: null,
-			sort_by: null,
-			sort_order: null
+			sort: null
 		});
 		this.searchDraft = '';
 	}
@@ -133,14 +135,23 @@ export class AuditLogsPageState {
 	private isDefaultView(): boolean {
 		const params = page.url.searchParams;
 		const pageParam = params.get('page');
+		// `page_size` is deliberately excluded: it changes how many rows are
+		// shown, not which rows are newest, so the top view stays reloadable.
 		return (
 			!params.get('q') &&
 			!params.get('search') &&
 			!params.get('severity') &&
 			!params.get('event_type') &&
 			!params.get('eventType') &&
+			!params.get('actor') &&
+			!params.get('actor_id') &&
+			!params.get('from') &&
+			!params.get('to') &&
+			!params.get('date_from') &&
+			!params.get('date_to') &&
 			!params.get('sort') &&
 			!params.get('sort_by') &&
+			!params.get('sortBy') &&
 			(!pageParam || pageParam === '1')
 		);
 	}

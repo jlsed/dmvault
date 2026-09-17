@@ -465,6 +465,29 @@ implemented 2026-09-17). Pattern summary:
   Attempt Blocked`). Root's password/recovery key/TOTP are set by Root via the normal invite
   → `/setup` → MFA flow; the vendor never holds them.
 
+## Audit-Log Filtering
+
+`/audit-logs` is the one page where "find the suspicious thing" is the whole job, so its filters
+follow a deliberate contract:
+
+- **URL is the state.** Every filter is a query param, so a filtered view is shareable and the CSV
+  export re-runs *the same* `parseAuditLogQuery` result across every page. Multi-value dimensions
+  use comma-separated keys (`severity=danger,warning`, `event_type=A,B`, `actor=<uuid>,system`);
+  a `system` actor sentinel matches `actor_id IS NULL` (automation / cron / break-glass). Boolean
+  model is OR within a dimension, AND across dimensions.
+- **Dates are half-open instants, anchored to local days.** `from`/`to` are ISO instants applied
+  as `timestamp >= from AND timestamp < to`. Because `timestamp` is `timestamptz` but rows render
+  in the viewer's local timezone, the *client* converts the picked local day(s) into instants
+  (`src/lib/features/audit-logs/date-range.ts`) — filtering on UTC midnights would drift by a day
+  for UTC+8 viewers near midnight.
+- **Filter vocabularies come from the trail, never the directory.** `api.list_audit_event_types()`
+  and `api.list_audit_actors()` read `private.audit_logs` (+ `private.user_profiles` for names) and
+  are gated on `audit_logs.view`. Reusing `api.list_users` would both break for an audit-only role
+  (`users.view`-gated) and leak the full staff list; event types are ad-hoc strings across dozens
+  of migrations, so a curated catalog would drift while a `GROUP BY` cannot.
+- **Chips mirror reality.** Every chip maps 1:1 to a URL param and removing it rewrites only that
+  param, so the chip row can never disagree with what the server filtered on.
+
 ## Service Layer Pattern
 
 Server-only code lives in `$lib/server/` — SvelteKit fails the build if browser code

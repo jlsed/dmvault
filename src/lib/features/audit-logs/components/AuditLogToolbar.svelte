@@ -2,35 +2,52 @@
 	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import AuditLogFilters from './AuditLogFilters.svelte';
+	import AuditLogDateRange from './AuditLogDateRange.svelte';
 	import AuditLogSort from './AuditLogSort.svelte';
 	import AuditLogExportButton from './AuditLogExportButton.svelte';
-	import type { AuditLogSort as AuditLogSortType } from '../types';
+	import type {
+		AuditLogActorOption,
+		AuditLogEventTypeOption,
+		AuditLogSort as AuditLogSortType
+	} from '../types';
 	import { IconSearch, IconRefresh } from '@tabler/icons-svelte';
 
 	interface Props {
 		searchDraft: string;
-		severity: string;
+		severities: string[];
+		eventTypes: string[];
+		actors: string[];
+		/** Active date bounds as ISO instants ('' when unset). */
+		from: string;
+		to: string;
+		eventTypeOptions: AuditLogEventTypeOption[];
+		actorOptions: AuditLogActorOption[];
 		sorts: AuditLogSortType[];
+		/** Value selections in the Filters panel (drives its badge). */
 		activeFilterCount: number;
 		activeSortCount: number;
 		isBusy: boolean;
 		onSearch: (value: string) => void;
-		onSeverityChange: (value: string) => void;
-		onClearFilters: () => void;
+		onFiltersChange: (updates: Record<string, string | null>) => void;
 		onSortsChange: (sorts: AuditLogSortType[]) => void;
 		onRefresh: () => void;
 	}
 
 	const {
 		searchDraft,
-		severity,
+		severities,
+		eventTypes,
+		actors,
+		from,
+		to,
+		eventTypeOptions,
+		actorOptions,
 		sorts,
 		activeFilterCount,
 		activeSortCount,
 		isBusy,
 		onSearch,
-		onSeverityChange,
-		onClearFilters,
+		onFiltersChange,
 		onSortsChange,
 		onRefresh
 	}: Props = $props();
@@ -48,11 +65,17 @@
 		/>
 	</div>
 
+	<AuditLogDateRange {from} {to} onChange={onFiltersChange} />
+
 	<AuditLogFilters
-		{severity}
+		{severities}
+		{eventTypes}
+		{actors}
+		{eventTypeOptions}
+		{actorOptions}
 		activeCount={activeFilterCount}
-		{onSeverityChange}
-		onClear={onClearFilters}
+		onChange={onFiltersChange}
+		onClear={() => onFiltersChange({ severity: null, event_type: null, actor: null })}
 	/>
 
 	<AuditLogSort {sorts} activeCount={activeSortCount} {onSortsChange} />

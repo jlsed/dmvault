@@ -16,6 +16,71 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Permission-guard hardening: 503 ≠ 403 (2026-09-17)
+
+A transient Supabase transport failure (undici `ConnectTimeoutError`, 10s connect timeout to
+`<ref>.supabase.co:443`) on `/audit-logs` surfaced as **403 "Unauthorized access to audit logs"** —
+an authorization verdict for what was actually an unreachable server. Root cause: the guard logged
+`permError` and then fell through to `hasPermission(userPermissions ?? [], …)`, so `null` data was
+read as "no permissions granted".
+
+- `/audit-logs` `+page.server.ts` (load) and `export/+server.ts` (GET) now capture `permError` and
+  fail with **503** ("Could not verify your permissions…") *before* the 403 check, so "could not
+  verify" is never reported as "verified: denied". The fail-closed decision on a *successful* check
+  is unchanged (403), and RLS remains the enforcement layer.
+- The `(admin)` layout guard was already correct — it is deliberately **fail-open**
+  (`if (!permError && !canAccessRoute(...))`) for exactly this reason, so it does not share the bug.
+- Tests: `page.server.test.ts` (4) and `export/server.test.ts` (5) each gained a "503 not 403 on a
+  transport failure" case built on the real supabase-js error shape
+  (`{ message: 'TypeError: fetch failed', details, hint: '', code: '' }`). Suite 904 green.
+- **Remaining (not yet applied):** 9 further route guards still conflate the two — `reports`,
+  `archive`, `system/health`, `system/details`, `system/backups`, `invoices/new`, `new-filing`,
+  `users/add` destructure only `data` (`const { data: permissions } = …`) and never inspect the
+  error, so a network blip renders a misleading 403 there as well. Mechanical fix.
+
+### Audit-log rich filter surface (2026-09-17)
+
+`/audit-logs` filtering went from three controls (search, single severity, sort) to the full trail
+surface:
+
+- **New dimensions** — multi-select **severity**, multi-select **event category**, multi-select
+  **actor** (incl. a "System" option for `actor_id IS NULL`), and a **local-day date range** with
+  `Today / Last 7 days / Last 30 days / All time` presets. OR within a dimension, AND across
+  dimensions. IP and location stay excluded by design.
+- **URL contract** — comma-separated single keys (`severity=danger,warning`,
+  `event_type=A,B`, `actor=<uuid>,system`) plus `from`/`to` as **half-open ISO instants**
+  (`timestamp >= from AND timestamp < to`). `parseAuditLogQuery` validates severities against the
+  enum, actors against UUID-or-`system`, caps multi-value lists, and normalizes/ignores
+  unparseable date bounds.
+- **Timezone semantics** — `timestamp` is `timestamptz` and rows render in the viewer's local
+  timezone, so the client converts the picked local day(s) to instants
+  (`src/lib/features/audit-logs/date-range.ts`, pure + unit-tested) rather than filtering on UTC
+  midnights.
+- **Filter vocabularies from the trail itself** — `supabase/migrations/20260917000004_audit_log_filter_options.sql`
+  (applied to `dmvault` as `audit_log_filter_options`) adds `api.list_audit_event_types()`
+  (categories + frequency counts, e.g. `DECRYPT_FILE` 108, `Logged In` 95) and
+  `api.list_audit_actors()` (trail actors only). Two-tier `private.*_impl` (SECURITY DEFINER,
+  `search_path = ''`) + `api.*` (SECURITY INVOKER) wrappers, both internally gated on
+  `has_permission(auth.uid(), 'audit_logs.view')`. Deliberately **not** `api.list_users`, which is
+  `users.view`-gated (an audit-only role cannot call it) and would leak the entire staff directory.
+  Security advisor clean (no new lints).
+- **UI** — `AuditLogFilters` rebuilt as a rich panel over a new `AuditLogMultiSelect` (checkable
+  list, no new dependency); new `AuditLogDateRange` (two single `Calendar`s + presets, since the
+  project ships no range-calendar primitive); the date control sits inline in the toolbar, the rest
+  in the popover. `AuditLogTable` gained an **Actor** column so the filtered dimension is visible.
+  The chips row was extracted to `AuditLogFilterChips` (keeps the page within its size budget) and
+  now covers every dimension.
+- **Bugs fixed in the previous filter code** — `clearFilters()` cleared `sort_by`/`sort_order` while
+  the URL uses `sort`, so "Reset all" left the sort applied; the chips row and the Filters badge
+  counted only severity (an `event_type`-only URL showed no chips and the wrong empty-state copy);
+  the toolbar's "Clear all" cleared severity only; `isDefaultView()` missed `sortBy`, `actor`, and
+  the date keys, so some filtered views silently auto-reloaded instead of showing the "N new
+  events" pill.
+- **Tests** — new `date-range.test.ts` (10) and `types.test.ts` (7); extended `audit.test.ts`
+  (23, incl. multi-value/actor/date predicates + the two option RPCs), `export.test.ts` (12),
+  `page-state.test.ts` (15), `page.server.test.ts` (3). Suite 904 green; `svelte-check` clean;
+  eslint clean.
+
 ### Audit trail CSV export (2026-09-17)
 
 `/audit-logs` can now be exported as CSV for legal reporting and external security audits. The
@@ -224,5 +289,8 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
 
 - CI/CD (GitHub Actions → Vercel).
 - E2E (Playwright) coverage; WCAG 2.2 AA audit; performance tuning; production monitoring.
+- Extend the 503-vs-403 permission-guard fix to the 9 remaining route guards (`reports`,
+  `archive`, `system/health`, `system/details`, `system/backups`, `invoices/new`, `new-filing`,
+  `users/add`) — they still report a transport failure as 403.
 - (Optional) scrub the already-saved tainted row(s) in `client_profiles` / `ip_applications`,
   and extend the injection guard to staged `file.name` values.

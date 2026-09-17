@@ -23,12 +23,13 @@ function logRow(n: number) {
 
 function createMockSupabase(options: {
 	permissions: string[] | null;
+	permissionsError?: unknown;
 	range?: (from: number, to: number) => { data: unknown[] | null; count: number; error: unknown };
 	profile?: unknown;
 }) {
 	const insertSpy = vi.fn().mockResolvedValue({ error: null });
 	const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-	for (const method of ['select', 'or', 'eq', 'order']) {
+	for (const method of ['select', 'or', 'eq', 'in', 'is', 'gte', 'lt', 'order']) {
 		chain[method] = vi.fn().mockImplementation(() => chain);
 	}
 	chain.range = vi
@@ -40,7 +41,10 @@ function createMockSupabase(options: {
 
 	const rpc = vi.fn().mockImplementation((name: string) => {
 		if (name === 'get_my_permissions') {
-			return Promise.resolve({ data: options.permissions, error: null });
+			return Promise.resolve({
+				data: options.permissions,
+				error: options.permissionsError ?? null
+			});
 		}
 		if (name === 'get_my_profile') {
 			return Promise.resolve({ data: options.profile ?? null, error: null });
@@ -79,6 +83,19 @@ describe('audit-logs export endpoint', () => {
 		const event = createEvent(client, 'http://localhost/audit-logs/export', SESSION);
 
 		await expect(GET(event as never)).rejects.toMatchObject({ status: 403 });
+	});
+
+	it('rejects with 503 (not 403) when the permission check cannot be reached', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { client } = createMockSupabase({
+			permissions: null,
+			permissionsError: { message: 'TypeError: fetch failed' }
+		});
+		const event = createEvent(client, 'http://localhost/audit-logs/export', SESSION);
+
+		// An unreachable permission check is not an authorization decision.
+		await expect(GET(event as never)).rejects.toMatchObject({ status: 503 });
+		expect(errorSpy).toHaveBeenCalled();
 	});
 
 	it('returns a BOM-prefixed CSV attachment and audits the export', async () => {

@@ -1,22 +1,64 @@
 <script lang="ts">
 	import * as Popover from '$lib/shadcn/components/ui/popover';
-	import * as Select from '$lib/shadcn/components/ui/select';
 	import { Button } from '$lib/shadcn/components/ui/button';
-	import { Label } from '$lib/shadcn/components/ui/label';
+	import AuditLogMultiSelect from './AuditLogMultiSelect.svelte';
 	import { IconFilter } from '@tabler/icons-svelte';
+	import {
+		AUDIT_ACTOR_SYSTEM,
+		serializeMulti,
+		type AuditLogActorOption,
+		type AuditLogEventTypeOption,
+		type AuditLogSeverity
+	} from '../types';
 
 	interface Props {
-		severity: string;
+		severities: string[];
+		eventTypes: string[];
+		actors: string[];
+		eventTypeOptions: AuditLogEventTypeOption[];
+		actorOptions: AuditLogActorOption[];
+		/** Value selections held by this panel (drives the trigger badge). */
 		activeCount: number;
-		onSeverityChange: (value: string) => void;
+		onChange: (updates: Record<string, string | null>) => void;
 		onClear: () => void;
 	}
 
-	let { severity, activeCount, onSeverityChange, onClear }: Props = $props();
+	const {
+		severities,
+		eventTypes,
+		actors,
+		eventTypeOptions,
+		actorOptions,
+		activeCount,
+		onChange,
+		onClear
+	}: Props = $props();
 
-	const severityLabel = $derived(severity === 'all' || !severity ? 'All Severities' : severity);
+	const SEVERITY_OPTIONS: { value: AuditLogSeverity; label: string }[] = [
+		{ value: 'danger', label: 'Danger' },
+		{ value: 'warning', label: 'Warning' },
+		{ value: 'notice', label: 'Notice' },
+		{ value: 'neutral', label: 'Neutral' }
+	];
 
-	const SEVERITIES = ['notice', 'warning', 'danger', 'neutral'] as const;
+	/** Event categories come from the trail itself, so the list cannot drift. */
+	const categoryOptions = $derived(
+		eventTypeOptions.map((option) => ({
+			value: option.event_type,
+			label: option.event_type,
+			hint: option.event_count > 0 ? String(option.event_count) : undefined
+		}))
+	);
+
+	const actorChoices = $derived([
+		{ value: AUDIT_ACTOR_SYSTEM, label: 'System (no actor)' },
+		...actorOptions
+			.filter((option) => option.actor_id !== null)
+			.map((option) => ({
+				value: option.actor_id as string,
+				label: option.full_name || 'Unknown user'
+			}))
+	]);
 </script>
 
 <Popover.Root>
@@ -50,24 +92,32 @@
 				{/if}
 			</div>
 
-			<div class="flex flex-col gap-2">
-				<Label for="severity-filter" class="text-xs text-muted-foreground">Severity</Label>
-				<Select.Root
-					type="single"
-					value={severity || 'all'}
-					onValueChange={(v: string) => onSeverityChange(v)}
-				>
-					<Select.Trigger id="severity-filter" class="w-full">{severityLabel}</Select.Trigger>
-					<Select.Content>
-						<Select.Group>
-							<Select.Item value="all" label="All Severities" />
-							{#each SEVERITIES as s (s)}
-								<Select.Item value={s} label={s} />
-							{/each}
-						</Select.Group>
-					</Select.Content>
-				</Select.Root>
-			</div>
+			<AuditLogMultiSelect
+				label="Severity"
+				options={SEVERITY_OPTIONS}
+				selected={severities}
+				onChange={(values) => onChange({ severity: serializeMulti(values) })}
+			/>
+
+			<AuditLogMultiSelect
+				label="Event Category"
+				options={categoryOptions}
+				selected={eventTypes}
+				emptyHint="No event categories recorded yet."
+				onChange={(values) => onChange({ event_type: serializeMulti(values) })}
+			/>
+
+			<AuditLogMultiSelect
+				label="Actor"
+				options={actorChoices}
+				selected={actors}
+				emptyHint="No actors recorded yet."
+				onChange={(values) => onChange({ actor: serializeMulti(values) })}
+			/>
+
+			<p class="border-t pt-2 text-xs text-muted-foreground">
+				Selections within a filter match any value; different filters combine.
+			</p>
 		</div>
 	</Popover.Content>
 </Popover.Root>

@@ -5,7 +5,13 @@
 	import { Skeleton } from '$lib/shadcn/components/ui/skeleton';
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
 	import { formatTime, formatRelativeTime } from '$lib/utils/formatter';
-	import { IconAlertCircle, IconCrown, IconEye, IconMapPin, IconShieldLock } from '@tabler/icons-svelte';
+	import {
+		IconAlertCircle,
+		IconCrown,
+		IconEye,
+		IconMapPin,
+		IconShieldLock
+	} from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
 	import { isRootGovernanceEvent } from '../event-types';
 
@@ -21,14 +27,15 @@
 	const { logs, error, isBusy, hasFilters, onViewDetails, onRefresh }: Props = $props();
 
 	const SKELETON_ROWS = [1, 2, 3, 4, 5] as const;
-	const COL_COUNT = 7;
+	const COL_COUNT = 8;
 </script>
 
 <Table.Root>
 	<Table.Header>
 		<Table.Row>
-			<Table.Head class="w-[130px]">Date & Time</Table.Head>
+			<Table.Head class="w-[130px]">Date &amp; Time</Table.Head>
 			<Table.Head class="w-[100px]">Severity</Table.Head>
+			<Table.Head class="w-[150px]">Actor</Table.Head>
 			<Table.Head class="w-[140px]">IP Address</Table.Head>
 			<Table.Head class="w-[160px]">Location</Table.Head>
 			<Table.Head class="w-[140px]">Event Category</Table.Head>
@@ -62,6 +69,7 @@
 						</div>
 					</Table.Cell>
 					<Table.Cell><Skeleton class="h-5 w-16 rounded-full" /></Table.Cell>
+					<Table.Cell><Skeleton class="h-4 w-24" /></Table.Cell>
 					<Table.Cell><Skeleton class="h-5 w-28 rounded-md" /></Table.Cell>
 					<Table.Cell><Skeleton class="h-4 w-24" /></Table.Cell>
 					<Table.Cell><Skeleton class="h-4 w-24" /></Table.Cell>
@@ -99,6 +107,17 @@
 					</Table.Cell>
 					<Table.Cell>
 						<AuditLogSeverityBadge severity={log.severity_level} />
+					</Table.Cell>
+					<Table.Cell>
+						{#if log.user_profiles}
+							<span class="text-sm">
+								{[log.user_profiles.first_name, log.user_profiles.last_name]
+									.filter(Boolean)
+									.join(' ') || 'Unknown'}
+							</span>
+						{:else}
+							<span class="text-xs text-muted-foreground italic">System</span>
+						{/if}
 					</Table.Cell>
 					<Table.Cell>
 						{#if log.ip_address}

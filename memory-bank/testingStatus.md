@@ -19,9 +19,12 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with several hundred tests total.
-Recent additions include `input-injection.test.ts` (9 tests), the forms suite
-`types.test.ts` (17 tests), and `application/[id]/page.server.test.ts` (4 tests).
+colocated Vitest suite (server + browser environments), with 900+ tests total (904 green as of
+2026-09-17). Recent additions include the audit-log filter suite
+(`features/audit-logs/date-range.test.ts` 10, `types.test.ts` 7, `export.test.ts` 12, extended
+`server/queries/audit.test.ts` 23, and the route's `page-state.test.ts` 15), plus
+`input-injection.test.ts` (9), the forms suite `types.test.ts` (17), and
+`application/[id]/page.server.test.ts` (4).
 Run via `npm run test:unit` / `npm run test:e2e`.
 
 Representative early coverage (superseded by the fuller suites above):

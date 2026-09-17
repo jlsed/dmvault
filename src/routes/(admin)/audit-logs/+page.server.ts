@@ -1,7 +1,12 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { hasPermission } from '$lib/constants/permissions';
-import { fetchAuditLogs, parseAuditLogQuery } from '$lib/server/queries/audit';
+import {
+	fetchAuditLogActors,
+	fetchAuditLogEventTypes,
+	fetchAuditLogs,
+	parseAuditLogQuery
+} from '$lib/server/queries/audit';
 import { resolveIpLocations } from '$lib/server/services/geoip';
 
 export interface AuditLogStats {
@@ -18,8 +23,17 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 		.schema('api')
 		.rpc('get_my_permissions');
 
+	// Distinguish "could not verify" from "verified: denied". A transport
+	// failure (e.g. an undici ConnectTimeoutError on a Supabase blip) must not
+	// surface as 403 — that reads as a permission decision and hides the real
+	// cause. 503 is honest and retryable; RLS still gates the actual data.
+	// (The `(admin)` layout guard is fail-open for the same reason.)
 	if (permError) {
 		console.error('Failed to load user permissions:', permError);
+		error(
+			503,
+			'Could not verify your permissions because the audit service is temporarily unavailable. Please retry.'
+		);
 	}
 
 	const permissions = userPermissions ?? [];
@@ -28,9 +42,12 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 	}
 
 	const parsedOptions = parseAuditLogQuery(url.searchParams);
-	const [result, statsResult] = await Promise.all([
+	const [result, statsResult, eventTypeOptions, actorOptions] = await Promise.all([
 		fetchAuditLogs(supabase, parsedOptions),
-		supabase.schema('api').rpc('get_audit_log_stats')
+		supabase.schema('api').rpc('get_audit_log_stats'),
+		// Filter vocabularies derived from the trail itself (audit_logs.view-gated).
+		fetchAuditLogEventTypes(supabase),
+		fetchAuditLogActors(supabase)
 	]);
 
 	// GeoIP enrichment is best-effort: each unique IP resolves via ipwho.is
@@ -54,6 +71,8 @@ export const load = (async ({ url, depends, locals: { supabase } }) => {
 		page: parsedOptions.page,
 		pageSize: parsedOptions.pageSize,
 		filters: parsedOptions,
+		eventTypeOptions,
+		actorOptions,
 		permissions,
 		stats,
 		error: result.error

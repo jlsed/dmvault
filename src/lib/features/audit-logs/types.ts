@@ -105,13 +105,48 @@ export function parseAuditSorts(raw: string | null): AuditLogSort[] {
 	return result.length > 0 ? result : DEFAULT_AUDIT_SORTS;
 }
 
+// ─── Multi-value filter helpers ───────────────────────────────────────────────
+
+/**
+ * Sentinel `actor` value matching trail entries with no actor
+ * (`actor_id IS NULL`) — automation, cron, and break-glass events.
+ */
+export const AUDIT_ACTOR_SYSTEM = 'system';
+
+/** Joins a multi-value filter into one comma-separated param, or null when empty. */
+export function serializeMulti(values: readonly string[]): string | null {
+	return values.length > 0 ? values.join(',') : null;
+}
+
+/** Splits a comma-separated filter param into unique, trimmed, non-empty values. */
+export function parseMulti(raw: string | null | undefined): string[] {
+	if (!raw) return [];
+	const values = raw
+		.split(',')
+		.map((value) => value.trim())
+		.filter(Boolean);
+	return [...new Set(values)];
+}
+
+/** Event-category option for the filter picker, sourced from the trail itself. */
+export interface AuditLogEventTypeOption {
+	event_type: string;
+	event_count: number;
+}
+
+/** Actor option for the filter picker. `actor_id = null` renders as "System". */
+export interface AuditLogActorOption {
+	actor_id: string | null;
+	full_name: string;
+}
+
 export const AuditLogFilterSchema = z.object({
-	search: z.string().optional().default(''),
-	severity: z
-		.union([AuditLogSeveritySchema, z.literal('all'), z.literal('')])
-		.optional()
-		.default(''),
-	eventType: z.string().optional().default(''),
+	search: z.string().default(''),
+	severities: z.array(AuditLogSeveritySchema).default([]),
+	eventTypes: z.array(z.string()).default([]),
+	actors: z.array(z.string()).default([]),
+	from: z.string().default(''),
+	to: z.string().default(''),
 	page: z.number().int().positive().default(1),
 	pageSize: z.number().int().positive().default(10),
 	sorts: z.array(z.custom<AuditLogSort>()).default(DEFAULT_AUDIT_SORTS)

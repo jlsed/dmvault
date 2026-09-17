@@ -5,18 +5,15 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import AuditLogStatCards from '$lib/features/audit-logs/components/AuditLogStatCards.svelte';
 	import AuditLogToolbar from '$lib/features/audit-logs/components/AuditLogToolbar.svelte';
+	import AuditLogFilterChips from '$lib/features/audit-logs/components/AuditLogFilterChips.svelte';
 	import AuditLogTable from '$lib/features/audit-logs/components/AuditLogTable.svelte';
 	import AuditLogDetailsSheet from '$lib/features/audit-logs/components/AuditLogDetailsSheet.svelte';
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import { navigating } from '$app/state';
 	import { slide } from 'svelte/transition';
 	import { untrack } from 'svelte';
-	import { IconRefresh, IconX } from '@tabler/icons-svelte';
-	import {
-		serializeAuditSorts,
-		AUDIT_SORTABLE_COLUMN_LABELS,
-		type AuditLogSortColumn
-	} from '$lib/features/audit-logs/types';
+	import { IconRefresh } from '@tabler/icons-svelte';
+	import { AUDIT_ACTOR_SYSTEM, serializeAuditSorts } from '$lib/features/audit-logs/types';
 
 	let { data }: PageProps = $props();
 
@@ -36,31 +33,30 @@
 	const pageCount = $derived(Math.max(1, Math.ceil(data.totalCount / data.pageSize)));
 	const filters = $derived(data.filters);
 	const sorts = $derived(filters.sorts);
+	const severities = $derived(filters.severities);
+	const eventTypes = $derived(filters.eventTypes);
+	const actors = $derived(filters.actors);
 
-	const activeFilterCount = $derived(filters.severity !== '' && filters.severity !== 'all' ? 1 : 0);
+	/** Value selections held by the Filters panel (drives its badge). */
+	const activeFilterCount = $derived(severities.length + eventTypes.length + actors.length);
 	const sortCount = $derived(serializeAuditSorts(sorts) === null ? 0 : sorts.length);
-	const hasChips = $derived(activeFilterCount > 0 || filters.search.trim() !== '' || sortCount > 0);
+	const hasChips = $derived(
+		activeFilterCount > 0 ||
+			filters.search.trim() !== '' ||
+			filters.from !== '' ||
+			filters.to !== '' ||
+			sortCount > 0
+	);
 
-	function removeSort(column: AuditLogSortColumn): void {
-		const updated = sorts.filter((s) => s.column !== column);
-		state.updateParams({ sort: serializeAuditSorts(updated) });
-	}
+	/** actor_id (or the `system` sentinel) -> chip label. */
+	const actorLabels = $derived.by(() => {
+		const labels: Record<string, string> = { [AUDIT_ACTOR_SYSTEM]: 'System' };
+		for (const option of data.actorOptions) {
+			if (option.actor_id) labels[option.actor_id] = option.full_name || 'Unknown user';
+		}
+		return labels;
+	});
 </script>
-
-{#snippet filterChip(label: string, onRemove: () => void, ariaLabel: string)}
-	<span
-		class="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary transition-colors"
-	>
-		{label}
-		<button
-			onclick={onRemove}
-			class="rounded-full p-0.5 transition-colors hover:bg-primary/20"
-			aria-label={ariaLabel}
-		>
-			<IconX class="size-3" />
-		</button>
-	</span>
-{/snippet}
 
 <div class="mx-auto w-full max-w-7xl p-6">
 	<div class="flex flex-col gap-6">
@@ -91,57 +87,40 @@
 		<Card.Root class="gap-0 overflow-hidden py-0">
 			<AuditLogToolbar
 				searchDraft={state.searchDraft}
-				severity={typeof filters.severity === 'string' ? filters.severity : ''}
+				{severities}
+				{eventTypes}
+				{actors}
+				from={filters.from}
+				to={filters.to}
+				eventTypeOptions={data.eventTypeOptions}
+				actorOptions={data.actorOptions}
 				{sorts}
 				{activeFilterCount}
 				activeSortCount={sortCount}
 				{isBusy}
 				onSearch={(v) => state.queueSearch(v)}
-				onSeverityChange={(v) => state.updateParams({ severity: v === 'all' ? null : v })}
-				onClearFilters={() => state.updateParams({ severity: null })}
+				onFiltersChange={(updates) => state.updateParams(updates)}
 				onSortsChange={(s) => state.updateParams({ sort: serializeAuditSorts(s) })}
 				onRefresh={() => state.handleRefresh()}
 			/>
 
 			{#if hasChips}
-				<div
-					class="flex flex-wrap items-center gap-2 border-b px-3 py-2"
-					transition:slide|local={{ duration: 150 }}
-				>
-					<span class="text-xs font-medium text-muted-foreground">Active filters:</span>
-					{#if filters.search.trim() !== ''}
-						{@render filterChip(
-							`Search: ${filters.search}`,
-							() => {
-								state.searchDraft = '';
-								state.updateParams({ q: null });
-							},
-							'Remove search filter'
-						)}
-					{/if}
-					{#if filters.severity !== '' && filters.severity !== 'all'}
-						{@render filterChip(
-							`Severity: ${filters.severity}`,
-							() => state.updateParams({ severity: null }),
-							'Remove severity filter'
-						)}
-					{/if}
-					{#each sorts as sort (sort.column)}
-						{@render filterChip(
-							`Sort: ${AUDIT_SORTABLE_COLUMN_LABELS[sort.column]} (${sort.dir})`,
-							() => removeSort(sort.column),
-							`Remove ${AUDIT_SORTABLE_COLUMN_LABELS[sort.column]} sort`
-						)}
-					{/each}
-					<Button
-						variant="ghost"
-						size="sm"
-						class="h-7 px-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
-						onclick={() => state.clearFilters()}
-					>
-						Reset all
-					</Button>
-				</div>
+				<AuditLogFilterChips
+					search={filters.search}
+					{severities}
+					{eventTypes}
+					{actors}
+					from={filters.from}
+					to={filters.to}
+					{sorts}
+					{actorLabels}
+					onChange={(updates) => state.updateParams(updates)}
+					onRemoveSearch={() => {
+						state.searchDraft = '';
+						state.updateParams({ q: null });
+					}}
+					onResetAll={() => state.clearFilters()}
+				/>
 			{/if}
 
 			{#if state.newEvents > 0}

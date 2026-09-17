@@ -5,6 +5,7 @@ import {
 	auditTrailFilename,
 	buildAuditTrailCsv,
 	describeAuditFilters,
+	describeDateRange,
 	formatActor,
 	formatActorRole,
 	formatChanges
@@ -68,15 +69,44 @@ describe('formatChanges', () => {
 });
 
 describe('describeAuditFilters', () => {
+	const none = {
+		search: '',
+		severities: [] as string[],
+		eventTypes: [] as string[],
+		actors: [] as string[],
+		from: '',
+		to: ''
+	};
+
 	it('is empty for the unfiltered view', () => {
-		expect(describeAuditFilters({ search: '', severity: '', eventType: '' })).toBe('');
-		expect(describeAuditFilters({ search: '', severity: 'all', eventType: '' })).toBe('');
+		expect(describeAuditFilters(none)).toBe('');
 	});
 
-	it('describes each active filter', () => {
+	it('describes every active filter dimension', () => {
 		expect(
-			describeAuditFilters({ search: 'login', severity: 'warning', eventType: 'Logged In' })
-		).toBe('search "login", severity warning, event "Logged In"');
+			describeAuditFilters({
+				search: 'login',
+				severities: ['warning', 'danger'],
+				eventTypes: ['Logged In'],
+				actors: ['system'],
+				from: '2026-09-01T00:00:00.000Z',
+				to: '2026-09-18T00:00:00.000Z'
+			})
+		).toBe(
+			'search "login", severity warning or danger, event "Logged In", actor system, ' +
+				'from 2026-09-01 to 2026-09-18'
+		);
+	});
+});
+
+describe('describeDateRange', () => {
+	it('renders both bounds, one bound, or nothing', () => {
+		expect(describeDateRange('', '')).toBe('');
+		expect(describeDateRange('2026-09-01T00:00:00.000Z', '')).toBe('from 2026-09-01');
+		expect(describeDateRange('', '2026-09-18T00:00:00.000Z')).toBe('until 2026-09-18');
+		expect(describeDateRange('2026-09-01T00:00:00.000Z', '2026-09-18T00:00:00.000Z')).toBe(
+			'from 2026-09-01 to 2026-09-18'
+		);
 	});
 });
 
