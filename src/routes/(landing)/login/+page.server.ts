@@ -37,13 +37,10 @@ export const actions = {
 
 		// 3. On success: reset attempts, clear lockout, proceed to MFA
 		if (!error) {
-			await serviceClient
-				.schema('api')
-				.rpc('reset_login_attempts', { p_email: email });
+			await serviceClient.schema('api').rpc('reset_login_attempts', { p_email: email });
 
 			// Check MFA assurance level to decide where to redirect
-			const { data: aalData } =
-				await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+			const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
 
 			if (aalData?.nextLevel === 'aal2') {
 				redirect(303, '/login/verify-2fa');
@@ -53,12 +50,10 @@ export const actions = {
 		}
 
 		// 4. On failure: record attempt, check threshold, write audit log if needed
-		const { data: failStatus } = await serviceClient
-			.schema('api')
-			.rpc('process_failed_login', {
-				p_email: email,
-				p_ip_address: ipAddress
-			});
+		await serviceClient.schema('api').rpc('process_failed_login', {
+			p_email: email,
+			p_ip_address: ipAddress
+		});
 
 		// Always generic error: enumeration-safe
 		return message(form, 'Invalid email or password.', { status: 401 });

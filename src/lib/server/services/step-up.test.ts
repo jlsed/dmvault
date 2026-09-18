@@ -1,9 +1,9 @@
 import {
-	EMAIL_MFA_COOKIE_NAME,
-	clearEmailMfaCookie,
-	issueEmailMfaCookie,
-	verifyEmailMfaCookie,
-	verifyFreshEmailMfaCookie
+	STEP_UP_COOKIE_NAME,
+	clearStepUpCookie,
+	issueStepUpCookie,
+	verifyStepUpCookie,
+	verifyFreshStepUpCookie
 } from './step-up';
 import type { Cookies } from '@sveltejs/kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -26,33 +26,33 @@ function makeCookies(initial: Record<string, string> = {}) {
 	return { cookies: cookies as unknown as Cookies, store };
 }
 
-describe('email step-up cookie', () => {
+describe('second-factor step-up cookie', () => {
 	afterEach(() => {
 		vi.useRealTimers();
 	});
 
 	it('issues a cookie that verifies for the bound user', () => {
 		const { cookies } = makeCookies();
-		issueEmailMfaCookie('user-1', cookies, false);
-		expect(verifyEmailMfaCookie('user-1', cookies)).toBe(true);
+		issueStepUpCookie('user-1', cookies, false);
+		expect(verifyStepUpCookie('user-1', cookies)).toBe(true);
 	});
 
 	it('rejects the cookie for a different user', () => {
 		const { cookies } = makeCookies();
-		issueEmailMfaCookie('user-1', cookies, false);
-		expect(verifyEmailMfaCookie('user-2', cookies)).toBe(false);
+		issueStepUpCookie('user-1', cookies, false);
+		expect(verifyStepUpCookie('user-2', cookies)).toBe(false);
 	});
 
 	it('rejects a tampered signature', () => {
 		const { cookies, store } = makeCookies();
-		issueEmailMfaCookie('user-1', cookies, false);
+		issueStepUpCookie('user-1', cookies, false);
 
-		const original = store.get(EMAIL_MFA_COOKIE_NAME) as string;
+		const original = store.get(STEP_UP_COOKIE_NAME) as string;
 		const parts = original.split('.');
 		parts[3] = 'deadbeef'.repeat(8);
-		store.set(EMAIL_MFA_COOKIE_NAME, parts.join('.'));
+		store.set(STEP_UP_COOKIE_NAME, parts.join('.'));
 
-		expect(verifyEmailMfaCookie('user-1', cookies)).toBe(false);
+		expect(verifyStepUpCookie('user-1', cookies)).toBe(false);
 	});
 
 	it('rejects an expired cookie', () => {
@@ -60,10 +60,10 @@ describe('email step-up cookie', () => {
 		vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
 
 		const { cookies } = makeCookies();
-		issueEmailMfaCookie('user-1', cookies, false);
+		issueStepUpCookie('user-1', cookies, false);
 
 		vi.setSystemTime(new Date('2026-01-02T00:00:00Z')); // > 12 hours later
-		expect(verifyEmailMfaCookie('user-1', cookies)).toBe(false);
+		expect(verifyStepUpCookie('user-1', cookies)).toBe(false);
 	});
 
 	it('accepts a cookie as fresh within the governance window', () => {
@@ -71,10 +71,10 @@ describe('email step-up cookie', () => {
 		vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
 
 		const { cookies } = makeCookies();
-		issueEmailMfaCookie('user-1', cookies, false);
+		issueStepUpCookie('user-1', cookies, false);
 
 		vi.setSystemTime(new Date('2026-01-01T00:09:59Z')); // < 10 minutes later
-		expect(verifyFreshEmailMfaCookie('user-1', cookies)).toBe(true);
+		expect(verifyFreshStepUpCookie('user-1', cookies)).toBe(true);
 	});
 
 	it('rejects a cookie as stale past the governance window', () => {
@@ -82,22 +82,22 @@ describe('email step-up cookie', () => {
 		vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
 
 		const { cookies } = makeCookies();
-		issueEmailMfaCookie('user-1', cookies, false);
+		issueStepUpCookie('user-1', cookies, false);
 
 		vi.setSystemTime(new Date('2026-01-01T00:10:01Z')); // > 10 minutes later
-		expect(verifyFreshEmailMfaCookie('user-1', cookies)).toBe(false);
+		expect(verifyFreshStepUpCookie('user-1', cookies)).toBe(false);
 	});
 
 	it('rejects a fresh check for a mismatched user', () => {
 		const { cookies } = makeCookies();
-		issueEmailMfaCookie('user-1', cookies, false);
-		expect(verifyFreshEmailMfaCookie('user-2', cookies)).toBe(false);
+		issueStepUpCookie('user-1', cookies, false);
+		expect(verifyFreshStepUpCookie('user-2', cookies)).toBe(false);
 	});
 
 	it('clearing the cookie invalidates it', () => {
 		const { cookies } = makeCookies();
-		issueEmailMfaCookie('user-1', cookies, false);
-		clearEmailMfaCookie(cookies);
-		expect(verifyEmailMfaCookie('user-1', cookies)).toBe(false);
+		issueStepUpCookie('user-1', cookies, false);
+		clearStepUpCookie(cookies);
+		expect(verifyStepUpCookie('user-1', cookies)).toBe(false);
 	});
 });

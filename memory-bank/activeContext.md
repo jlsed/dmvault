@@ -16,6 +16,114 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Archived-account restore fixed + audit Actor names + Root badge removed (2026-09-18)
+
+The second live Root session surfaced three defects, two of them sharing one root cause.
+
+- **Restoring an archived account reported success but changed nothing.** `/users` and
+  `/users/[id]` wrote `is_active` through `api.user_profiles` — a security-invoker view whose
+  definition ends `WHERE is_active = true`. An automatically-updatable view only matches rows
+  **visible through it**, so the view's `WHERE` clause filters an `UPDATE` exactly as it filters a
+  `SELECT`. Archiving worked (the target was still active, hence visible, at write time); restoring
+  targeted a row the view does not expose, so the `UPDATE` matched **zero rows**. PostgREST reports
+  an empty result as success, not an error, so the action wrote a `Restored Account` audit entry and
+  returned `{ success: true }` while the account stayed archived. Fixed by migration
+  `20260918000002_user_status_rpc_and_audit_actor_names.sql`: `api.set_user_status(p_user_id,
+  p_is_active)` (two-tier `private.set_user_status_impl` SECURITY DEFINER with an explicit
+  `users.archive` guard + `SET search_path = ''`, plus the `api` INVOKER wrapper) writes
+  `private.user_profiles` directly and returns the affected-row count. Both actions now call it and
+  treat `0` as `fail(404)` — a no-op can never be logged as success again. The
+  `guard_user_governance` BEFORE UPDATE trigger is untouched and remains the System-Admin-immunity /
+  Root-immutability enforcement layer; the RPC bypasses only the *view* filter. Live proof (inside a
+  rolled-back transaction, as Root's JWT): old view `UPDATE` = **0 rows**, new RPC = **1 row**,
+  `is_active` `false → true`.
+- **The audit Actor column showed "Unknown"/"System" for real people.** `AuditLogTable` /
+  `AuditLogDetailsSheet` rendered the actor from the PostgREST `user_profiles(...)` embed, which
+  resolves through that same `is_active = true` view — so archived actors lost their profile row and
+  fell through to "System" (they are humans, not automation), and the Root row (NULL names) rendered
+  "Unknown". `private.list_audit_actors_impl` (which reads `private.user_profiles` directly) now
+  returns a real display name — full name, else the auth **email** — and the page threads that
+  vocabulary into the table, the details sheet and the CSV export. Only `actor_id IS NULL` renders
+  "System" now. Live: archived actors resolve to their names, Root resolves to
+  `sedillojohnlawrence@gmail.com`.
+- **The violet "crown" badge on Root event types is removed** (user decision, superseding RC-7's
+  accent). Because it keyed off *event type*, only 5 event types carried it — so a Root **archive**
+  looked special while a Root **restore**, an edit of a normal user, or a Root export did not. Root's
+  trace is now the distinct `Root … Account` event-type text alone.
+- **`/audit-logs` option fetches are transport-hardened.** `fetchAuditLogActors` /
+  `fetchAuditLogEventTypes` (and the paginated log query) now run through a new
+  `$lib/server/supabase/transport.ts` (`isTransportError` / `formatSupabaseError` /
+  `withTransportRetry`, 3 attempts, 2 s/4 s backoff, transport errors only — the server-side twin of
+  the Root-bootstrap helpers), so the `Failed to fetch audit log actors: TypeError: fetch failed`
+  blip no longer empties the pickers, and logs print the condensed cause line instead of the raw
+  undici dump.
+
+Tests: new `server/supabase/transport.test.ts` (9), `formatActorName` (3), two `setUserStatus`
+regression cases (restore-via-RPC; "0 rows → 404 with no audit entry"), `event-types.test.ts`
+deleted with its module. Suite **991 green** (83 files); `svelte-check` 0/0; `eslint` clean
+(one pre-existing unused-binding error in `/login/+page.server.ts` fixed in passing). Migration
+applied as `user_status_rpc_and_audit_actor_names`; advisor unchanged (only the deferred
+leaked-password warning).
+
+### Root governance unblocked — step-up marker + "Root Account" label (2026-09-18)
+
+First live Root session surfaced two defects:
+
+- **Archiving a System Admin always failed** with `Fresh verification is required to govern a
+  System Admin account. Please sign in again to confirm your identity.` Normal accounts archived
+  fine. Root cause (confirmed from the audit trail — the Root login at `10:59:40` was
+  `Logged In (2FA Verified)`, i.e. the authenticator-app path): the RC-3/RC-5 step-up marker was
+  issued **only** by `/login/verify-email`. `/login/verify-2fa` reaches AAL2 natively and wrote
+  no marker, so `hasFreshGovernanceStepUp()` was permanently `false` for every TOTP user and the
+  error's advice ("sign in again") could never help. The marker is now factor-neutral —
+  `STEP_UP_COOKIE_NAME = 'dmvault_step_up'`, `issueStepUpCookie` / `verifyStepUpCookie` /
+  `verifyFreshStepUpCookie` / `clearStepUpCookie` (was `EMAIL_MFA_COOKIE_NAME` /
+  `issueEmailMfaCookie` / …) — and is issued by **every** second-factor success:
+  `/login/verify-2fa`, `/login/setup-2fa` and `/login/verify-email`. `hooks.server.ts`, the
+  `/logout` clear and `governance.ts` were renamed to match; the 10-minute governance freshness
+  window is unchanged, so a lingering Root session still cannot govern an admin.
+- **The navbar mislabelled Root as "System Admin"** (Root is a `private.root_accounts` marker on
+  an ordinary System Admin login, D3 — not a role). `(admin)/+layout.server.ts` now loads
+  `isRoot` (the fail-closed `api.is_root()` oracle) and passes it to `AdminNavBar`, and the
+  shared pure helper `roleDisplayLabel(role, isRoot)` (`$lib/features/auth/types.ts`) renders
+  "Root Account". The same helper fixes the `/account/settings` profile badge (its load already
+  has the layout data via `parent()`), so the two surfaces cannot drift.
+
+New/updated tests: `verify-2fa/page.server.test.ts` (5 — pins the step-up issuance regression),
+`setup-2fa/page.server.test.ts` (2), `features/auth/types.test.ts` (3), rewritten
+`step-up.test.ts` (8). Suite **980 green** (83 files); `svelte-check` 0 errors/0 warnings;
+`eslint` clean. Note: the renamed cookie means existing sessions must re-verify once — the old
+`dmvault_email_mfa` cookie is simply ignored (inert) until it expires.
+
+### Root bootstrap hardening — first live run (2026-09-18)
+
+The one-time Root runbook (`scripts/bootstrap-root.mjs`) failed on its first real invocation with
+`Failed to check the Root account state: TypeError: fetch failed`. The database was healthy
+(`dmvault` ACTIVE_HEALTHY, `private.root_accounts` empty, `api.is_root_bootstrapped()` returning
+`false`): supabase-js was reporting a transient undici transport failure — a
+`ConnectTimeoutError … (UND_ERR_CONNECT_TIMEOUT)` / `ENOTFOUND` — and dropping the real reason
+into `error.details`, which the runbook never printed. Two independent faults were fixed:
+
+- **Transport resilience + honest errors.** `scripts/lib/root-bootstrap.mjs` gained
+  `isTransportError`, `formatSupabaseError` (condenses the multi-line undici dump to its cause
+  line), `buildServiceFailureMessage`, and `withTransportRetry` (3 attempts, 2 s/4 s backoff,
+  injectable sleep). Only transport failures retry, so a PostgREST verdict (PGRST202, 403) is
+  returned untouched; every service-role call in the runbook — guard read, invite, promote, marker
+  RPC, audit, action-link regeneration — now goes through it. The post-marker regeneration step
+  warns instead of throwing, so a completed bootstrap is never discarded.
+- **Handover link that actually works.** GoTrue silently rewrote the invite `redirect_to` from
+  `https://dmvconsulting.app/auth/callback` to the Site URL root because the apex origin is **not**
+  in the project's Redirect URLs allow-list; only `/auth/callback` consumes the invite tokens, so
+  the owner would have landed on the landing page with unread `#access_token` params.
+  `https://www.dmvconsulting.app/auth/callback` **is** allow-listed (verified via
+  `generateLink`), `APP_URL` was added to `.env` as `https://www.dmvconsulting.app`, and
+  `buildRedirectRewriteWarning` + `actionLinkRedirectTo` now surface any future rewrite instead of
+  letting it pass silently (`appUrlNotice` covers the unset case).
+- **Live result:** Root bootstrapped for `sedillojohnlawrence@gmail.com` — marker in
+  `private.root_accounts`, profile `System Admin` / active, `Root Bootstrap` audit at NULL actor;
+  a second run refused and audited `Root Bootstrap Attempt Blocked` (exit 1). Helper tests 31
+  green; `prettier --check` clean.
+
 ### Advisor lint 0011: pinned `search_path` on the last 3 `api.*` functions (2026-09-18)
 
 Security Advisor flagged `api.get_audit_log_stats`, `api.get_dashboard_application_stats`, and
@@ -309,7 +417,12 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
   invisible-Root migration `20260917000002_root_account_invisible.sql`; RC-3 adds fresh
   step-up + distinct root audit events in the `/users` + `/users/[id]` actions; RC-4 one-time
   bootstrap + `root_account_bootstrap` migration; RC-5 step-up enforcement delivered by RC-3;
-  RC-6 `canGovernStatus` governance UI; RC-7 audit event rendering + docs).
+  RC-6 `canGovernStatus` governance UI; RC-7 audit event rendering + docs). **Corrected
+  2026-09-18** after the first live session: the fresh step-up marker is now factor-neutral and
+  issued by *every* second-factor success (TOTP verify, TOTP enrolment, email code) — previously
+  only the email path issued it, so Root could never govern a System Admin when signing in with
+  an authenticator app; and Root's own role renders as "Root Account" (navbar + account
+  settings) via `roleDisplayLabel(role, isRoot)`.
 
 ## Resolved Decisions
 

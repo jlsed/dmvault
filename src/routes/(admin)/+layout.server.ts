@@ -1,6 +1,7 @@
 import { canAccessRoute, getDefaultRoute } from '$lib/constants/navigation';
 import type { UserProfile } from '$lib/features/auth/types';
 import { UserSecretSchema } from '$lib/features/files/types';
+import { isRootUser } from '$lib/server/queries/users';
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 
@@ -43,6 +44,8 @@ export const load = (async ({ locals: { supabase, safeGetSession }, url }) => {
 		user: session.user,
 		profile: profile ?? null,
 		permissions: permissions ?? [],
+		// Drives the navbar's "Root Account" label (D8). Fail-closed oracle.
+		isRoot: await isRootUser(supabase),
 		hasKeys: UserSecretSchema.safeParse(userSecret).success
 	};
 }) satisfies LayoutServerLoad;

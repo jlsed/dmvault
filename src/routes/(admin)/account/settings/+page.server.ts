@@ -44,7 +44,7 @@ export const load = (async ({ locals: { supabase, safeGetSession }, parent }) =>
 	const { session } = await safeGetSession();
 	if (!session) redirect(303, '/login');
 
-	const { profile } = await parent();
+	const { profile, isRoot } = await parent();
 
 	// Key material is needed client-side for the password re-wrap and the
 	// recovery-key regeneration WASM calls.
@@ -88,6 +88,8 @@ export const load = (async ({ locals: { supabase, safeGetSession }, parent }) =>
 	return {
 		form: await superValidate(zod(ChangePasswordSchema)),
 		profile,
+		// Drives the "Root Account" badge instead of the stored System Admin role.
+		isRoot,
 		userSecret,
 		hasRecoveryKey: !!userSecret?.recovery_encrypted_private_key,
 		mfaEnrolledAt,

@@ -158,12 +158,15 @@ export const actions = {
 			return { success: true, changed: false };
 		}
 
-		// RLS-enforced write via the caller's own client (users.archive policy).
-		const { error: updateError } = await supabase
+		// Status writes go through `api.set_user_status`, NOT the
+		// `api.user_profiles` view: that view filters `WHERE is_active = true`,
+		// so an UPDATE through it can never reach an archived row — restoring
+		// matched zero rows and still returned success. The RPC writes
+		// private.user_profiles directly (users.archive guard + the governance
+		// trigger) and returns the affected-row count.
+		const { data: changedRows, error: updateError } = await supabase
 			.schema('api')
-			.from('user_profiles')
-			.update({ is_active: isActive })
-			.eq('user_id', userId.data);
+			.rpc('set_user_status', { p_user_id: userId.data, p_is_active: isActive });
 
 		if (updateError) {
 			console.error('Set user status error:', updateError);
@@ -171,6 +174,10 @@ export const actions = {
 				statusError: `Failed to ${isActive ? 'restore' : 'archive'} the account.`
 			});
 		}
+
+		// Zero rows means the target vanished between the read and the write.
+		// Never log success on a no-op.
+		if (!changedRows) return fail(404, { statusError: 'User not found.' });
 
 		const actor = await resolveActorName(supabase, session.user.email);
 		await insertAuditLog(supabase, {

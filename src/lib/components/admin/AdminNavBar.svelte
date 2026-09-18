@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { getNavTitle } from '$lib/constants/navigation';
 	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
-	import type { UserProfile } from '$lib/features/auth/types';
+	import { roleDisplayLabel, type UserProfile } from '$lib/features/auth/types';
 	import * as Avatar from '$lib/shadcn/components/ui/avatar';
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import * as DropdownMenu from '$lib/shadcn/components/ui/dropdown-menu';
@@ -28,9 +28,11 @@
 		user: User;
 		profile: UserProfile | null;
 		permissions: string[];
+		/** Root is a marker, not a role (D3), so it needs its own label flag. */
+		isRoot?: boolean;
 	}
 
-	let { user, profile, permissions }: Props = $props();
+	let { user, profile, permissions, isRoot = false }: Props = $props();
 
 	let loggingOut = $state(false);
 	let mobileSearchOpen = $state(false);
@@ -44,6 +46,9 @@
 		const last = profile?.last_name?.[0] ?? '';
 		return (first + last || (user.email?.[0] ?? '?')).toUpperCase();
 	});
+	// Root is a marker on a System Admin login (D3), so the stored role alone
+	// would mislabel the one governance authority above System Admin.
+	const roleLabel = $derived(roleDisplayLabel(profile?.role, isRoot));
 
 	// Any navigation (search result picked, sidebar link) closes the mobile search row.
 	$effect(() => {
@@ -90,7 +95,7 @@
 						</Avatar.Root>
 						<span class="hidden flex-col items-start leading-tight md:flex">
 							<span class="max-w-40 truncate text-sm font-medium">{displayName}</span>
-							<span class="text-xs text-muted-foreground">{profile?.role ?? 'User'}</span>
+							<span class="text-xs text-muted-foreground">{roleLabel}</span>
 						</span>
 						<IconChevronDown class="hidden md:block" />
 					</Button>

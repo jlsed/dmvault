@@ -19,8 +19,16 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 900+ tests total (949 green as of
-2026-09-17). Recent additions include the permission-guard sweep (helper
+colocated Vitest suite (server + browser environments), with 900+ tests total (991 green as of
+2026-09-18). Most recent additions cover the archived-account restore fix and audit Actor names:
+`server/supabase/transport.test.ts` (9, transport-retry + error formatting),
+`features/audit-logs/export.test.ts` `formatActorName` (3), and two `users/page.server.test.ts`
+regressions (status write goes through `api.set_user_status`; a 0-row write returns 404 with no
+audit entry); `features/audit-logs/event-types.test.ts` was deleted with the crown badge. Before
+that, the Root-account step-up correction (rewritten
+`server/services/step-up.test.ts` 8, new `login/verify-2fa/page.server.test.ts` 5,
+`login/setup-2fa/page.server.test.ts` 2, and `features/auth/types.test.ts` 3), the
+permission-guard sweep (helper
 `server/services/permissions.test.ts` 8, new guard suites for `reports` 6, `archive` 7,
 `system/health` 3, `system/details` 2, `system/backups` 5, `new-filing` 6, plus 503 cases in
 `invoices/new` 8 and `users/add` 6), the audit-log filter suite
@@ -38,8 +46,11 @@ Representative early coverage (superseded by the fuller suites above):
 - [audit.test.ts](file:///e:/DMVault/src/lib/server/services/audit.test.ts) (3 tests): Mocks the Supabase JS client and verifies correct payload mapping, default severity assignments, custom parameter overrides, and error-handling logging inside `insertAuditLog`.
 - [files.test.ts](file:///e:/DMVault/src/lib/server/queries/files.test.ts) (7 tests): Tests `fetchClientFolders` and `fetchStorageMetrics` query functions, verifying Zod row validation, filtering corrupt rows, database error recovery, and numeric/string metric parsing.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (5 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations, redirect logic (to MFA setup or MFA verify based on authenticator assurance level), and calls to the database service-role RPC `log_failed_login` to lock out accounts after 5 consecutive failed attempts.
-- [step-up.test.ts](file:///e:/DMVault/src/lib/server/services/step-up.test.ts) (5 tests): Verifies the email step-up cookie (HMAC-signed, user-bound, 12h TTL): issue/verify round-trip, wrong-user rejection, tampered-signature rejection, expiry, and clearing.
-- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/page.server.test.ts>) (5 tests): Tests the `sendCode`/`verifyCode` actions for the email alternative: code issuance + email payload + rate-limit, and verification success (step-up cookie + redirect) and failure paths.
+- [step-up.test.ts](file:///e:/DMVault/src/lib/server/services/step-up.test.ts) (8 tests): Verifies the second-factor step-up cookie (HMAC-signed, user-bound, 12h TTL): issue/verify round-trip, wrong-user rejection, tampered-signature rejection, expiry, the 10-minute governance freshness window, and clearing.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/page.server.test.ts>) (5 tests): Pins the authenticator-app login path — malformed-code and challenge-failure rejections, and that a successful TOTP verify issues the governance step-up cookie (regression for the "Fresh verification is required to govern a System Admin account" bug) and redirects.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/setup-2fa/page.server.test.ts>) (2 tests): First-time TOTP enrolment — a rejected code issues no step-up cookie; a verified enrolment issues a fresh one.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-email/page.server.test.ts>) (5 tests): Tests the `sendCode`/`verifyCode` actions for the email alternative: code issuance + email payload + rate-limit, and verification success (step-up cookie + redirect) and failure paths.
+- [types.test.ts](file:///e:/DMVault/src/lib/features/auth/types.test.ts) (3 tests): `roleDisplayLabel` — the Root marker renders "Root Account" instead of the stored System Admin role, with stored-role and `User` fallbacks.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(admin)/application/[id]/page.server.test.ts>) (4 tests): Tests the `saveApplication` action's input-injection guard — rejects + audits markup in free-text fields and passes clean input through to the team-role check.
 
 

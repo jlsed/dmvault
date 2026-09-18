@@ -1,4 +1,5 @@
 import { insertAuditLog } from '$lib/server/services/audit';
+import { issueStepUpCookie } from '$lib/server/services/step-up';
 import { formatName } from '$lib/utils/formatter';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
@@ -38,7 +39,13 @@ export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 }) satisfies PageServerLoad;
 
 export const actions = {
-	verify: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+	verify: async ({
+		request,
+		locals: { supabase, safeGetSession },
+		url,
+		cookies,
+		getClientAddress
+	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { error: 'Session expired. Please log in again.' });
 
@@ -68,6 +75,10 @@ export const actions = {
 		if (verifyError) {
 			return fail(400, { error: 'Invalid code. Please try again.' });
 		}
+
+		// Step-up marker: the first-time enrolment just proved possession of a
+		// second factor, so the session starts with a fresh governance step-up.
+		issueStepUpCookie(session.user.id, cookies, url.protocol === 'https:');
 
 		// Audit log for 2FA setup
 		let ipAddress = getClientAddress();

@@ -56,6 +56,8 @@ interface MockOptions {
 	actorRole?: string;
 	target?: ReturnType<typeof makeTarget> | null;
 	updateError?: { message: string } | null;
+	/** Rows reported by api.set_user_status (0 simulates a vanished target). */
+	statusRows?: number;
 	isRoot?: boolean;
 }
 
@@ -64,6 +66,7 @@ const makeSupabase = ({
 	actorRole = 'System Admin',
 	target = makeTarget(),
 	updateError = null,
+	statusRows = 1,
 	isRoot = false
 }: MockOptions = {}) => {
 	const updateEq = vi.fn().mockResolvedValue({ error: updateError });
@@ -84,6 +87,7 @@ const makeSupabase = ({
 		}
 		if (fn === 'get_user_profile_detail') return Promise.resolve({ data: target });
 		if (fn === 'list_roles_with_permissions') return Promise.resolve({ data: ROLE_CATALOG });
+		if (fn === 'set_user_status') return Promise.resolve({ data: statusRows, error: updateError });
 		if (fn === 'is_root') return Promise.resolve({ data: isRoot });
 		return Promise.resolve({ data: null });
 	});
@@ -130,25 +134,25 @@ describe('setUserStatus action', () => {
 	});
 
 	it('rejects callers without users.archive', async () => {
-		const { supabase, update } = makeSupabase({ permissions: [] });
+		const { supabase, rpc } = makeSupabase({ permissions: [] });
 		const result = await actions.setUserStatus(
 			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
 		);
 		expect(result).toMatchObject({ status: 403 });
-		expect(update).not.toHaveBeenCalled();
+		expect(rpc).not.toHaveBeenCalledWith('set_user_status', expect.anything());
 	});
 
 	it('blocks archiving your own account', async () => {
-		const { supabase, update } = makeSupabase({ permissions: ['users.archive'] });
+		const { supabase, rpc } = makeSupabase({ permissions: ['users.archive'] });
 		const result = await actions.setUserStatus(
 			makeActionContext(makeRequest({ user_id: ADMIN_ID, status: 'archived' }), supabase) as never
 		);
 		expect(result).toMatchObject({ status: 400 });
-		expect(update).not.toHaveBeenCalled();
+		expect(rpc).not.toHaveBeenCalledWith('set_user_status', expect.anything());
 	});
 
 	it('archives the account and writes an audit entry', async () => {
-		const { supabase, update, updateEq, insert } = makeSupabase({
+		const { supabase, rpc, insert } = makeSupabase({
 			permissions: ['users.archive']
 		});
 		const result = await actions.setUserStatus(
@@ -156,8 +160,10 @@ describe('setUserStatus action', () => {
 		);
 
 		expect(result).toMatchObject({ success: true, changed: true });
-		expect(update).toHaveBeenCalledWith({ is_active: false });
-		expect(updateEq).toHaveBeenCalledWith('user_id', TARGET_ID);
+		expect(rpc).toHaveBeenCalledWith('set_user_status', {
+			p_user_id: TARGET_ID,
+			p_is_active: false
+		});
 		expect(insert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				event_type: 'Archived Account',
@@ -167,8 +173,8 @@ describe('setUserStatus action', () => {
 		);
 	});
 
-	it('restores an archived account', async () => {
-		const { supabase, update, insert } = makeSupabase({
+	it('restores an archived account through the RPC (not the is_active-filtered view)', async () => {
+		const { supabase, rpc, insert } = makeSupabase({
 			permissions: ['users.archive'],
 			target: makeTarget({ is_active: false })
 		});
@@ -177,23 +183,56 @@ describe('setUserStatus action', () => {
 		);
 
 		expect(result).toMatchObject({ success: true, changed: true });
-		expect(update).toHaveBeenCalledWith({ is_active: true });
+		expect(rpc).toHaveBeenCalledWith('set_user_status', {
+			p_user_id: TARGET_ID,
+			p_is_active: true
+		});
 		expect(insert).toHaveBeenCalledWith(
 			expect.objectContaining({ event_type: 'Restored Account', severity_level: 'notice' })
 		);
 	});
 
+	it('reports 404 and logs nothing when the write changes no rows', async () => {
+		// The regression this pins: an UPDATE through `api.user_profiles` matched
+		// zero rows for an archived target and still returned success, so the trail
+		// claimed "Restored Account" while the account stayed archived.
+		const { supabase, insert } = makeSupabase({
+			permissions: ['users.archive'],
+			target: makeTarget({ is_active: false }),
+			statusRows: 0
+		});
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'active' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ status: 404 });
+		expect(insert).not.toHaveBeenCalled();
+	});
+
+	it('reports 500 without an audit entry when the RPC fails', async () => {
+		const { supabase, insert } = makeSupabase({
+			permissions: ['users.archive'],
+			updateError: { message: 'database unavailable' }
+		});
+		const result = await actions.setUserStatus(
+			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
+		);
+
+		expect(result).toMatchObject({ status: 500 });
+		expect(insert).not.toHaveBeenCalled();
+	});
+
 	it('short-circuits when the status already matches', async () => {
-		const { supabase, update } = makeSupabase({ permissions: ['users.archive'] });
+		const { supabase, rpc } = makeSupabase({ permissions: ['users.archive'] });
 		const result = await actions.setUserStatus(
 			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'active' }), supabase) as never
 		);
 		expect(result).toMatchObject({ success: true, changed: false });
-		expect(update).not.toHaveBeenCalled();
+		expect(rpc).not.toHaveBeenCalledWith('set_user_status', expect.anything());
 	});
 
 	it('blocks a non-root from archiving a System Admin (D9/I10)', async () => {
-		const { supabase, update } = makeSupabase({
+		const { supabase, rpc } = makeSupabase({
 			permissions: ['users.archive'],
 			target: makeTarget({ role: 'System Admin' })
 		});
@@ -201,11 +240,11 @@ describe('setUserStatus action', () => {
 			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
 		);
 		expect(result).toMatchObject({ status: 403 });
-		expect(update).not.toHaveBeenCalled();
+		expect(rpc).not.toHaveBeenCalledWith('set_user_status', expect.anything());
 	});
 
 	it('lets Root archive a System Admin', async () => {
-		const { supabase, update, insert } = makeSupabase({
+		const { supabase, rpc, insert } = makeSupabase({
 			permissions: ['users.archive'],
 			isRoot: true,
 			target: makeTarget({ role: 'System Admin' })
@@ -214,7 +253,10 @@ describe('setUserStatus action', () => {
 			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
 		);
 		expect(result).toMatchObject({ success: true, changed: true });
-		expect(update).toHaveBeenCalledWith({ is_active: false });
+		expect(rpc).toHaveBeenCalledWith('set_user_status', {
+			p_user_id: TARGET_ID,
+			p_is_active: false
+		});
 		expect(insert).toHaveBeenCalledWith(
 			expect.objectContaining({ event_type: 'Root Archived Account', severity_level: 'warning' })
 		);
@@ -222,7 +264,7 @@ describe('setUserStatus action', () => {
 
 	it('blocks Root archiving a System Admin without a fresh step-up (RC-3/I5)', async () => {
 		hasFreshGovernanceStepUp.mockReturnValue(false);
-		const { supabase, update } = makeSupabase({
+		const { supabase, rpc } = makeSupabase({
 			permissions: ['users.archive'],
 			isRoot: true,
 			target: makeTarget({ role: 'System Admin' })
@@ -231,12 +273,12 @@ describe('setUserStatus action', () => {
 			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'archived' }), supabase) as never
 		);
 		expect(result).toMatchObject({ status: 403 });
-		expect(update).not.toHaveBeenCalled();
+		expect(rpc).not.toHaveBeenCalledWith('set_user_status', expect.anything());
 	});
 
 	it('does not require step-up for Root to restore a System Admin', async () => {
 		hasFreshGovernanceStepUp.mockReturnValue(false);
-		const { supabase, update } = makeSupabase({
+		const { supabase, rpc } = makeSupabase({
 			permissions: ['users.archive'],
 			isRoot: true,
 			target: makeTarget({ role: 'System Admin', is_active: false })
@@ -245,7 +287,10 @@ describe('setUserStatus action', () => {
 			makeActionContext(makeRequest({ user_id: TARGET_ID, status: 'active' }), supabase) as never
 		);
 		expect(result).toMatchObject({ success: true, changed: true });
-		expect(update).toHaveBeenCalledWith({ is_active: true });
+		expect(rpc).toHaveBeenCalledWith('set_user_status', {
+			p_user_id: TARGET_ID,
+			p_is_active: true
+		});
 	});
 });
 

@@ -5,26 +5,21 @@
 	import { Skeleton } from '$lib/shadcn/components/ui/skeleton';
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
 	import { formatTime, formatRelativeTime } from '$lib/utils/formatter';
-	import {
-		IconAlertCircle,
-		IconCrown,
-		IconEye,
-		IconMapPin,
-		IconShieldLock
-	} from '@tabler/icons-svelte';
+	import { IconAlertCircle, IconEye, IconMapPin, IconShieldLock } from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
-	import { isRootGovernanceEvent } from '../event-types';
 
 	interface Props {
 		logs: AuditLog[];
 		error: string | null;
 		isBusy: boolean;
 		hasFilters: boolean;
+		/** actor_id -> display name, resolved server-side (includes archived actors). */
+		actorNames: Record<string, string>;
 		onViewDetails: (log: AuditLog) => void;
 		onRefresh: () => void;
 	}
 
-	const { logs, error, isBusy, hasFilters, onViewDetails, onRefresh }: Props = $props();
+	const { logs, error, isBusy, hasFilters, actorNames, onViewDetails, onRefresh }: Props = $props();
 
 	const SKELETON_ROWS = [1, 2, 3, 4, 5] as const;
 	const COL_COUNT = 8;
@@ -109,12 +104,8 @@
 						<AuditLogSeverityBadge severity={log.severity_level} />
 					</Table.Cell>
 					<Table.Cell>
-						{#if log.user_profiles}
-							<span class="text-sm">
-								{[log.user_profiles.first_name, log.user_profiles.last_name]
-									.filter(Boolean)
-									.join(' ') || 'Unknown'}
-							</span>
+						{#if log.actor_id}
+							<span class="text-sm">{actorNames[log.actor_id] ?? 'Unknown user'}</span>
 						{:else}
 							<span class="text-xs text-muted-foreground italic">System</span>
 						{/if}
@@ -141,16 +132,7 @@
 						{/if}
 					</Table.Cell>
 					<Table.Cell>
-						{#if isRootGovernanceEvent(log.event_type)}
-							<span
-								class="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300"
-							>
-								<IconCrown class="size-3.5" />
-								{log.event_type}
-							</span>
-						{:else}
-							<span class="text-sm">{log.event_type}</span>
-						{/if}
+						<span class="text-sm">{log.event_type}</span>
 					</Table.Cell>
 					<Table.Cell>
 						<p class="max-w-[400px] truncate text-sm text-muted-foreground">

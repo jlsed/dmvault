@@ -1,7 +1,7 @@
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { sendLoginCodeEmail } from '$lib/server/services/email';
-import { issueEmailMfaCookie } from '$lib/server/services/step-up';
+import { issueStepUpCookie } from '$lib/server/services/step-up';
 import { formatName } from '$lib/utils/formatter';
 import { fail, redirect } from '@sveltejs/kit';
 import { createHash, randomInt } from 'node:crypto';
@@ -109,8 +109,9 @@ export const actions = {
 			return fail(400, { error: 'Invalid or expired code. Please check and try again.' });
 		}
 
-		// Custom step-up marker. Accepted by hooks.server.ts alongside real AAL2.
-		issueEmailMfaCookie(session.user.id, cookies, url.protocol === 'https:');
+		// Step-up marker: a fresh second factor. Accepted by hooks.server.ts
+		// alongside real AAL2 and read by the RC-3/I5 governance freshness gate.
+		issueStepUpCookie(session.user.id, cookies, url.protocol === 'https:');
 
 		let ipAddress = getClientAddress();
 		if (ipAddress === '::1') ipAddress = '127.0.0.1';

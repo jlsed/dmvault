@@ -280,6 +280,45 @@ CREATE VIEW api.file_metadata AS
 SELECT ... FROM private.file_metadata;
 ```
 
+### Write Paths vs. Filtered Views (learned the hard way, 2026-09-18)
+
+A filtered view is a **read** convenience, never a write target. `api.user_profiles` ends
+`WHERE is_active = true`; an automatically-updatable view only matches rows **visible through
+it**, so an `UPDATE ... .eq('user_id', archivedId)` reached **zero rows** — and PostgREST
+reports an empty result as *success*, not an error. The action then wrote a success audit entry
+and returned `{ success: true }` while the account stayed archived (restore was the visible
+failure; archiving worked only because the target was still active, hence visible, at write
+time). The same view also fed the audit-log Actor embed, so archived actors silently rendered as
+"System".
+
+```sql
+-- ❌ write through a filtered view: silently matches nothing for hidden rows
+await supabase.schema('api').from('user_profiles')
+  .update({ is_active: true }).eq('user_id', id);
+
+-- ✅ a purpose-built RPC writes the base table and reports what it changed
+--    (private.<fn>_impl DEFINER with an explicit has_permission guard +
+--     pinned search_path; api.<fn> INVOKER wrapper) — RLS/triggers still apply
+const { data: changedRows } = await supabase.schema('api')
+  .rpc('set_user_status', { p_user_id: id, p_is_active: true });
+if (!changedRows) return fail(404, { … });   // never log a no-op as success
+```
+
+Rules that follow:
+
+- **Distinguish "0 rows changed" from "success".** Any write must surface the affected-row count
+  (or a returned row) so the caller can fail loudly when nothing happened. Treat `0` as an error
+  path, never as success.
+- **Do not reuse a read-filtered view for status/flag writes.** Give the write its own RPC in the
+  two-tier pattern; the DEFINER impl may bypass RLS but must re-assert the permission itself, and
+  table triggers (`guard_user_governance`) stay the enforcement layer.
+- **Name resolution must not depend on a filtered view either.** Actor/directory names come from
+  the trail/service RPC (`api.list_audit_actors`, which reads `private.user_profiles` directly and
+  falls back to the auth email), not from an embed that hides rows.
+- **Transport blips are not permission decisions.** Reads that only decorate a page (audit
+  vocabularies) go through `$lib/server/supabase/transport.ts` (`withTransportRetry`, transport
+  errors only) and log `formatSupabaseError` — a condensed cause line, never the raw undici dump.
+
 ### Function Security
 
 ```sql
@@ -456,9 +495,19 @@ implemented 2026-09-17). Pattern summary:
   is unchanged.
 - **Governance with fresh step-up.** Root governs System Admins through the standard
   `/users` actions with the RC-1 root exception; when the target is a System Admin the
-  action additionally requires a *fresh* email-OTP step-up and writes an append-only audit
-  entry (`actor_id = root`). No dedicated governance RPCs. The audit log is append-only for
-  everyone, Root included.
+  action additionally requires a *fresh* second-factor step-up (marker cookie issued within
+  the last 10 minutes) and writes an append-only audit entry (`actor_id = root`). The
+  step-up marker is **factor-neutral**: *every* second-factor success issues it —
+  `/login/verify-2fa` (TOTP verify), `/login/setup-2fa` (first-time enrolment) and
+  `/login/verify-email` (email code). This matters because the authenticator-app path reaches
+  AAL2 natively and therefore issues nothing itself, so an email-only issuance point left the
+  gate permanently unsatisfiable for TOTP users. No dedicated governance RPCs. The audit log
+  is append-only for everyone, Root included.
+- **Self-labelling.** Wherever the *viewer's own* role is rendered (navbar, `/account/settings`
+  profile badge) it goes through `roleDisplayLabel(role, isRoot)`
+  (`$lib/features/auth/types.ts`), which returns "Root Account" when the marker is present and
+  the stored role otherwise. Permission checks still read the stored role — only the label
+  changes.
 - **One-time bootstrap.** Created once by `scripts/bootstrap-root.mjs` (invite → promote to
   System Admin → insert marker) through a service-role-only `api.bootstrap_root()` RPC that
   refuses to run twice (atomic inert guard; audits both `Root Bootstrap` and `Root Bootstrap
@@ -485,6 +534,13 @@ follow a deliberate contract:
   are gated on `audit_logs.view`. Reusing `api.list_users` would both break for an audit-only role
   (`users.view`-gated) and leak the full staff list; event types are ad-hoc strings across dozens
   of migrations, so a curated catalog would drift while a `GROUP BY` cannot.
+- **The Actor column renders from that vocabulary, not the row embed.** `AuditLogTable`,
+  `AuditLogDetailsSheet` and the CSV export resolve `actor_id → name` via `api.list_audit_actors`
+  (threaded from the load as `actorNames`). The PostgREST `user_profiles(...)` embed is only a
+  fallback: it resolves through the `is_active = true` `api.user_profiles` view, so archived actors
+  lost their row and mis-rendered as "System", while the NULL-named Root showed "Unknown". The RPC
+  returns full name → auth email, so only `actor_id IS NULL` (automation/cron/break-glass) reads as
+  "System".
 - **Chips mirror reality.** Every chip maps 1:1 to a URL param and removing it rewrites only that
   param, so the chip row can never disagree with what the server filtered on.
 

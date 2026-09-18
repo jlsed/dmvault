@@ -118,8 +118,12 @@ npm run dev           # Starts on localhost:5173 (with --host)
 Required categories (values stored in `.env`, never committed):
 
 - `PUBLIC_SUPABASE_URL` — Supabase project URL
-- `PUBLIC_SUPABASE_ANON_KEY` — Supabase anonymous/public key
-- `SUPABASE_SERVICE_ROLE_KEY` — Service role key (server-only, never exposed to client)
+- `PUBLIC_SUPABASE_PUBLISHABLE_KEY` — Supabase publishable (public) key
+- `SUPABASE_SECRET_KEY` — Supabase secret / service-role key (server-only, never exposed to client)
+- `APP_URL` — Public app origin, used by scripts (`bootstrap-root.mjs` invite/redirect links,
+  `integrity-scan.mjs` alert links). It must match an origin in the Supabase
+  **Redirect URLs** allow-list, otherwise GoTrue silently rewrites auth email links to the
+  project Site URL (a page that cannot consume the tokens).
 
 ## Project Structure (Target)
 

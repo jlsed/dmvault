@@ -1,6 +1,10 @@
 import { error, type RequestHandler } from '@sveltejs/kit';
 import { hasPermission } from '$lib/constants/permissions';
-import { fetchAuditLogsForExport, parseAuditLogQuery } from '$lib/server/queries/audit';
+import {
+	fetchAuditLogActors,
+	fetchAuditLogsForExport,
+	parseAuditLogQuery
+} from '$lib/server/queries/audit';
 import { resolveIpLocationsBounded } from '$lib/server/services/geoip';
 import { insertAuditLog } from '$lib/server/services/audit';
 import {
@@ -55,12 +59,20 @@ export const GET: RequestHandler = async ({
 
 	const now = new Date();
 	const filterSummary = describeAuditFilters(opts);
+	// Resolve actor names from the trail vocabulary (covers archived actors that
+	// the profile embed drops) rather than the is_active-filtered embed alone.
+	const actorNames = Object.fromEntries(
+		(await fetchAuditLogActors(supabase))
+			.filter((option) => option.actor_id)
+			.map((option) => [option.actor_id as string, option.full_name || 'Unknown user'])
+	);
 	const csv = `\ufeff${buildAuditTrailCsv(logs, {
 		generatedAt: now.toLocaleString('en-US'),
 		filterSummary,
 		rowCount: logs.length,
 		totalCount: result.totalCount,
-		truncated: result.truncated
+		truncated: result.truncated,
+		actorNames
 	})}`;
 
 	// Self-audit the export (parity with the reports module's "Generated Report").

@@ -13,6 +13,7 @@ import {
 	type AuditLogQueryOptions,
 	type AuditLogSeverity
 } from '$lib/features/audit-logs/types';
+import { formatSupabaseError, withTransportRetry } from '$lib/server/supabase/transport';
 
 export const DEFAULT_AUDIT_LOG_OPTIONS: AuditLogQueryOptions = {
 	search: '',
@@ -176,53 +177,61 @@ async function runAuditLogPage(
 	from: number,
 	to: number
 ): Promise<AuditLogPageResult> {
-	let query = supabase
-		.schema('api')
-		.from('audit_logs')
-		.select('*, user_profiles(first_name, last_name, role)', { count: 'exact' });
+	// A PostgREST builder is a single-use thenable, so each retry starts from a
+	// freshly built query (see withTransportRetry).
+	const buildQuery = () => {
+		let query = supabase
+			.schema('api')
+			.from('audit_logs')
+			.select('*, user_profiles(first_name, last_name, role)', { count: 'exact' });
 
-	const term = sanitizeSearchTerm(opts.search);
-	if (term) {
-		const searchParts = [`details.ilike.%${term}%`, `event_type.ilike.%${term}%`];
-		if (UUID.safeParse(term).success) {
-			searchParts.push(`log_id.eq.${term}`);
-			searchParts.push(`actor_id.eq.${term}`);
+		const term = sanitizeSearchTerm(opts.search);
+		if (term) {
+			const searchParts = [`details.ilike.%${term}%`, `event_type.ilike.%${term}%`];
+			if (UUID.safeParse(term).success) {
+				searchParts.push(`log_id.eq.${term}`);
+				searchParts.push(`actor_id.eq.${term}`);
+			}
+			query = query.or(searchParts.join(','));
 		}
-		query = query.or(searchParts.join(','));
-	}
 
-	// Multi-value filters OR within their dimension; separate dimensions AND.
-	if (opts.severities.length > 0) {
-		query = query.in('severity_level', opts.severities);
-	}
+		// Multi-value filters OR within their dimension; separate dimensions AND.
+		if (opts.severities.length > 0) {
+			query = query.in('severity_level', opts.severities);
+		}
 
-	if (opts.eventTypes.length > 0) {
-		query = query.in('event_type', opts.eventTypes);
-	}
+		if (opts.eventTypes.length > 0) {
+			query = query.in('event_type', opts.eventTypes);
+		}
 
-	// `system` matches the NULL-actor rows (automation, cron, break-glass).
-	const namedActors = opts.actors.filter((actor) => actor !== AUDIT_ACTOR_SYSTEM);
-	const includesSystem = opts.actors.length !== namedActors.length;
-	if (namedActors.length > 0 && includesSystem) {
-		const parts = namedActors.map((actor) => `actor_id.eq.${actor}`);
-		parts.push('actor_id.is.null');
-		query = query.or(parts.join(','));
-	} else if (namedActors.length > 0) {
-		query = query.in('actor_id', namedActors);
-	} else if (includesSystem) {
-		query = query.is('actor_id', null);
-	}
+		// `system` matches the NULL-actor rows (automation, cron, break-glass).
+		const namedActors = opts.actors.filter((actor) => actor !== AUDIT_ACTOR_SYSTEM);
+		const includesSystem = opts.actors.length !== namedActors.length;
+		if (namedActors.length > 0 && includesSystem) {
+			const parts = namedActors.map((actor) => `actor_id.eq.${actor}`);
+			parts.push('actor_id.is.null');
+			query = query.or(parts.join(','));
+		} else if (namedActors.length > 0) {
+			query = query.in('actor_id', namedActors);
+		} else if (includesSystem) {
+			query = query.is('actor_id', null);
+		}
 
-	// Half-open `[from, to)` on the timestamp column.
-	if (opts.from) query = query.gte('timestamp', opts.from);
-	if (opts.to) query = query.lt('timestamp', opts.to);
+		// Half-open `[from, to)` on the timestamp column.
+		if (opts.from) query = query.gte('timestamp', opts.from);
+		if (opts.to) query = query.lt('timestamp', opts.to);
 
-	const activeSorts = opts.sorts && opts.sorts.length > 0 ? opts.sorts : DEFAULT_AUDIT_SORTS;
-	for (const s of activeSorts) {
-		query = query.order(s.column, { ascending: s.dir === 'asc' });
-	}
+		const activeSorts = opts.sorts && opts.sorts.length > 0 ? opts.sorts : DEFAULT_AUDIT_SORTS;
+		for (const s of activeSorts) {
+			query = query.order(s.column, { ascending: s.dir === 'asc' });
+		}
 
-	const { data, count, error } = await query.range(from, to);
+		return query;
+	};
+
+	// A transient transport blip (undici ConnectTimeoutError) must not blank the
+	// page; a failed attempt applied nothing, so a retry is safe.
+	const { data, count, error } = await withTransportRetry(() => buildQuery().range(from, to));
 	if (error) {
 		return { rows: [], count: 0, error };
 	}
@@ -316,9 +325,13 @@ export async function fetchAuditLogsForExport(
 export async function fetchAuditLogEventTypes(
 	supabase: SupabaseClient
 ): Promise<AuditLogEventTypeOption[]> {
-	const { data, error } = await supabase.schema('api').rpc('list_audit_event_types');
+	// Retry transport blips so one failed request cannot empty the picker; the
+	// condensed message keeps the undici dump out of the server log.
+	const { data, error } = await withTransportRetry(() =>
+		supabase.schema('api').rpc('list_audit_event_types')
+	);
 	if (error) {
-		console.error('Failed to fetch audit log event types:', error);
+		console.error('Failed to fetch audit log event types:', formatSupabaseError(error));
 		return [];
 	}
 	return (data ?? []) as AuditLogEventTypeOption[];
@@ -327,14 +340,18 @@ export async function fetchAuditLogEventTypes(
 /**
  * Actors that actually appear in the trail, for the filter picker. The
  * `api.list_audit_actors` RPC is gated on `audit_logs.view` and derives from
- * the audit trail itself — never the full `/users` directory.
+ * the audit trail itself — never the full `/users` directory. Archived users
+ * are included (the RPC reads `private.user_profiles` directly), and a
+ * nameless profile falls back to its email.
  */
 export async function fetchAuditLogActors(
 	supabase: SupabaseClient
 ): Promise<AuditLogActorOption[]> {
-	const { data, error } = await supabase.schema('api').rpc('list_audit_actors');
+	const { data, error } = await withTransportRetry(() =>
+		supabase.schema('api').rpc('list_audit_actors')
+	);
 	if (error) {
-		console.error('Failed to fetch audit log actors:', error);
+		console.error('Failed to fetch audit log actors:', formatSupabaseError(error));
 		return [];
 	}
 	return (data ?? []) as AuditLogActorOption[];

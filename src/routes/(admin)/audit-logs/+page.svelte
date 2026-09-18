@@ -48,13 +48,20 @@
 			sortCount > 0
 	);
 
-	/** actor_id (or the `system` sentinel) -> chip label. */
-	const actorLabels = $derived.by(() => {
-		const labels: Record<string, string> = { [AUDIT_ACTOR_SYSTEM]: 'System' };
+	/**
+	 * actor_id (or the `system` sentinel) -> display label. The Actor column and
+	 * details sheet render from this, NOT the `user_profiles` embed: that embed
+	 * resolves through `api.user_profiles` (filters `is_active = true`), so
+	 * archived actors lost their profile row and rendered as "System". This
+	 * vocabulary is the trail's own (`api.list_audit_actors`), which includes
+	 * archived actors and falls back to the email for nameless profiles.
+	 */
+	const actorNames = $derived.by(() => {
+		const names: Record<string, string> = { [AUDIT_ACTOR_SYSTEM]: 'System' };
 		for (const option of data.actorOptions) {
-			if (option.actor_id) labels[option.actor_id] = option.full_name || 'Unknown user';
+			if (option.actor_id) names[option.actor_id] = option.full_name || 'Unknown user';
 		}
-		return labels;
+		return names;
 	});
 </script>
 
@@ -113,7 +120,7 @@
 					from={filters.from}
 					to={filters.to}
 					{sorts}
-					{actorLabels}
+					actorLabels={actorNames}
 					onChange={(updates) => state.updateParams(updates)}
 					onRemoveSearch={() => {
 						state.searchDraft = '';
@@ -145,6 +152,7 @@
 				error={data.error}
 				{isBusy}
 				hasFilters={hasChips}
+				{actorNames}
 				onViewDetails={(log) => state.openDetails(log)}
 				onRefresh={() => state.handleRefresh()}
 			/>
@@ -166,4 +174,4 @@
 	</div>
 </div>
 
-<AuditLogDetailsSheet log={state.selectedLog} bind:open={state.sheetOpen} />
+<AuditLogDetailsSheet log={state.selectedLog} bind:open={state.sheetOpen} {actorNames} />

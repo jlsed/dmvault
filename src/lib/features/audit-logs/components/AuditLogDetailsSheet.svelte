@@ -6,16 +6,17 @@
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
 	import AuditLogDiffViewer from './AuditLogDiffViewer.svelte';
 	import { formatDate, formatTime } from '$lib/utils/formatter';
-	import { IconCrown, IconMapPin, IconMaximize, IconWorld } from '@tabler/icons-svelte';
+	import { IconMapPin, IconMaximize, IconWorld } from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
-	import { isRootGovernanceEvent } from '../event-types';
 
 	interface Props {
 		log: AuditLog | null;
 		open: boolean;
+		/** actor_id -> display name, resolved server-side (includes archived actors). */
+		actorNames: Record<string, string>;
 	}
 
-	let { log, open = $bindable(false) }: Props = $props();
+	let { log, open = $bindable(false), actorNames }: Props = $props();
 
 	const APPLICATION_EVENTS = ['Added Application', 'Edited Application', 'Submitted Application'];
 
@@ -35,10 +36,8 @@
 	});
 
 	const actorName = $derived.by(() => {
-		if (!log?.user_profiles) return null;
-		const { first_name, last_name } = log.user_profiles;
-		if (!first_name && !last_name) return null;
-		return [first_name, last_name].filter(Boolean).join(' ');
+		if (!log?.actor_id) return null;
+		return actorNames[log.actor_id] ?? 'Unknown user';
 	});
 </script>
 
@@ -159,16 +158,7 @@
 					<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
 						<div>
 							<dt class="text-muted-foreground">Event Type</dt>
-							<dd class="font-medium">
-								{#if isRootGovernanceEvent(log.event_type)}
-									<span class="inline-flex items-center gap-1.5">
-										<IconCrown class="size-4 text-violet-500" />
-										{log.event_type}
-									</span>
-								{:else}
-									{log.event_type}
-								{/if}
-							</dd>
+							<dd class="font-medium">{log.event_type}</dd>
 						</div>
 						<div class="sm:col-span-2">
 							<dt class="text-muted-foreground">Log ID</dt>

@@ -1,4 +1,4 @@
-import { clearEmailMfaCookie } from '$lib/server/services/step-up';
+import { clearStepUpCookie } from '$lib/server/services/step-up';
 import { fail, redirect, type Actions } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
@@ -21,7 +21,7 @@ export const actions = {
 			console.error('Sign-out failed:', error);
 			return fail(500, { message: 'Sign-out failed. Please try again.' });
 		}
-		clearEmailMfaCookie(cookies);
+		clearStepUpCookie(cookies);
 		redirect(303, '/login');
 	}
 } satisfies Actions;

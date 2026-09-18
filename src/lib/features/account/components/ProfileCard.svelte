@@ -10,15 +10,17 @@
 	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import PhoneInput from '$lib/shared/components/PhoneInput.svelte';
 	import { combineUserPhone, isValidUserPhone, parseUserPhone } from '$lib/features/users/profile';
-	import type { UserProfile } from '$lib/features/auth/types';
+	import { roleDisplayLabel, type UserProfile } from '$lib/features/auth/types';
 	import { IconPencil, IconUserCircle, IconX } from '@tabler/icons-svelte';
 
 	interface Props {
 		profile: UserProfile | null;
 		email: string;
+		/** True for the Root account (marker, not a role — D3). */
+		isRoot?: boolean;
 	}
 
-	let { profile, email }: Props = $props();
+	let { profile, email, isRoot = false }: Props = $props();
 
 	interface FormFields {
 		first_name: string;
@@ -58,6 +60,7 @@
 	const phoneValid = $derived(isValidUserPhone(form.dialCode, form.localNumber));
 	const canSave = $derived(dirty && namesValid && phoneValid && !saving);
 	const combinedPhone = $derived(combineUserPhone(form.dialCode, form.localNumber));
+	const roleLabel = $derived(roleDisplayLabel(profile?.role, isRoot));
 
 	function startEdit(): void {
 		form = { ...saved };
@@ -117,7 +120,7 @@
 				<div>
 					<dt class="text-xs font-medium text-muted-foreground">Role</dt>
 					<dd class="mt-1">
-						<Badge variant="secondary">{profile?.role ?? 'User'}</Badge>
+						<Badge variant="secondary">{roleLabel}</Badge>
 					</dd>
 				</div>
 			</dl>

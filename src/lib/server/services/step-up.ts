@@ -3,20 +3,23 @@ import type { Cookies } from '@sveltejs/kit';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 /**
- * Alternative second-factor "step-up" marker.
+ * Second-factor "step-up" marker.
  *
- * Supabase only elevates a session to AAL2 for *native* TOTP/phone MFA factors.
- * Email-code verification is a custom factor, so a successful email-code check
- * issues a short-lived, HMAC-signed cookie that `hooks.server.ts` accepts in
- * addition to real AAL2. The marker is user-scoped and never stores secret data,
- * as it is an unguessable signature over `user_id + issuedAt + expiresAt`.
+ * Issued whenever a session proves possession of a second factor —
+ * authenticator app (TOTP verify / enrolment) or the email-code alternative.
+ * `hooks.server.ts` accepts it as second-factor-satisfied alongside real AAL2
+ * (needed because email-code verification is a custom factor that cannot
+ * elevate the Supabase session itself), and RC-3/I5 governance actions read its
+ * `issuedAt` to require a *fresh* re-authentication before Root governs another
+ * System Admin. The marker is user-scoped and never stores secret data, as it
+ * is an unguessable signature over `user_id + issuedAt + expiresAt`.
  *
  * SERVER-ONLY: lives under `$lib/server` (SvelteKit build-enforced).
  */
 
-export const EMAIL_MFA_COOKIE_NAME = 'dmvault_email_mfa';
+export const STEP_UP_COOKIE_NAME = 'dmvault_step_up';
 
-/** How long an email-verified step-up is honoured before re-prompting. */
+/** How long a second-factor step-up is honoured before re-prompting. */
 const STEP_UP_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 /**
@@ -39,14 +42,14 @@ function sign(payload: string): string {
 	return createHmac('sha256', getSecret()).update(payload).digest('hex');
 }
 
-/** Issues a signed step-up cookie bound to a single user id. */
-export function issueEmailMfaCookie(userId: string, cookies: Cookies, secure: boolean): void {
+/** Issues a signed, freshly-timestamped step-up cookie bound to one user id. */
+export function issueStepUpCookie(userId: string, cookies: Cookies, secure: boolean): void {
 	const issuedAt = Date.now();
 	const expiresAt = issuedAt + STEP_UP_TTL_MS;
 	const payload = `${userId}.${issuedAt}.${expiresAt}`;
 	const value = `${payload}.${sign(payload)}`;
 
-	cookies.set(EMAIL_MFA_COOKIE_NAME, value, {
+	cookies.set(STEP_UP_COOKIE_NAME, value, {
 		path: '/',
 		httpOnly: true,
 		secure,
@@ -66,8 +69,8 @@ interface ParsedStepUpCookie {
  * applying any expiry/freshness policy. Returns null for a missing, malformed,
  * user-mismatched, or tampered cookie.
  */
-function parseEmailMfaCookie(userId: string, cookies: Cookies): ParsedStepUpCookie | null {
-	const value = cookies.get(EMAIL_MFA_COOKIE_NAME);
+function parseStepUpCookie(userId: string, cookies: Cookies): ParsedStepUpCookie | null {
+	const value = cookies.get(STEP_UP_COOKIE_NAME);
 	if (!value) return null;
 
 	const parts = value.split('.');
@@ -96,8 +99,8 @@ function parseEmailMfaCookie(userId: string, cookies: Cookies): ParsedStepUpCook
 }
 
 /** Verifies a step-up cookie's authenticity, expiry, and user binding. */
-export function verifyEmailMfaCookie(userId: string, cookies: Cookies): boolean {
-	const parsed = parseEmailMfaCookie(userId, cookies);
+export function verifyStepUpCookie(userId: string, cookies: Cookies): boolean {
+	const parsed = parseStepUpCookie(userId, cookies);
 	if (!parsed) return false;
 	return Date.now() <= parsed.expiresAt;
 }
@@ -107,17 +110,17 @@ export function verifyEmailMfaCookie(userId: string, cookies: Cookies): boolean 
  * Used for governance actions (RC-3/I5) where a lingering Root session must
  * not suffice — the re-auth must be recent (default 10 minutes).
  */
-export function verifyFreshEmailMfaCookie(
+export function verifyFreshStepUpCookie(
 	userId: string,
 	cookies: Cookies,
 	maxAgeMs: number = GOVERNANCE_STEP_UP_TTL_MS
 ): boolean {
-	const parsed = parseEmailMfaCookie(userId, cookies);
+	const parsed = parseStepUpCookie(userId, cookies);
 	if (!parsed) return false;
 	if (Date.now() > parsed.expiresAt) return false;
 	return Date.now() - parsed.issuedAt <= maxAgeMs;
 }
 
-export function clearEmailMfaCookie(cookies: Cookies): void {
-	cookies.delete(EMAIL_MFA_COOKIE_NAME, { path: '/' });
+export function clearStepUpCookie(cookies: Cookies): void {
+	cookies.delete(STEP_UP_COOKIE_NAME, { path: '/' });
 }

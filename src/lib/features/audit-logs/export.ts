@@ -33,6 +33,13 @@ export interface AuditTrailExportMeta {
 	totalCount: number;
 	/** True when more rows matched than `rowCount` captured. */
 	truncated: boolean;
+	/**
+	 * actor_id -> display name from the trail vocabulary
+	 * (`api.list_audit_actors`). Preferred over the profile embed because that
+	 * embed resolves through `api.user_profiles` (`is_active = true`), which
+	 * omits archived actors.
+	 */
+	actorNames?: Record<string, string>;
 }
 
 /** Actor display name from the joined profile, e.g. "Alice Smith". Pure. */
@@ -40,6 +47,16 @@ export function formatActor(profile: AuditLog['user_profiles']): string {
 	if (!profile) return 'Unknown';
 	const name = [profile.first_name, profile.last_name].filter(Boolean).join(' ').trim();
 	return name || 'Unknown';
+}
+
+/**
+ * Actor cell for one log row: the trail vocabulary wins (it covers archived
+ * actors and email fallbacks), then the profile embed, then "Unknown" for a
+ * NULL actor (system/automation rows). Pure.
+ */
+export function formatActorName(log: AuditLog, actorNames?: Record<string, string>): string {
+	if (log.actor_id && actorNames?.[log.actor_id]) return actorNames[log.actor_id];
+	return formatActor(log.user_profiles);
 }
 
 /** Actor role label from the joined profile, or '' when absent. Pure. */
@@ -136,7 +153,7 @@ export function buildAuditTrailCsv(logs: readonly AuditLog[], meta: AuditTrailEx
 			log.timestamp,
 			log.event_type,
 			log.severity_level,
-			formatActor(log.user_profiles),
+			formatActorName(log, meta.actorNames),
 			formatActorRole(log.user_profiles),
 			log.details,
 			log.ip_address ?? '',

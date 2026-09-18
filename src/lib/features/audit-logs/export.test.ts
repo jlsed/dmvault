@@ -7,6 +7,7 @@ import {
 	describeAuditFilters,
 	describeDateRange,
 	formatActor,
+	formatActorName,
 	formatActorRole,
 	formatChanges
 } from './export';
@@ -43,6 +44,24 @@ describe('formatActor / formatActorRole', () => {
 	it('reads the role, defaulting to an empty string', () => {
 		expect(formatActorRole(baseLog.user_profiles)).toBe('System Admin');
 		expect(formatActorRole(null)).toBe('');
+	});
+});
+
+describe('formatActorName', () => {
+	const actorNames = { [baseLog.actor_id as string]: 'Alice B. Smith' };
+
+	it('prefers the trail vocabulary over the profile embed', () => {
+		expect(formatActorName(baseLog, actorNames)).toBe('Alice B. Smith');
+	});
+
+	it('falls back to the profile embed when the actor is unknown', () => {
+		expect(formatActorName(baseLog, {})).toBe('Alice Smith');
+		expect(formatActorName(baseLog)).toBe('Alice Smith');
+	});
+
+	it('falls back to the embed when the log carries no actor id', () => {
+		expect(formatActorName({ ...baseLog, actor_id: null }, actorNames)).toBe('Alice Smith');
+		expect(formatActorName({ ...baseLog, actor_id: null, user_profiles: null })).toBe('Unknown');
 	});
 });
 

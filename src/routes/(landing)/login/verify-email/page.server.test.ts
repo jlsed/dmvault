@@ -1,6 +1,6 @@
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { sendLoginCodeEmail } from '$lib/server/services/email';
-import { issueEmailMfaCookie } from '$lib/server/services/step-up';
+import { issueStepUpCookie } from '$lib/server/services/step-up';
 import { insertAuditLog } from '$lib/server/services/audit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
@@ -12,7 +12,7 @@ vi.mock('$lib/server/services/email', () => ({
 	sendLoginCodeEmail: vi.fn()
 }));
 vi.mock('$lib/server/services/step-up', () => ({
-	issueEmailMfaCookie: vi.fn()
+	issueStepUpCookie: vi.fn()
 }));
 vi.mock('$lib/server/services/audit', () => ({
 	insertAuditLog: vi.fn()
@@ -20,7 +20,7 @@ vi.mock('$lib/server/services/audit', () => ({
 
 const mockedCreateServiceClient = vi.mocked(createServiceClient);
 const mockedSendLoginCodeEmail = vi.mocked(sendLoginCodeEmail);
-const mockedIssueEmailMfaCookie = vi.mocked(issueEmailMfaCookie);
+const mockedIssueStepUpCookie = vi.mocked(issueStepUpCookie);
 const mockedInsertAuditLog = vi.mocked(insertAuditLog);
 
 beforeEach(() => {
@@ -125,7 +125,7 @@ describe('verify-email email actions', () => {
 			p_user_id: 'user-1',
 			p_code_hash: expect.any(String)
 		});
-		expect(mockedIssueEmailMfaCookie).toHaveBeenCalledWith('user-1', {}, false);
+		expect(mockedIssueStepUpCookie).toHaveBeenCalledWith('user-1', {}, false);
 		expect(mockedInsertAuditLog).toHaveBeenCalledWith(
 			expect.anything(),
 			expect.objectContaining({ details: expect.stringContaining('Email Code Verified') })
@@ -147,6 +147,6 @@ describe('verify-email email actions', () => {
 		);
 
 		expect(result).toMatchObject({ status: 400 });
-		expect(mockedIssueEmailMfaCookie).not.toHaveBeenCalled();
+		expect(mockedIssueStepUpCookie).not.toHaveBeenCalled();
 	});
 });

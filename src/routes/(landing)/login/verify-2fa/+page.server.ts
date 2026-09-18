@@ -1,4 +1,5 @@
 import { insertAuditLog } from '$lib/server/services/audit';
+import { issueStepUpCookie } from '$lib/server/services/step-up';
 import { formatName } from '$lib/utils/formatter';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
@@ -22,7 +23,13 @@ export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 }) satisfies PageServerLoad;
 
 export const actions = {
-	verify: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+	verify: async ({
+		request,
+		locals: { supabase, safeGetSession },
+		url,
+		cookies,
+		getClientAddress
+	}) => {
 		const { session } = await safeGetSession();
 		if (!session) return fail(401, { error: 'Session expired. Please log in again.' });
 
@@ -52,6 +59,12 @@ export const actions = {
 		if (verifyError) {
 			return fail(400, { error: 'Invalid code. Please check and try again.' });
 		}
+
+		// Step-up marker: a fresh second factor. hooks.server.ts already trusts
+		// the native AAL2 elevation, but the RC-3/I5 governance gate needs the
+		// issued-at instant — without this, an authenticator-app login could
+		// never satisfy a governance step-up.
+		issueStepUpCookie(session.user.id, cookies, url.protocol === 'https:');
 
 		// Audit log for 2FA login verification
 		let ipAddress = getClientAddress();

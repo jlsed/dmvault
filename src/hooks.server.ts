@@ -1,6 +1,6 @@
 import { authRoutes, mfaRoutes, protectedRoutes } from '$lib/constants/routes';
 import { createServerClient } from '$lib/server/supabase/server';
-import { verifyEmailMfaCookie } from '$lib/server/services/step-up';
+import { verifyStepUpCookie } from '$lib/server/services/step-up';
 import type { Session } from '@supabase/supabase-js';
 import { type Handle, redirect } from '@sveltejs/kit';
 
@@ -90,11 +90,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// ponytail: only check MFA factors if user has a session and wants
 	// a protected route. MFA routes themselves are exempt to avoid loops.
 	if (isProtected && localSession && !isMfaRoute) {
-		// Alternative email-code step-up: a valid signed cookie counts as
+		// Alternative second-factor step-up: a valid signed cookie counts as
 		// second-factor-satisfied, so we skip the native TOTP/AAL2 gate.
-		const satisfiedViaEmailOtp = verifyEmailMfaCookie(localSession.user.id, event.cookies);
+		const satisfiedViaStepUp = verifyStepUpCookie(localSession.user.id, event.cookies);
 
-		if (!satisfiedViaEmailOtp) {
+		if (!satisfiedViaStepUp) {
 			const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
 
 			if (aalData) {

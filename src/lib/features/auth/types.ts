@@ -96,3 +96,16 @@ export interface UserProfile {
 	created_at: string;
 	updated_at: string;
 }
+
+/** Label shown when a signed-in account carries the Root marker (D8). */
+export const ROOT_ACCOUNT_LABEL = 'Root Account';
+
+/**
+ * Display label for a signed-in account's role. Root is a `private.root_accounts`
+ * marker on an ordinary System Admin login (D3) — not a stored role — so every
+ * place that renders the viewer's own role must relabel it here rather than
+ * reading `profile.role` directly. Pure.
+ */
+export function roleDisplayLabel(role: string | null | undefined, isRoot = false): string {
+	return isRoot ? ROOT_ACCOUNT_LABEL : role || 'User';
+}

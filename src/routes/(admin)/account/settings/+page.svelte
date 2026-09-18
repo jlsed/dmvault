@@ -37,7 +37,7 @@
 		</Tabs.List>
 
 		<Tabs.Content value="security" class="mt-6 space-y-6">
-			<ProfileCard profile={data.profile} email={data.user.email ?? ''} />
+			<ProfileCard profile={data.profile} email={data.user.email ?? ''} isRoot={data.isRoot} />
 
 			<div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
 				<ChangePasswordCard form={data.form} userSecret={data.userSecret} />
