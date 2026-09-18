@@ -294,13 +294,17 @@ time). The same view also fed the audit-log Actor embed, so archived actors sile
 ```sql
 -- ❌ write through a filtered view: silently matches nothing for hidden rows
 await supabase.schema('api').from('user_profiles')
-  .update({ is_active: true }).eq('user_id', id);
+  .update({ is_active: true }).eq('user_id', id);          -- restore
+await supabase.schema('api').from('user_profiles')
+  .update({ address: next }).eq('user_id', id);            -- edit an archived profile
 
 -- ✅ a purpose-built RPC writes the base table and reports what it changed
 --    (private.<fn>_impl DEFINER with an explicit has_permission guard +
 --     pinned search_path; api.<fn> INVOKER wrapper) — RLS/triggers still apply
 const { data: changedRows } = await supabase.schema('api')
   .rpc('set_user_status', { p_user_id: id, p_is_active: true });
+const { data: changedRows } = await supabase.schema('api')
+  .rpc('update_user_profile', { p_user_id: id, …editableFields });
 if (!changedRows) return fail(404, { … });   // never log a no-op as success
 ```
 
@@ -311,7 +315,10 @@ Rules that follow:
   path, never as success.
 - **Do not reuse a read-filtered view for status/flag writes.** Give the write its own RPC in the
   two-tier pattern; the DEFINER impl may bypass RLS but must re-assert the permission itself, and
-  table triggers (`guard_user_governance`) stay the enforcement layer.
+  table triggers (`guard_user_governance`) stay the enforcement layer. The same applies to the
+  full profile **edit** — `api.user_profiles` is only ever a read surface, so `api.set_user_status`
+  (status) and `api.update_user_profile` (every editable profile field) are the write paths, each
+  re-asserting its own permission (`users.archive` / `users.edit`).
 - **Name resolution must not depend on a filtered view either.** Actor/directory names come from
   the trail/service RPC (`api.list_audit_actors`, which reads `private.user_profiles` directly and
   falls back to the auth email), not from an embed that hides rows.

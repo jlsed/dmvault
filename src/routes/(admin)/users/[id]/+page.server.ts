@@ -199,25 +199,33 @@ export const actions = {
 			return { success: true, changed: false };
 		}
 
-		// RLS-enforced write via the caller's own client (users.edit policy).
-		const { error: updateError } = await supabase
+		// Profile writes go through `api.update_user_profile`, NOT the
+		// `api.user_profiles` view: that view filters `WHERE is_active = true`,
+		// so an UPDATE through it can never reach an archived row — editing an
+		// archived account matched zero rows and still returned success. The RPC
+		// writes private.user_profiles directly (users.edit guard + the
+		// governance trigger) and returns the affected-row count.
+		const { data: changedRows, error: updateError } = await supabase
 			.schema('api')
-			.from('user_profiles')
-			.update({
-				first_name: payload.first_name,
-				last_name: payload.last_name,
-				middle_name: payload.middle_name,
-				role: payload.role,
-				contact_number: payload.contact_number,
-				address: payload.address,
-				is_active: payload.is_active
-			})
-			.eq('user_id', userId.data);
+			.rpc('update_user_profile', {
+				p_user_id: userId.data,
+				p_first_name: payload.first_name,
+				p_middle_name: payload.middle_name,
+				p_last_name: payload.last_name,
+				p_role: payload.role,
+				p_contact_number: payload.contact_number,
+				p_address: payload.address,
+				p_is_active: payload.is_active
+			});
 
 		if (updateError) {
 			console.error('Save user error:', updateError);
 			return fail(500, { saveError: 'Failed to save user changes.' });
 		}
+
+		// Zero rows means the target vanished between the read and the write.
+		// Never log success on a no-op.
+		if (!changedRows) return fail(404, { saveError: 'User not found.' });
 
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,

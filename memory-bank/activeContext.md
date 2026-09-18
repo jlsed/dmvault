@@ -16,7 +16,7 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
-### Archived-account restore fixed + audit Actor names + Root badge removed (2026-09-18)
+### Archived-account restore + profile edit + audit Actor names + Root badge removed (2026-09-18)
 
 The second live Root session surfaced three defects, two of them sharing one root cause.
 
@@ -57,13 +57,38 @@ The second live Root session surfaced three defects, two of them sharing one roo
   the Root-bootstrap helpers), so the `Failed to fetch audit log actors: TypeError: fetch failed`
   blip no longer empties the pickers, and logs print the condensed cause line instead of the raw
   undici dump.
+- **The profile-edit action was the last write left on that filtered view — now fixed.**
+  `saveUser` on `/users/[id]` wrote every editable field (names, role, contact, address, status)
+  through `api.user_profiles`, so **editing an archived account matched zero rows** and PostgREST
+  again reported that as success: the action audited `Edited Account` and returned
+  `{ success: true }` while nothing changed. (The profile still *loaded* — `get_user_profile_detail`
+  reads `private.user_profiles` directly — so the action reached the write and silently no-op'd.)
+  Migration `20260918000003_update_user_profile_rpc.sql` adds `api.update_user_profile(...)`
+  (two-tier `private.update_user_profile_impl` SECURITY DEFINER with an explicit `users.edit`
+  guard + `SET search_path = ''`, plus the `api` INVOKER wrapper) writing `private.user_profiles`
+  directly and returning the affected-row count; `saveUser` calls it and maps `0 → fail(404)`
+  (500 on RPC error). `guard_user_governance` remains the enforcement layer — a non-Root System
+  Admin still gets the immunity error through the RPC, and a non-admin actor gets
+  `Access denied: missing users.edit permission` rather than reaching RLS. Live proof (rolled-back
+  transaction, as Root's JWT, target = the archived System Admin `Gabrielle Vivian Francisco`):
+  old view `UPDATE` = **0 rows**, new RPC = **1 row**, address landed on the base table, row still
+  archived.
 
 Tests: new `server/supabase/transport.test.ts` (9), `formatActorName` (3), two `setUserStatus`
-regression cases (restore-via-RPC; "0 rows → 404 with no audit entry"), `event-types.test.ts`
-deleted with its module. Suite **991 green** (83 files); `svelte-check` 0/0; `eslint` clean
-(one pre-existing unused-binding error in `/login/+page.server.ts` fixed in passing). Migration
-applied as `user_status_rpc_and_audit_actor_names`; advisor unchanged (only the deferred
-leaked-password warning).
+regression cases (restore-via-RPC; "0 rows → 404 with no audit entry"), four `saveUser` write-path
+cases (RPC-not-view routing + `from` never called; archived-account edit; "0 rows → 404 with no
+audit entry"; RPC error → 500 with no audit entry), `event-types.test.ts` deleted with its module.
+Suite **995 green** (83 files); `svelte-check` 0/0; `eslint` clean (one pre-existing
+unused-binding error in `/login/+page.server.ts` fixed in passing). Migrations applied as
+`user_status_rpc_and_audit_actor_names` + `update_user_profile_rpc`; advisor unchanged (only the
+deferred leaked-password warning). `/users/[id]` now has no view-based writes left — status goes
+through `api.set_user_status` and the profile edit through `api.update_user_profile`. **Still to
+migrate (same defect, newly identified, not part of this fix):** `changeRole` on `/users`
+(`+page.server.ts`) still writes `role` through the view, so changing the role of an *archived*
+account silently no-ops and is audited as success — the row action is offered regardless of
+`is_active`; and the self-service `saveProfile` on `/account/settings` writes own-row through the
+view, which also no-ops for an archived user (no archived-account login block exists in
+`hooks.server.ts` today). Both want the same narrow-RPC treatment.
 
 ### Root governance unblocked — step-up marker + "Root Account" label (2026-09-18)
 

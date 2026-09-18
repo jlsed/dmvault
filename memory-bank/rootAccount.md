@@ -443,6 +443,17 @@ Root's *restore* of an archived account was the one governance path that could n
 - Root restoring a System Admin remains deliberately **not** step-up gated (it is not a
   demote/remove action), and now also actually restores. `Root Archived Account` / `Root Demoted
   Account` / `Root Deleted Account` event types are unchanged.
+- Follow-up (2026-09-18): the **profile edit** path had the same defect. `saveUser` on
+  `/users/[id]` wrote every editable field (names, role, contact, address, status) through
+  `api.user_profiles`, so editing an archived account — including flipping its Account Status back
+  to Active from the form — matched **0 rows** while PostgREST reported success and the action
+  audited `Edited Account`. The profile itself still loaded (`get_user_profile_detail` reads
+  `private.user_profiles` directly), so the action reached the write and silently no-op'd. Fixed by
+  `api.update_user_profile(...)` (migration `20260918000003_update_user_profile_rpc.sql`, same
+  two-tier DEFINER impl + INVOKER wrapper, explicit `users.edit` guard, `search_path` pinned,
+  returns the row count); `saveUser` maps `0 → fail(404)`. Root's step-up gating in `saveUser` is
+  unchanged — demote/archive of a System Admin still requires a fresh step-up, restore is not
+  gated — and `guard_user_governance` still rejects a non-Root actor through the RPC.
 
 ## Handover Runbook (outline)
 

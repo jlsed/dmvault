@@ -19,8 +19,11 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 900+ tests total (991 green as of
-2026-09-18). Most recent additions cover the archived-account restore fix and audit Actor names:
+colocated Vitest suite (server + browser environments), with 900+ tests total (995 green as of
+2026-09-18). Most recent additions cover the view-filter write-path fix (restore + profile edit)
+and audit Actor names: `users/[id]/page.server.test.ts` `saveUser` write-path cases (4 — the RPC
+is used and `from('user_profiles')` is never called, an archived account edits successfully, a
+0-row write returns 404 with no audit entry, an RPC error returns 500 with no audit entry),
 `server/supabase/transport.test.ts` (9, transport-retry + error formatting),
 `features/audit-logs/export.test.ts` `formatActorName` (3), and two `users/page.server.test.ts`
 regressions (status write goes through `api.set_user_status`; a 0-row write returns 404 with no

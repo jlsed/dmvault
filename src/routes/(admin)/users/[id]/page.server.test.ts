@@ -39,7 +39,18 @@ const TARGET = {
 	effective_permissions: []
 };
 
-function makeSupabase(permissions: string[], actorRole = 'System Admin') {
+function makeSupabase(
+	permissions: string[],
+	actorRole = 'System Admin',
+	{
+		profileRows = 1,
+		updateError = null
+	}: {
+		/** Rows reported by api.update_user_profile (0 simulates a vanished target). */
+		profileRows?: number;
+		updateError?: { message: string } | null;
+	} = {}
+) {
 	const rpc = vi.fn((fn: string) => {
 		if (fn === 'get_my_permissions') return Promise.resolve({ data: permissions });
 		if (fn === 'get_my_profile') {
@@ -47,8 +58,13 @@ function makeSupabase(permissions: string[], actorRole = 'System Admin') {
 				data: { first_name: 'Grace', middle_name: null, last_name: 'Hopper', role: actorRole }
 			});
 		}
+		if (fn === 'update_user_profile') {
+			return Promise.resolve({ data: profileRows, error: updateError });
+		}
 		return Promise.resolve({ data: null });
 	});
+	// Kept so a regression that writes through the filtered `api.user_profiles`
+	// view again is caught by an explicit `not.toHaveBeenCalled()` assertion.
 	const update = vi.fn(() => ({
 		eq: vi.fn().mockResolvedValue({ error: null })
 	}));
@@ -190,6 +206,73 @@ describe('saveUser action — input-injection guard', () => {
 		)) as { status: number };
 
 		expect(result.status).toBe(403);
+		expect(insertAuditLogMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('saveUser action — profile write path', () => {
+	it('writes through the update_user_profile RPC, not the filtered view', async () => {
+		const { supabase, rpc, from } = makeSupabase(['users.edit']);
+
+		const result = await actions.saveUser(makeContext(supabase, formData(VALID_PAYLOAD)) as never);
+
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(rpc).toHaveBeenCalledWith('update_user_profile', {
+			p_user_id: USER_ID,
+			p_first_name: 'Jane',
+			p_middle_name: null,
+			p_last_name: 'Doe',
+			p_role: 'Case Manager',
+			p_contact_number: '+63 917 555 0101',
+			p_address: '456 Makati',
+			p_is_active: true
+		});
+		// The regression this pins: an UPDATE through `api.user_profiles` matched
+		// zero rows for an archived target (the view filters is_active = true) and
+		// PostgREST still reported success, so the edit was audited but never applied.
+		expect(from).not.toHaveBeenCalled();
+	});
+
+	it('edits an archived account and reports the change', async () => {
+		const { supabase, rpc } = makeSupabase(['users.edit']);
+		fetchUserProfileDetailMock.mockResolvedValue({ ...TARGET, is_active: false });
+
+		const result = await actions.saveUser(
+			makeContext(supabase, formData({ ...VALID_PAYLOAD, is_active: false })) as never
+		);
+
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(rpc).toHaveBeenCalledWith(
+			'update_user_profile',
+			expect.objectContaining({ p_user_id: USER_ID, p_is_active: false, p_address: '456 Makati' })
+		);
+		expect(insertAuditLogMock).toHaveBeenCalledWith(
+			supabase,
+			expect.objectContaining({ eventType: 'Edited Account' })
+		);
+	});
+
+	it('reports 404 and logs nothing when the write changes no rows', async () => {
+		const { supabase } = makeSupabase(['users.edit'], 'System Admin', { profileRows: 0 });
+
+		const result = (await actions.saveUser(
+			makeContext(supabase, formData(VALID_PAYLOAD)) as never
+		)) as { status: number };
+
+		expect(result.status).toBe(404);
+		expect(insertAuditLogMock).not.toHaveBeenCalled();
+	});
+
+	it('reports 500 and logs nothing when the RPC fails', async () => {
+		const { supabase } = makeSupabase(['users.edit'], 'System Admin', {
+			updateError: { message: 'database unavailable' }
+		});
+
+		const result = (await actions.saveUser(
+			makeContext(supabase, formData(VALID_PAYLOAD)) as never
+		)) as { status: number };
+
+		expect(result.status).toBe(500);
 		expect(insertAuditLogMock).not.toHaveBeenCalled();
 	});
 });
