@@ -16,6 +16,31 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Advisor lint 0011: pinned `search_path` on the last 3 `api.*` functions (2026-09-18)
+
+Security Advisor flagged `api.get_audit_log_stats`, `api.get_dashboard_application_stats`, and
+`api.get_dashboard_revenue_stats` as `function_search_path_mutable`. Two distinct faults: the
+dashboard wrappers were created by `20260801000002` with no `SET` clause (only their
+`private.*_impl` halves were pinned), and `api.get_audit_log_stats` was never in a migration at
+all — it was created directly against the database when `/audit-logs` shipped and still carried
+PUBLIC EXECUTE, so a from-scratch rebuild would have lost the RPC the stat cards call.
+
+- Migration `20260918000001_pin_api_function_search_path.sql` re-creates all three with
+  `SET search_path = ''` (bodies are fully qualified, so behaviour is unchanged) plus
+  `REVOKE ALL FROM PUBLIC, anon` / `GRANT EXECUTE TO authenticated`, and reproduces the
+  `get_audit_log_stats` body verbatim from the live catalog to close the drift.
+- `api.get_audit_log_stats` stays SECURITY INVOKER on purpose: it reads the `api.audit_logs`
+  security-invoker view, so `private.audit_logs` RLS (`audit_logs.view` OR
+  `audit_logs_select_own`) remains the enforcement layer — no explicit `has_permission()` guard
+  needed, unlike the SECURITY DEFINER audit-log filter impls in `20260917000004`.
+- Verified: `proconfig = {search_path=}` on all three, ACL = `postgres` + `authenticated` only, a
+  DB-wide `pg_proc` sweep found no other unpinned function in `api`/`private`, advisor 0011 is
+  clear (only the knowingly-deferred leaked-password warning remains), and a live
+  `api.get_audit_log_stats()` call returns JSON.
+- Rule refinement: pin `search_path` on **both** halves of the two-tier pattern — the advisor
+  reads `pg_proc.proconfig`, so a fully qualified INVOKER wrapper still lints without its own
+  `SET search_path`.
+
 ### Permission-guard hardening: 503 ≠ 403, all route guards (2026-09-17)
 
 A transient Supabase transport failure (undici `ConnectTimeoutError`, 10s connect timeout to

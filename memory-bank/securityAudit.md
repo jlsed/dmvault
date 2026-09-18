@@ -233,3 +233,41 @@ Supabase Security Advisor flagged 5 `api.*` functions as `SECURITY DEFINER` exec
 
 **Refined Architecture Pattern:** When an API RPC requires elevated `SECURITY DEFINER` context to query RLS-gated `private` tables, split the function into `private.<fn>_impl()` (`SECURITY DEFINER`) and `api.<fn>()` (`SECURITY INVOKER` wrapper). This retains least-privilege security and internal `has_permission()` authorization guards while keeping the Supabase Security Advisor 100% clean.
 
+### 2026-09-18 — Cleared Advisor Lint 0011 on the Last Three `api.*` Functions (WARN, resolved)
+
+Supabase Security Advisor flagged 3 `api.*` functions as `function_search_path_mutable` (lint 0011):
+`get_audit_log_stats`, `get_dashboard_application_stats`, and `get_dashboard_revenue_stats`.
+
+**Root cause (two distinct faults):**
+
+1. `api.get_dashboard_application_stats` / `api.get_dashboard_revenue_stats` came from
+   `20260801000002_dashboard_rpc_functions` — that migration pinned only their `private.*_impl`
+   halves (`SET search_path = private, public`); the `api.*` SECURITY INVOKER wrappers were
+   written with no `SET` clause at all.
+2. `api.get_audit_log_stats` **was never in a migration** — it was created directly against the
+   database when the `/audit-logs` module shipped, and still carried PUBLIC EXECUTE
+   (`=X/postgres`). The `/audit-logs` stat cards call it, so a from-scratch rebuild of the schema
+   would have silently lost the RPC.
+
+**Fix (migration `20260918000001_pin_api_function_search_path`):** all three re-created with
+`SET search_path = ''` (every object they reference is already fully qualified, so the change is
+behaviour-preserving), plus `REVOKE ALL FROM PUBLIC, anon` / `GRANT EXECUTE TO authenticated`. The
+same migration reproduces the `get_audit_log_stats` body verbatim from the live catalog, closing
+the drift. A DB-wide sweep (`pg_proc` where `search_path` is missing from `proconfig`, schemas
+`api` + `private`) confirmed these three were the only remaining unpinned functions.
+
+**Verified:** `proconfig = {search_path=}` on all three, ACL = `postgres` + `authenticated` only,
+advisor reports zero 0011 findings, and `api.get_audit_log_stats()` returns live JSON under the
+empty search_path. The dashboard wrappers return the intended
+`Access denied: missing dashboard.view permission` with a NULL `auth.uid()`, proving
+`private.*_impl` still resolves. (Only the knowingly-deferred leaked-password warning remains.)
+
+**Note:** `api.get_audit_log_stats` is deliberately left SECURITY INVOKER — it reads the
+`api.audit_logs` security-invoker view, so `private.audit_logs` RLS (`audit_logs.view` OR
+`audit_logs_select_own`) stays the enforcement layer and no explicit `has_permission()` guard is
+needed, unlike the SECURITY DEFINER audit-log filter impls in `20260917000004`.
+
+**Refined rule #5:** `SET search_path` must be stated on **both** halves of the two-tier pattern —
+the `private.<fn>_impl()` DEFINER function *and* the `api.<fn>()` INVOKER wrapper. A wrapper whose
+body is fully qualified still lints, because the advisor reads `pg_proc.proconfig`, not the body.
+
