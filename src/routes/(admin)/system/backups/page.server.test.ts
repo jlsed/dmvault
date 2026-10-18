@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { BackupSchedule } from '$lib/features/backups/types';
+import { fetchBackupSchedule } from '$lib/server/queries/backups';
 import { actions } from './+page.server';
 
 const { dispatchWorkflowMock, insertAuditLogMock } = vi.hoisted(() => ({
@@ -27,10 +29,28 @@ const TRANSPORT_ERROR = {
 const USER_ID = 'a47ac10b-58cc-4372-a567-0e02b2c3d499';
 const FOLDER = 'dmvault-backup-2026-09-17T00-00-00Z';
 
-function makeSupabase(permissions: string[] | null, error: unknown = null) {
-	const rpc = vi.fn().mockResolvedValue({ data: permissions, error });
+interface ScheduleUpdateResult {
+	data: { id: number }[] | null;
+	error: unknown;
+}
+
+function makeSupabase(
+	permissions: string[] | null,
+	error: unknown = null,
+	scheduleUpdate: ScheduleUpdateResult = { data: [{ id: 1 }], error: null }
+) {
+	const rpc = vi.fn((fn: string) => {
+		if (fn === 'get_my_profile') {
+			return Promise.resolve({
+				data: [{ first_name: 'Test', middle_name: null, last_name: 'User' }],
+				error: null
+			});
+		}
+		return Promise.resolve({ data: permissions, error });
+	});
+	const select = vi.fn().mockResolvedValue(scheduleUpdate);
 	const from = vi.fn(() => ({
-		update: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ error: null }) }))
+		update: vi.fn(() => ({ eq: vi.fn(() => ({ select })) }))
 	}));
 	return { schema: vi.fn().mockReturnValue({ rpc, from }) } as unknown as SupabaseClient;
 }
@@ -59,6 +79,16 @@ function scheduleFormData(): FormData {
 	fd.set('day_of_week', '');
 	fd.set('day_of_month', '');
 	fd.set('enabled', 'true');
+	return fd;
+}
+
+/** Pause submission: differs from the seeded row on `enabled`, so a write occurs. */
+function pauseScheduleFormData(): FormData {
+	const fd = new FormData();
+	fd.set('frequency', 'daily');
+	fd.set('day_of_week', '1');
+	fd.set('day_of_month', '1');
+	fd.set('enabled', 'false');
 	return fd;
 }
 
@@ -121,5 +151,49 @@ describe('system/backups actions — permission verification (503 ≠ 403)', () 
 		)) as { status: number };
 
 		expect(result.status).toBe(403);
+	});
+});
+
+// PostgREST reports an RLS-filtered write as 0 rows with no error; a naive
+// `.update()` chain would resolve it as success and log a phantom audit entry.
+const SCHEDULE_ROW: BackupSchedule = {
+	id: 1,
+	frequency: 'daily',
+	day_of_week: 1,
+	day_of_month: 1,
+	enabled: true,
+	updated_by: null,
+	updated_at: '2026-10-01T00:00:00Z'
+};
+
+describe('system/backups updateSchedule — zero-row writes are failures', () => {
+	afterEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('fails instead of reporting success when no rows were updated', async () => {
+		vi.mocked(fetchBackupSchedule).mockResolvedValue(SCHEDULE_ROW);
+
+		const result = (await actions.updateSchedule(
+			makeEvent(
+				makeSupabase(['settings.company'], null, { data: [], error: null }),
+				pauseScheduleFormData()
+			) as never
+		)) as { status: number; data: { message: string } };
+
+		expect(result.status).toBe(500);
+		expect(result.data.message).toContain('rejected');
+		expect(insertAuditLogMock).not.toHaveBeenCalled();
+	});
+
+	it('reports success and audits the change when the row was updated', async () => {
+		vi.mocked(fetchBackupSchedule).mockResolvedValue(SCHEDULE_ROW);
+
+		const result = (await actions.updateSchedule(
+			makeEvent(makeSupabase(['settings.company']), pauseScheduleFormData()) as never
+		)) as { success: boolean };
+
+		expect(result.success).toBe(true);
+		expect(insertAuditLogMock).toHaveBeenCalledTimes(1);
 	});
 });

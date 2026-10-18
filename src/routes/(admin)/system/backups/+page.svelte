@@ -19,8 +19,16 @@
 
 	let { data }: PageProps = $props();
 
-	// The schedule row is stable for the lifetime of this page, capture once.
+	// Seed the draft from the server row once, then re-sync on every fresh load
+	// (post-save reload, polling invalidations) unless a draft edit is in progress.
 	const pageState = new BackupsPageState(untrack(() => data.schedule));
+
+	$effect(() => {
+		const schedule = data.schedule;
+		if (!untrack(() => pageState.scheduleDirty)) {
+			pageState.syncFrom(schedule);
+		}
+	});
 
 	const hasActiveJob = $derived(
 		data.logs.some((log) => log.status === 'pending' || log.status === 'running')

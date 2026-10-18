@@ -7,11 +7,11 @@ import type {
 
 /**
  * Companion state for /system/backups, the schedule draft with dirty
- * tracking (re-baselined after every accepted save) plus the restore
- * confirmation dialog target.
+ * tracking (re-baselined after every accepted save, re-synced from fresh
+ * load data) plus the restore confirmation dialog target.
  */
 export class BackupsPageState {
-	/** Last-saved schedule (dirty-tracking baseline; re-seeded by the constructor). */
+	/** Last-saved schedule (dirty-tracking baseline; re-seeded by `syncFrom`). */
 	private saved: BackupScheduleFields = {
 		frequency: 'daily',
 		day_of_week: 1,
@@ -28,6 +28,15 @@ export class BackupsPageState {
 	restoreTarget = $state('');
 
 	constructor(schedule: BackupSchedule) {
+		this.syncFrom(schedule);
+	}
+
+	/**
+	 * Applies a server row to both the draft and the dirty-tracking baseline,
+	 * so the card can never display values that diverge from what the server
+	 * actually holds.
+	 */
+	syncFrom(schedule: BackupSchedule): void {
 		this.saved = {
 			frequency: schedule.frequency,
 			day_of_week: schedule.day_of_week,

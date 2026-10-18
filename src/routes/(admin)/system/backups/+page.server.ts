@@ -223,7 +223,10 @@ export const actions = {
 		}
 
 		// RLS-enforced write via the caller's own client (settings.company WITH CHECK).
-		const { error: updateError } = await supabase
+		// `.select('id')` makes zero-row writes visible: when RLS filters the update,
+		// PostgREST reports no error and no rows, which would otherwise read as a
+		// successful save and log a phantom audit entry.
+		const { data: updatedRows, error: updateError } = await supabase
 			.schema('api')
 			.from('backup_schedule')
 			.update({
@@ -231,10 +234,17 @@ export const actions = {
 				updated_by: session.user.id,
 				updated_at: new Date().toISOString()
 			})
-			.eq('id', 1);
+			.eq('id', 1)
+			.select('id');
 
 		if (updateError) {
 			return fail(500, { message: `Failed to update: ${updateError.message}` });
+		}
+
+		if (updatedRows?.length !== 1) {
+			return fail(500, {
+				message: 'The schedule update was rejected by the database and nothing was saved.'
+			});
 		}
 
 		const actorName = await resolveActorName(supabase, session.user.email);
