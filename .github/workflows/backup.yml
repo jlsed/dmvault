@@ -6,7 +6,7 @@ name: Automated & Manual Backup (Supabase to Cloudflare R2)
 # (daily / weekly / monthly / paused). Manual dispatches always run.
 on:
   schedule:
-    - cron: '0 2 * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       log_id:
