@@ -46,9 +46,15 @@ jobs:
           rclone version
 
       - name: Check Backup Schedule Gate
+        id: gate
         # Manual dispatch (Run Backup Now) bypasses the schedule entirely.
+        # The verdict is exposed as the `due` step output: the pipeline step below
+        # is conditioned on it, because `exit 0` here only ends *this* step, not
+        # the job — without the output the pipeline would always run.
         if: github.event_name == 'schedule'
         run: |
+          # Default to skip; only the pass path flips it to true.
+          echo "due=false" >> "$GITHUB_OUTPUT"
           echo "Scheduled run — consulting private.backup_schedule..."
           ROW=$(psql -h "$DB_HOST" -U "$DB_USER" -d postgres -p 5432 -t -A -F'|' \
             -c "SELECT enabled, frequency, day_of_week, day_of_month FROM private.backup_schedule WHERE id = 1;")
@@ -81,9 +87,13 @@ jobs:
             echo "::notice::Skipping backup — $REASON."
             exit 0
           fi
+          echo "due=true" >> "$GITHUB_OUTPUT"
           echo "Schedule gate passed ($FREQUENCY) — proceeding."
 
       - name: Execute Backup Pipeline
+        # Scheduled runs execute only when the gate marked them due; manual
+        # dispatches (gate step skipped) always run.
+        if: github.event_name != 'schedule' || steps.gate.outputs.due == 'true'
         run: |
           START_TIME=$(date +%s)
           DATE_STR=$(date +%Y-%m-%d)
