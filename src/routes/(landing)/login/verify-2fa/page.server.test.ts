@@ -19,6 +19,7 @@ beforeEach(() => {
 
 const SESSION = { user: { id: 'user-1', email: 'root@example.com' } };
 const safeGetSession = vi.fn().mockResolvedValue({ session: SESSION });
+const FACTOR_ID = '11111111-1111-4111-8111-111111111111';
 
 /**
  * Mocks the two Supabase surfaces the action touches: the MFA challenge/verify
@@ -65,7 +66,7 @@ describe('verify-2fa authenticate action', () => {
 		const { supabase, challenge } = makeSupabase();
 
 		const result = await actions.verify(
-			makeContext(supabase, { code: 'abc', factorId: 'factor-1' }) as never
+			makeContext(supabase, { code: 'abc', factorId: FACTOR_ID }) as never
 		);
 
 		expect(result).toMatchObject({ status: 400 });
@@ -73,11 +74,33 @@ describe('verify-2fa authenticate action', () => {
 		expect(mockedIssueStepUpCookie).not.toHaveBeenCalled();
 	});
 
+	it('rejects a non-digit code before creating a challenge', async () => {
+		const { supabase, challenge } = makeSupabase();
+
+		const result = await actions.verify(
+			makeContext(supabase, { code: 'abcdef', factorId: FACTOR_ID }) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(challenge).not.toHaveBeenCalled();
+	});
+
+	it('rejects a non-UUID factorId before creating a challenge', async () => {
+		const { supabase, challenge } = makeSupabase();
+
+		const result = await actions.verify(
+			makeContext(supabase, { code: '123456', factorId: 'factor-1' }) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(challenge).not.toHaveBeenCalled();
+	});
+
 	it('fails when the MFA challenge cannot be created', async () => {
 		const { supabase } = makeSupabase({ challengeError: { message: 'boom' } });
 
 		const result = await actions.verify(
-			makeContext(supabase, { code: '123456', factorId: 'factor-1' }) as never
+			makeContext(supabase, { code: '123456', factorId: FACTOR_ID }) as never
 		);
 
 		expect(result).toMatchObject({ status: 500 });
@@ -88,7 +111,7 @@ describe('verify-2fa authenticate action', () => {
 		const { supabase } = makeSupabase({ verifyError: { message: 'invalid' } });
 
 		const result = await actions.verify(
-			makeContext(supabase, { code: '123456', factorId: 'factor-1' }) as never
+			makeContext(supabase, { code: '123456', factorId: FACTOR_ID }) as never
 		);
 
 		expect(result).toMatchObject({ status: 400 });
@@ -105,11 +128,11 @@ describe('verify-2fa authenticate action', () => {
 		const { supabase, verify } = makeSupabase();
 
 		await expect(
-			actions.verify(makeContext(supabase, { code: '123456', factorId: 'factor-1' }) as never)
+			actions.verify(makeContext(supabase, { code: '123456', factorId: FACTOR_ID }) as never)
 		).rejects.toMatchObject({ status: 303, location: '/dashboard' });
 
 		expect(verify).toHaveBeenCalledWith({
-			factorId: 'factor-1',
+			factorId: FACTOR_ID,
 			challengeId: 'challenge-1',
 			code: '123456'
 		});
@@ -123,7 +146,7 @@ describe('verify-2fa authenticate action', () => {
 	it('marks the cookie secure when the request is served over https', async () => {
 		const { supabase } = makeSupabase();
 
-		const context = makeContext(supabase, { code: '123456', factorId: 'factor-1' });
+		const context = makeContext(supabase, { code: '123456', factorId: FACTOR_ID });
 		context.url = new URL('https://dmvault.example/login/verify-2fa');
 
 		await expect(actions.verify(context as never)).rejects.toMatchObject({ status: 303 });

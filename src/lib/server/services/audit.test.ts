@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { insertAuditLog } from './audit';
+import { insertAuditLog, insertThrottledInjectionAudit } from './audit';
 
 describe('insertAuditLog', () => {
 	afterEach(() => {
@@ -76,5 +76,87 @@ describe('insertAuditLog', () => {
 			})
 		).resolves.toBeUndefined();
 		expect(error).toHaveBeenCalledWith('Failed to insert audit log:', databaseError);
+	});
+});
+
+/**
+ * Builds a service client whose `audit_logs` chain serves both the throttle
+ * SELECT (`select().eq().eq().gte().limit()`) and the audit INSERT.
+ */
+function makeThrottleClient(recentRows: unknown[] | null, queryError: unknown = null) {
+	const insert = vi.fn().mockResolvedValue({ error: null });
+	const limit = vi.fn().mockResolvedValue({ data: recentRows, error: queryError });
+	const gte = vi.fn().mockReturnValue({ limit });
+	const eqIp = vi.fn().mockReturnValue({ gte });
+	const eqEvent = vi.fn().mockReturnValue({ eq: eqIp });
+	const select = vi.fn().mockReturnValue({ eq: eqEvent });
+	const from = vi.fn().mockReturnValue({ select, insert });
+	const schema = vi.fn().mockReturnValue({ from });
+	const supabase = { schema } as unknown as SupabaseClient;
+	return { supabase, insert, select, eqEvent, eqIp, gte, limit };
+}
+
+describe('insertThrottledInjectionAudit', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('writes a NULL-actor warning entry on the first attempt', async () => {
+		const { supabase, insert, eqEvent, eqIp, gte, limit } = makeThrottleClient(null);
+
+		const audited = await insertThrottledInjectionAudit(supabase, {
+			ipAddress: '127.0.0.1',
+			field: 'email',
+			kind: 'html-tag',
+			snippet: '<script>alert(1)</script>'
+		});
+
+		expect(audited).toBe(true);
+		expect(eqEvent).toHaveBeenCalledWith('event_type', 'Input Injection Attempt');
+		expect(eqIp).toHaveBeenCalledWith('ip_address', '127.0.0.1');
+		expect(gte).toHaveBeenCalledWith('timestamp', expect.any(String));
+		expect(limit).toHaveBeenCalledWith(1);
+		expect(insert).toHaveBeenCalledWith({
+			actor_id: null,
+			details:
+				'Unknown account attempted input injection (html-tag) in "email": "<script>alert(1)</script>"',
+			changes: null,
+			severity_level: 'warning',
+			ip_address: '127.0.0.1',
+			event_type: 'Input Injection Attempt'
+		});
+	});
+
+	it('skips the write when a recent entry exists for the same IP (spam throttle)', async () => {
+		const { supabase, insert } = makeThrottleClient([{ log_id: 'recent-log' }]);
+
+		const audited = await insertThrottledInjectionAudit(supabase, {
+			ipAddress: '127.0.0.1',
+			field: 'email',
+			kind: 'html-tag',
+			snippet: '<script>alert(1)</script>'
+		});
+
+		expect(audited).toBe(false);
+		expect(insert).not.toHaveBeenCalled();
+	});
+
+	it('fails open to auditing when the throttle check errors', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { supabase, insert } = makeThrottleClient(null, new Error('transport down'));
+
+		const audited = await insertThrottledInjectionAudit(supabase, {
+			ipAddress: '127.0.0.1',
+			field: 'email',
+			kind: 'javascript-uri',
+			snippet: 'javascript:alert(1)'
+		});
+
+		expect(audited).toBe(true);
+		expect(error).toHaveBeenCalledWith(
+			'Failed to check recent injection attempts:',
+			expect.any(Error)
+		);
+		expect(insert).toHaveBeenCalledTimes(1);
 	});
 });

@@ -15,7 +15,7 @@
 	} from '@tabler/icons-svelte';
 	import { toast } from 'svelte-sonner';
 	import { generateUserSecret } from '$lib/features/files/crypto/vault';
-	import type { SetupAccountFormData } from '../types';
+	import { PASSWORD_MAX_LENGTH, type SetupAccountFormData } from '../types';
 
 	let { form: validated }: { form: SuperValidated<SetupAccountFormData> } = $props();
 
@@ -39,6 +39,11 @@
 
 				if ($form.password.length < 7) {
 					clientError = 'Password must be at least 7 characters long.';
+					cancel();
+					return;
+				}
+				if ($form.password.length > PASSWORD_MAX_LENGTH) {
+					clientError = 'Password is too long.';
 					cancel();
 					return;
 				}
@@ -158,6 +163,7 @@
 					id="password"
 					bind:value={$form.password}
 					placeholder="Min. 7 characters"
+					maxlength={PASSWORD_MAX_LENGTH}
 					autocomplete="new-password"
 					disabled={generating || $submitting}
 					aria-invalid={$errors.password ? true : undefined}
@@ -175,6 +181,7 @@
 					id="confirmPassword"
 					bind:value={$form.confirmPassword}
 					placeholder="Re-enter your password"
+					maxlength={PASSWORD_MAX_LENGTH}
 					autocomplete="new-password"
 					disabled={generating || $submitting}
 					aria-invalid={$errors.confirmPassword || passwordMismatch ? true : undefined}

@@ -17,7 +17,7 @@
 	import * as wasm from '$lib/pkg/rust';
 	import { generateUserSecret, hexToBytes, initWasm } from '$lib/features/files/crypto/vault';
 	import RecoveryKeyAck from './RecoveryKeyAck.svelte';
-	import type { ResetPasswordFormData } from '../types';
+	import { PASSWORD_MAX_LENGTH, type ResetPasswordFormData } from '../types';
 
 	/** Own-row recovery material loaded server-side (encrypted blobs only). */
 	interface RecoveryMaterial {
@@ -57,6 +57,11 @@
 
 				if ($form.password.length < 7) {
 					clientError = 'Password must be at least 7 characters long.';
+					cancel();
+					return;
+				}
+				if ($form.password.length > PASSWORD_MAX_LENGTH) {
+					clientError = 'Password is too long.';
 					cancel();
 					return;
 				}
@@ -147,6 +152,7 @@
 	);
 	const canSubmit = $derived(
 		$form.password.length >= 7 &&
+			$form.password.length <= PASSWORD_MAX_LENGTH &&
 			$form.confirmPassword.length > 0 &&
 			!passwordMismatch &&
 			(mode !== 'recovery' || recoveryKeyInput.trim().length > 0) &&
@@ -267,6 +273,7 @@
 					id="password"
 					bind:value={$form.password}
 					placeholder="Min. 7 characters"
+					maxlength={PASSWORD_MAX_LENGTH}
 					autocomplete="new-password"
 					disabled={securing || $submitting}
 					aria-invalid={$errors.password ? true : undefined}
@@ -284,6 +291,7 @@
 					id="confirmPassword"
 					bind:value={$form.confirmPassword}
 					placeholder="Re-enter your new password"
+					maxlength={PASSWORD_MAX_LENGTH}
 					autocomplete="new-password"
 					disabled={securing || $submitting}
 					aria-invalid={$errors.confirmPassword || passwordMismatch ? true : undefined}

@@ -19,6 +19,7 @@ beforeEach(() => {
 
 const SESSION = { user: { id: 'user-1', email: 'root@example.com' } };
 const safeGetSession = vi.fn().mockResolvedValue({ session: SESSION });
+const FACTOR_ID = '11111111-1111-4111-8111-111111111111';
 
 function makeSupabase({ verifyError = null as { message: string } | null } = {}) {
 	const challenge = vi.fn().mockResolvedValue({ data: { id: 'challenge-1' }, error: null });
@@ -51,11 +52,33 @@ function makeContext(supabase: unknown, body: Record<string, string>) {
 }
 
 describe('setup-2fa authenticate action', () => {
+	it('rejects a non-digit code before creating a challenge', async () => {
+		const { supabase } = makeSupabase();
+
+		const result = await actions.verify(
+			makeContext(supabase, { code: 'abcdef', factorId: FACTOR_ID }) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(mockedIssueStepUpCookie).not.toHaveBeenCalled();
+	});
+
+	it('rejects a non-UUID factorId before creating a challenge', async () => {
+		const { supabase } = makeSupabase();
+
+		const result = await actions.verify(
+			makeContext(supabase, { code: '123456', factorId: 'factor-1' }) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(mockedIssueStepUpCookie).not.toHaveBeenCalled();
+	});
+
 	it('does not issue a step-up cookie when enrolment verification fails', async () => {
 		const { supabase } = makeSupabase({ verifyError: { message: 'invalid' } });
 
 		const result = await actions.verify(
-			makeContext(supabase, { code: '123456', factorId: 'factor-1' }) as never
+			makeContext(supabase, { code: '123456', factorId: FACTOR_ID }) as never
 		);
 
 		expect(result).toMatchObject({ status: 400 });
@@ -66,7 +89,7 @@ describe('setup-2fa authenticate action', () => {
 		const { supabase } = makeSupabase();
 
 		await expect(
-			actions.verify(makeContext(supabase, { code: '123456', factorId: 'factor-1' }) as never)
+			actions.verify(makeContext(supabase, { code: '123456', factorId: FACTOR_ID }) as never)
 		).rejects.toMatchObject({ status: 303, location: '/dashboard' });
 
 		expect(mockedIssueStepUpCookie).toHaveBeenCalledWith('user-1', {}, false);

@@ -1,4 +1,5 @@
 import { loginSchema } from '$lib/features/auth/types';
+import { auditEmailInjectionAttempt } from '$lib/server/services/injection-guard';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { fail, redirect } from '@sveltejs/kit';
 import { message, superValidate } from 'sveltekit-superforms';
@@ -11,12 +12,20 @@ export const load = (async () => {
 
 export const actions = {
 	login: async ({ request, locals: { supabase }, getClientAddress }) => {
+		// Clone before superValidate consumes the body — the raw email is needed
+		// for the injection guard (schema-valid emails can never contain markup).
+		const rawRequest = request.clone();
 		const form = await superValidate(request, zod(loginSchema));
-		if (!form.valid) return fail(400, { form });
 
-		const email = form.data.email;
 		let ipAddress = getClientAddress();
 		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		if (!form.valid) {
+			await auditEmailInjectionAttempt(rawRequest, ipAddress);
+			return fail(400, { form });
+		}
+
+		const email = form.data.email;
 
 		const serviceClient = createServiceClient();
 

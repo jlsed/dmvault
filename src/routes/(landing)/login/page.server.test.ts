@@ -1,3 +1,4 @@
+import { auditEmailInjectionAttempt } from '$lib/server/services/injection-guard';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
@@ -5,8 +6,12 @@ import { actions } from './+page.server';
 vi.mock('$lib/server/supabase/admin', () => ({
 	createServiceClient: vi.fn()
 }));
+vi.mock('$lib/server/services/injection-guard', () => ({
+	auditEmailInjectionAttempt: vi.fn()
+}));
 
 const mockedCreateServiceClient = vi.mocked(createServiceClient);
+const mockedAuditEmailInjectionAttempt = vi.mocked(auditEmailInjectionAttempt);
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -52,6 +57,73 @@ describe('login action', () => {
 		expect(mockedCreateServiceClient).not.toHaveBeenCalled();
 	});
 
+	it('scans the raw email for markup on invalid input without changing the response', async () => {
+		const signInWithPassword = vi.fn();
+		const result = await actions.login(
+			makeContext(makeRequest('<script>alert(1)</script>@example.com', 'long-enough'), {
+				auth: { signInWithPassword }
+			}) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(signInWithPassword).not.toHaveBeenCalled();
+		expect(mockedAuditEmailInjectionAttempt).toHaveBeenCalledTimes(1);
+		expect(mockedAuditEmailInjectionAttempt).toHaveBeenCalledWith(expect.any(Request), '127.0.0.1');
+	});
+
+	it('does not run the injection scan on a valid submission', async () => {
+		const signInWithPassword = vi.fn().mockResolvedValue({ error: null });
+		const getAuthenticatorAssuranceLevel = vi.fn().mockResolvedValue({
+			data: { nextLevel: 'aal2' }
+		});
+
+		mockServiceRpc({
+			pre_check_login_lockout: {
+				data: { locked: false, locked_until: null, lockout_tier: 0 }
+			},
+			reset_login_attempts: { data: null, error: null }
+		});
+
+		await expect(
+			actions.login(
+				makeContext(makeRequest('mfa@example.com', 'correct horse battery staple'), {
+					auth: { signInWithPassword, mfa: { getAuthenticatorAssuranceLevel } }
+				}) as never
+			)
+		).rejects.toMatchObject({ status: 303, location: '/login/verify-2fa' });
+
+		expect(mockedAuditEmailInjectionAttempt).not.toHaveBeenCalled();
+	});
+
+	it('rejects an over-long email before calling Supabase', async () => {
+		const signInWithPassword = vi.fn();
+		const tooLongEmail = `${'a'.repeat(243)}@example.com`;
+
+		const result = await actions.login(
+			makeContext(makeRequest(tooLongEmail, 'correct horse battery staple'), {
+				auth: { signInWithPassword }
+			}) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(signInWithPassword).not.toHaveBeenCalled();
+		expect(mockedCreateServiceClient).not.toHaveBeenCalled();
+	});
+
+	it('rejects an over-long password before calling Supabase', async () => {
+		const signInWithPassword = vi.fn();
+
+		const result = await actions.login(
+			makeContext(makeRequest('user@example.com', 'x'.repeat(129)), {
+				auth: { signInWithPassword }
+			}) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(signInWithPassword).not.toHaveBeenCalled();
+		expect(mockedCreateServiceClient).not.toHaveBeenCalled();
+	});
+
 	it('returns generic 401 when account is locked (enumeration-safe)', async () => {
 		const signInWithPassword = vi.fn();
 		mockServiceRpc({
@@ -61,10 +133,9 @@ describe('login action', () => {
 		});
 
 		const result = await actions.login(
-			makeContext(
-				makeRequest('locked@example.com', 'correct horse battery staple'),
-				{ auth: { signInWithPassword } }
-			) as never
+			makeContext(makeRequest('locked@example.com', 'correct horse battery staple'), {
+				auth: { signInWithPassword }
+			}) as never
 		);
 
 		expect(result).toMatchObject({ status: 401 });
@@ -81,7 +152,13 @@ describe('login action', () => {
 				data: { locked: false, locked_until: null, lockout_tier: 0 }
 			},
 			process_failed_login: {
-				data: { locked: false, is_known: true, attempt_count: 1, lockout_tier: 0, locked_until: null }
+				data: {
+					locked: false,
+					is_known: true,
+					attempt_count: 1,
+					lockout_tier: 0,
+					locked_until: null
+				}
 			}
 		});
 
@@ -115,8 +192,10 @@ describe('login action', () => {
 			},
 			process_failed_login: {
 				data: {
-					locked: true, is_known: true,
-					attempt_count: 5, lockout_tier: 1,
+					locked: true,
+					is_known: true,
+					attempt_count: 5,
+					lockout_tier: 1,
 					locked_until: '2026-01-01T00:01:00Z'
 				}
 			}
@@ -147,8 +226,10 @@ describe('login action', () => {
 			},
 			process_failed_login: {
 				data: {
-					locked: true, is_known: false,
-					attempt_count: 3, lockout_tier: 1,
+					locked: true,
+					is_known: false,
+					attempt_count: 3,
+					lockout_tier: 1,
 					locked_until: '2026-01-01T00:01:00Z'
 				}
 			}
@@ -178,10 +259,9 @@ describe('login action', () => {
 
 		await expect(
 			actions.login(
-				makeContext(
-					makeRequest('mfa@example.com', 'correct horse battery staple'),
-					{ auth: { signInWithPassword, mfa: { getAuthenticatorAssuranceLevel } } }
-				) as never
+				makeContext(makeRequest('mfa@example.com', 'correct horse battery staple'), {
+					auth: { signInWithPassword, mfa: { getAuthenticatorAssuranceLevel } }
+				}) as never
 			)
 		).rejects.toMatchObject({ status: 303, location: '/login/verify-2fa' });
 
@@ -205,10 +285,9 @@ describe('login action', () => {
 
 		await expect(
 			actions.login(
-				makeContext(
-					makeRequest('new-user@example.com', 'correct horse battery staple'),
-					{ auth: { signInWithPassword, mfa: { getAuthenticatorAssuranceLevel } } }
-				) as never
+				makeContext(makeRequest('new-user@example.com', 'correct horse battery staple'), {
+					auth: { signInWithPassword, mfa: { getAuthenticatorAssuranceLevel } }
+				}) as never
 			)
 		).rejects.toMatchObject({ status: 303, location: '/login/setup-2fa' });
 	});
@@ -218,12 +297,20 @@ describe('login action', () => {
 		mockServiceRpc({
 			pre_check_login_lockout: { data: { locked: false, locked_until: null, lockout_tier: 0 } },
 			process_failed_login: {
-				data: { locked: false, is_known: false, attempt_count: 1, lockout_tier: 0, locked_until: null }
+				data: {
+					locked: false,
+					is_known: false,
+					attempt_count: 1,
+					lockout_tier: 0,
+					locked_until: null
+				}
 			}
 		});
 		const signIn1 = vi.fn().mockResolvedValue({ error: { message: 'Invalid credentials' } });
 		const r1 = await actions.login(
-			makeContext(makeRequest('nobody@example.com', 'wrong-password'), { auth: { signInWithPassword: signIn1 } }) as never
+			makeContext(makeRequest('nobody@example.com', 'wrong-password'), {
+				auth: { signInWithPassword: signIn1 }
+			}) as never
 		);
 		expect(r1).toMatchObject({ status: 401 });
 
@@ -232,23 +319,35 @@ describe('login action', () => {
 		mockServiceRpc({
 			pre_check_login_lockout: { data: { locked: false, locked_until: null, lockout_tier: 0 } },
 			process_failed_login: {
-				data: { locked: false, is_known: true, attempt_count: 2, lockout_tier: 0, locked_until: null }
+				data: {
+					locked: false,
+					is_known: true,
+					attempt_count: 2,
+					lockout_tier: 0,
+					locked_until: null
+				}
 			}
 		});
 		const signIn2 = vi.fn().mockResolvedValue({ error: { message: 'Invalid credentials' } });
 		const r2 = await actions.login(
-			makeContext(makeRequest('real@example.com', 'wrong-password'), { auth: { signInWithPassword: signIn2 } }) as never
+			makeContext(makeRequest('real@example.com', 'wrong-password'), {
+				auth: { signInWithPassword: signIn2 }
+			}) as never
 		);
 		expect(r2).toMatchObject({ status: 401 });
 
 		// Locked account → same generic error, signIn NOT called
 		vi.clearAllMocks();
 		mockServiceRpc({
-			pre_check_login_lockout: { data: { locked: true, locked_until: '2026-01-01', lockout_tier: 3 } }
+			pre_check_login_lockout: {
+				data: { locked: true, locked_until: '2026-01-01', lockout_tier: 3 }
+			}
 		});
 		const signIn3 = vi.fn();
 		const r3 = await actions.login(
-			makeContext(makeRequest('real@example.com', 'correct'), { auth: { signInWithPassword: signIn3 } }) as never
+			makeContext(makeRequest('real@example.com', 'correct'), {
+				auth: { signInWithPassword: signIn3 }
+			}) as never
 		);
 		expect(r3).toMatchObject({ status: 401 });
 		expect(signIn3).not.toHaveBeenCalled();

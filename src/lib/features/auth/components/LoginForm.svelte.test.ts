@@ -23,3 +23,16 @@ test('renders validation messages from the validated form', async () => {
 		.element(getByText('Password must be at least 7 characters long'))
 		.toBeInTheDocument();
 });
+
+test('caps input lengths and wires password-manager autocomplete', async () => {
+	const form = await superValidate(zod(loginSchema));
+	const { getByLabelText } = render(LoginForm, { props: { form } });
+
+	const email = getByLabelText('Email');
+	await expect.element(email).toHaveAttribute('maxlength', '254');
+	await expect.element(email).toHaveAttribute('autocomplete', 'email');
+
+	const password = getByLabelText('Password');
+	await expect.element(password).toHaveAttribute('maxlength', '128');
+	await expect.element(password).toHaveAttribute('autocomplete', 'current-password');
+});

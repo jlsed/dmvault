@@ -1,4 +1,5 @@
 import { forgotPasswordSchema } from '$lib/features/auth/types';
+import { auditEmailInjectionAttempt } from '$lib/server/services/injection-guard';
 import { fail } from '@sveltejs/kit';
 import { superValidate } from 'sveltekit-superforms';
 import { zod4 as zod } from 'sveltekit-superforms/adapters';
@@ -9,9 +10,19 @@ export const load = (async () => {
 }) satisfies PageServerLoad;
 
 export const actions = {
-	forgotPassword: async ({ request, url, locals: { supabase } }) => {
+	forgotPassword: async ({ request, url, locals: { supabase }, getClientAddress }) => {
+		// Clone before superValidate consumes the body — the raw email is needed
+		// for the injection guard (schema-valid emails can never contain markup).
+		const rawRequest = request.clone();
 		const form = await superValidate(request, zod(forgotPasswordSchema));
-		if (!form.valid) return fail(400, { form });
+
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
+
+		if (!form.valid) {
+			await auditEmailInjectionAttempt(rawRequest, ipAddress);
+			return fail(400, { form });
+		}
 
 		// Server-initiated recovery uses PKCE - the code verifier lives in the
 		// SSR cookies, so the email link must land on the server-side

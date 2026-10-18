@@ -1,9 +1,23 @@
 import { z } from 'zod';
 
-export const loginSchema = z.object({
-	email: z.email({ message: 'Please enter a valid email address' }),
-	password: z.string().min(7, { message: 'Password must be at least 7 characters long' })
-});
+/** Shared password contract: 7 chars minimum, 128 maximum (mirrors ChangePasswordSchema). */
+export const PASSWORD_MIN_LENGTH = 7;
+export const PASSWORD_MAX_LENGTH = 128;
+
+/** RFC 5321/5322 maximum email length; aligns with the DB truncation in process_failed_login. */
+export const EMAIL_MAX_LENGTH = 254;
+
+export const loginSchema = z
+	.object({
+		email: z
+			.email({ message: 'Please enter a valid email address' })
+			.max(EMAIL_MAX_LENGTH, { message: 'Email is too long' }),
+		password: z
+			.string()
+			.min(PASSWORD_MIN_LENGTH, { message: 'Password must be at least 7 characters long' })
+			.max(PASSWORD_MAX_LENGTH, { message: 'Password is too long' })
+	})
+	.strict();
 
 export type LoginFormData = z.infer<typeof loginSchema>;
 
@@ -15,18 +29,41 @@ export type LoginFormData = z.infer<typeof loginSchema>;
  */
 export const setupAccountSchema = z
 	.object({
-		password: z.string().min(7, { message: 'Password must be at least 7 characters long' }),
-		confirmPassword: z.string(),
-		encrypted_private_key: z.string().min(1, { message: 'Missing encrypted private key' }),
-		public_key: z.string().min(1, { message: 'Missing public key' }),
-		pk_salt: z.string().min(1, { message: 'Missing key salt' }),
-		pk_nonce: z.string().min(1, { message: 'Missing key nonce' }),
+		password: z
+			.string()
+			.min(PASSWORD_MIN_LENGTH, { message: 'Password must be at least 7 characters long' })
+			.max(PASSWORD_MAX_LENGTH, { message: 'Password is too long' }),
+		confirmPassword: z.string().max(PASSWORD_MAX_LENGTH, { message: 'Password is too long' }),
+		encrypted_private_key: z
+			.string()
+			.min(1, { message: 'Missing encrypted private key' })
+			.max(256, { message: 'Invalid encrypted private key' }),
+		public_key: z
+			.string()
+			.min(1, { message: 'Missing public key' })
+			.max(256, { message: 'Invalid public key' }),
+		pk_salt: z
+			.string()
+			.min(1, { message: 'Missing key salt' })
+			.max(512, { message: 'Invalid key salt' }),
+		pk_nonce: z
+			.string()
+			.min(1, { message: 'Missing key nonce' })
+			.max(128, { message: 'Invalid key nonce' }),
 		recovery_encrypted_private_key: z
 			.string()
-			.min(1, { message: 'Missing recovery encrypted private key' }),
-		recovery_salt: z.string().min(1, { message: 'Missing recovery salt' }),
-		recovery_nonce: z.string().min(1, { message: 'Missing recovery nonce' })
+			.min(1, { message: 'Missing recovery encrypted private key' })
+			.max(256, { message: 'Invalid recovery encrypted private key' }),
+		recovery_salt: z
+			.string()
+			.min(1, { message: 'Missing recovery salt' })
+			.max(512, { message: 'Invalid recovery salt' }),
+		recovery_nonce: z
+			.string()
+			.min(1, { message: 'Missing recovery nonce' })
+			.max(128, { message: 'Invalid recovery nonce' })
 	})
+	.strict()
 	.refine((data) => data.password === data.confirmPassword, {
 		message: 'Passwords do not match',
 		path: ['confirmPassword']
@@ -38,9 +75,13 @@ export type SetupAccountFormData = z.infer<typeof setupAccountSchema>;
  * Forgot-password request. The action always reports success - even for
  * unknown emails or provider errors - to prevent account enumeration.
  */
-export const forgotPasswordSchema = z.object({
-	email: z.email({ message: 'Please enter a valid email address' })
-});
+export const forgotPasswordSchema = z
+	.object({
+		email: z
+			.email({ message: 'Please enter a valid email address' })
+			.max(EMAIL_MAX_LENGTH, { message: 'Email is too long' })
+	})
+	.strict();
 
 export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 
@@ -60,18 +101,38 @@ export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 export const resetPasswordSchema = z
 	.object({
 		mode: z.enum(['fresh', 'recovery']),
-		password: z.string().min(7, { message: 'Password must be at least 7 characters long' }),
-		confirmPassword: z.string(),
-		encrypted_private_key: z.string().min(1, { message: 'Missing encrypted private key' }),
-		public_key: z.string(),
-		pk_salt: z.string().min(1, { message: 'Missing key salt' }),
-		pk_nonce: z.string().min(1, { message: 'Missing key nonce' }),
+		password: z
+			.string()
+			.min(PASSWORD_MIN_LENGTH, { message: 'Password must be at least 7 characters long' })
+			.max(PASSWORD_MAX_LENGTH, { message: 'Password is too long' }),
+		confirmPassword: z.string().max(PASSWORD_MAX_LENGTH, { message: 'Password is too long' }),
+		encrypted_private_key: z
+			.string()
+			.min(1, { message: 'Missing encrypted private key' })
+			.max(256, { message: 'Invalid encrypted private key' }),
+		public_key: z.string().max(256, { message: 'Invalid public key' }),
+		pk_salt: z
+			.string()
+			.min(1, { message: 'Missing key salt' })
+			.max(512, { message: 'Invalid key salt' }),
+		pk_nonce: z
+			.string()
+			.min(1, { message: 'Missing key nonce' })
+			.max(128, { message: 'Invalid key nonce' }),
 		recovery_encrypted_private_key: z
 			.string()
-			.min(1, { message: 'Missing recovery encrypted private key' }),
-		recovery_salt: z.string().min(1, { message: 'Missing recovery salt' }),
-		recovery_nonce: z.string().min(1, { message: 'Missing recovery nonce' })
+			.min(1, { message: 'Missing recovery encrypted private key' })
+			.max(256, { message: 'Invalid recovery encrypted private key' }),
+		recovery_salt: z
+			.string()
+			.min(1, { message: 'Missing recovery salt' })
+			.max(512, { message: 'Invalid recovery salt' }),
+		recovery_nonce: z
+			.string()
+			.min(1, { message: 'Missing recovery nonce' })
+			.max(128, { message: 'Invalid recovery nonce' })
 	})
+	.strict()
 	.refine((data) => data.password === data.confirmPassword, {
 		message: 'Passwords do not match',
 		path: ['confirmPassword']

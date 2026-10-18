@@ -7,7 +7,7 @@
 	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import { IconAlertCircle } from '@tabler/icons-svelte';
-	import type { LoginFormData } from '../types';
+	import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, type LoginFormData } from '../types';
 
 	let { form: validated }: { form: SuperValidated<LoginFormData> } = $props();
 
@@ -69,6 +69,8 @@
 					id="email"
 					bind:value={$form.email}
 					placeholder="m@example.com"
+					maxlength={EMAIL_MAX_LENGTH}
+					autocomplete="email"
 					aria-invalid={$errors.email ? true : undefined}
 				/>
 				{#if $errors.email}
@@ -89,6 +91,8 @@
 					id="password"
 					bind:value={$form.password}
 					placeholder="Enter your password"
+					maxlength={PASSWORD_MAX_LENGTH}
+					autocomplete="current-password"
 					aria-invalid={$errors.password ? true : undefined}
 				/>
 				{#if $errors.password}

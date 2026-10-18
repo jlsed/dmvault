@@ -2,6 +2,7 @@ import { insertAuditLog } from '$lib/server/services/audit';
 import { issueStepUpCookie } from '$lib/server/services/step-up';
 import { formatName } from '$lib/utils/formatter';
 import { fail, redirect } from '@sveltejs/kit';
+import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load = (async ({ locals: { supabase, safeGetSession } }) => {
@@ -53,8 +54,11 @@ export const actions = {
 		const code = formData.get('code')?.toString().trim() ?? '';
 		const factorId = formData.get('factorId')?.toString() ?? '';
 
-		if (!code || code.length !== 6) {
+		if (!/^\d{6}$/.test(code)) {
 			return fail(400, { error: 'Please enter a valid 6-digit code.' });
+		}
+		if (!z.uuid().safeParse(factorId).success) {
+			return fail(400, { error: 'Invalid MFA factor.' });
 		}
 
 		const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({

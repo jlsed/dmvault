@@ -627,9 +627,24 @@ feature folder (`features/files/crypto/`), not in a global services folder.
   action applies the same `firstMarkupField` guard to its name/contact fields, and
   `UpdateProfileSchema` adds a phone regex + `.strict()`; `ChangePasswordSchema` /
   `RegenerateRecoveryKeySchema` cap password/hex payload lengths, and `verifyMfa` validates
-  `factorId` (UUID) and `code` (6 digits). The `/users/[id]` `saveUser` action applies the same `firstMarkupField` guard to `first_name` / `middle_name` / `last_name` / `contact_number` / `address`, and `UpdateUserSchema` is now `.strict()` (mass-assignment guard). The
+   `factorId` (UUID) and `code` (6 digits). The `/users/[id]` `saveUser` action applies the same `firstMarkupField` guard to `first_name` / `middle_name` / `last_name` / `contact_number` / `address`, and `UpdateUserSchema` is now `.strict()` (mass-assignment guard). The
    `/users/[id]/permissions` `createRole` (`name` / `description`) and the `saveOverrides` /
    `saveRolePreset` `note` fields apply the same `firstMarkupField` guard.
+- **Pre-auth input-injection guard (login flow)**: `/login` and `/forgot-password` scan the
+  **raw** email field (the request is cloned before `superValidate` consumes it) because any
+  string passing `z.email()` can never contain markup — the scan's value is the audit trail,
+  not blocking. `$lib/server/services/injection-guard.ts` (`auditEmailInjectionAttempt`) writes
+  an `Input Injection Attempt` entry via `insertThrottledInjectionAudit`
+  (`$lib/server/services/audit.ts`): actor **NULL** (service client — RLS bypassed for
+  `service_role`, FK allows NULL), severity `warning`, one entry per IP per 15-minute window —
+  spam beyond the first attempt is still rejected but not re-audited. Responses stay the
+  generic invalid-form `400`, so enumeration safety holds. The password field is deliberately
+  **not** scanned (legitimate passwords may contain tag-shaped text; the value is hashed by
+  GoTrue and never rendered) — it is only length-capped. Auth schemas share
+  `PASSWORD_MIN_LENGTH` / `PASSWORD_MAX_LENGTH` (128) / `EMAIL_MAX_LENGTH` (254) constants so
+  login, setup and reset can never disagree on the password contract; setup/reset/login schemas
+  are `.strict()`. `/login/verify-2fa` and `/login/setup-2fa` validate `code` (`/^\d{6}$/`) and
+  `factorId` (`z.uuid()`), matching `/account/settings`.
 
 ### Testing
 

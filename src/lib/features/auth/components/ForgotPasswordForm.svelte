@@ -6,7 +6,7 @@
 	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import { IconArrowLeft, IconMailCheck } from '@tabler/icons-svelte';
-	import type { ForgotPasswordFormData } from '../types';
+	import { EMAIL_MAX_LENGTH, type ForgotPasswordFormData } from '../types';
 
 	let { form: validated }: { form: SuperValidated<ForgotPasswordFormData> } = $props();
 
@@ -64,6 +64,7 @@
 						id="email"
 						bind:value={$form.email}
 						placeholder="m@example.com"
+						maxlength={EMAIL_MAX_LENGTH}
 						autocomplete="email"
 						aria-invalid={$errors.email ? true : undefined}
 					/>

@@ -19,12 +19,17 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 900+ tests total (995 green as of
-2026-09-18). Most recent additions cover the view-filter write-path fix (restore + profile edit)
-and audit Actor names: `users/[id]/page.server.test.ts` `saveUser` write-path cases (4 — the RPC
-is used and `from('user_profiles')` is never called, an archived account edits successfully, a
-0-row write returns 404 with no audit entry, an RPC error returns 500 with no audit entry),
-`server/supabase/transport.test.ts` (9, transport-retry + error formatting),
+colocated Vitest suite (server + browser environments), with 1000+ tests total (1024 green as of
+2026-10-18). Most recent additions cover the login-flow input hardening: auth schema caps/strict
+rules (`features/auth/types.test.ts`, 14 new cases), the pre-auth raw-email injection scan
+(`login/page.server.test.ts` +4, `forgot-password/page.server.test.ts` +2), the throttled audit
+(new `server/services/injection-guard.test.ts` 4, `audit.test.ts` +3), and MFA validation
+tightening (`verify-2fa` +2, `setup-2fa` +2, UUID fixtures), plus `LoginForm.svelte.test.ts` +1
+pinning maxlength/autocomplete. Before that, the view-filter write-path fix (restore + profile
+edit) and audit Actor names: `users/[id]/page.server.test.ts` `saveUser` write-path cases (4 —
+the RPC is used and `from('user_profiles')` is never called, an archived account edits
+successfully, a 0-row write returns 404 with no audit entry, an RPC error returns 500 with no
+audit entry), `server/supabase/transport.test.ts` (9, transport-retry + error formatting),
 `features/audit-logs/export.test.ts` `formatActorName` (3), and two `users/page.server.test.ts`
 regressions (status write goes through `api.set_user_status`; a 0-row write returns 404 with no
 audit entry); `features/audit-logs/event-types.test.ts` was deleted with the crown badge. Before
@@ -46,20 +51,22 @@ Representative early coverage (superseded by the fuller suites above):
 ### 1. Server Unit Tests (Vitest - `server` project)
 
 - [formatter.test.ts](file:///e:/DMVault/src/lib/utils/formatter.test.ts) (4 tests): Verifies formatters like `formatName` handling variations in given and middle names.
-- [audit.test.ts](file:///e:/DMVault/src/lib/server/services/audit.test.ts) (3 tests): Mocks the Supabase JS client and verifies correct payload mapping, default severity assignments, custom parameter overrides, and error-handling logging inside `insertAuditLog`.
+- [audit.test.ts](file:///e:/DMVault/src/lib/server/services/audit.test.ts) (6 tests): Mocks the Supabase JS client and verifies correct payload mapping, default severity assignments, custom parameter overrides, and error-handling logging inside `insertAuditLog`; plus `insertThrottledInjectionAudit` — first attempt writes a NULL-actor warning entry, a recent entry for the same IP skips the write (spam throttle), and a throttle-check error fails open to auditing.
+- [injection-guard.test.ts](file:///e:/DMVault/src/lib/server/services/injection-guard.test.ts) (4 tests): `auditEmailInjectionAttempt` — clean emails are ignored, raw markup is audited via the service client, non-form (JSON) bodies are skipped without throwing, and audit failures are swallowed so the rejection path never breaks.
 - [files.test.ts](file:///e:/DMVault/src/lib/server/queries/files.test.ts) (7 tests): Tests `fetchClientFolders` and `fetchStorageMetrics` query functions, verifying Zod row validation, filtering corrupt rows, database error recovery, and numeric/string metric parsing.
-- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (5 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations, redirect logic (to MFA setup or MFA verify based on authenticator assurance level), and calls to the database service-role RPC `log_failed_login` to lock out accounts after 5 consecutive failed attempts.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (12 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations (including over-long email/password rejection), the raw-email injection scan on invalid input (guard called with the cloned request + normalized IP; never on a valid submission), redirect logic (to MFA setup or MFA verify based on authenticator assurance level), and calls to the database service-role RPCs to lock out accounts after consecutive failed attempts.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/forgot-password/page.server.test.ts>) (6 tests): The always-success reset-email action (enumeration-safe), the raw-email injection scan on invalid input, and the server-side confirm-endpoint redirect.
 - [step-up.test.ts](file:///e:/DMVault/src/lib/server/services/step-up.test.ts) (8 tests): Verifies the second-factor step-up cookie (HMAC-signed, user-bound, 12h TTL): issue/verify round-trip, wrong-user rejection, tampered-signature rejection, expiry, the 10-minute governance freshness window, and clearing.
-- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/page.server.test.ts>) (5 tests): Pins the authenticator-app login path — malformed-code and challenge-failure rejections, and that a successful TOTP verify issues the governance step-up cookie (regression for the "Fresh verification is required to govern a System Admin account" bug) and redirects.
-- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/setup-2fa/page.server.test.ts>) (2 tests): First-time TOTP enrolment — a rejected code issues no step-up cookie; a verified enrolment issues a fresh one.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/page.server.test.ts>) (7 tests): Pins the authenticator-app login path — malformed/non-digit code and non-UUID factorId rejections, challenge-failure rejection, and that a successful TOTP verify issues the governance step-up cookie (regression for the "Fresh verification is required to govern a System Admin account" bug) and redirects.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/setup-2fa/page.server.test.ts>) (4 tests): First-time TOTP enrolment — non-digit codes and non-UUID factorIds are rejected, a rejected code issues no step-up cookie; a verified enrolment issues a fresh one.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-email/page.server.test.ts>) (5 tests): Tests the `sendCode`/`verifyCode` actions for the email alternative: code issuance + email payload + rate-limit, and verification success (step-up cookie + redirect) and failure paths.
-- [types.test.ts](file:///e:/DMVault/src/lib/features/auth/types.test.ts) (3 tests): `roleDisplayLabel` — the Root marker renders "Root Account" instead of the stored System Admin role, with stored-role and `User` fallbacks.
+- [types.test.ts](file:///e:/DMVault/src/lib/features/auth/types.test.ts) (17 tests): `loginSchema` / `forgotPasswordSchema` / `setupAccountSchema` / `resetPasswordSchema` length caps (email 254, password 128, key material 256/512/128), `.strict()` mass-assignment guards, and markup rejection by format validation; plus `roleDisplayLabel` — the Root marker renders "Root Account" instead of the stored System Admin role, with stored-role and `User` fallbacks.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(admin)/application/[id]/page.server.test.ts>) (4 tests): Tests the `saveApplication` action's input-injection guard — rejects + audits markup in free-text fields and passes clean input through to the team-role check.
 
 
 ### 2. Client Browser Component Tests (Vitest - `client` project)
 
-- [LoginForm.svelte.test.ts](file:///e:/DMVault/src/lib/features/auth/components/LoginForm.svelte.test.ts) (2 tests): Runs inside headless Chromium. Uses `vitest-browser-svelte` to render the login form using Svelte 5 and `sveltekit-superforms`, validating form controls rendering and inline error message displays.
+- [LoginForm.svelte.test.ts](file:///e:/DMVault/src/lib/features/auth/components/LoginForm.svelte.test.ts) (3 tests): Runs inside headless Chromium. Uses `vitest-browser-svelte` to render the login form using Svelte 5 and `sveltekit-superforms`, validating form controls rendering, inline error message displays, and the `maxlength`/`autocomplete` hardening attributes (254/128, `email`/`current-password`).
 
 ---
 

@@ -16,6 +16,54 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Login flow input hardening — caps, injection guard, MFA validation (2026-10-18)
+
+The auth flow was the last module without the app-wide input-guard + length-validation
+treatment. An audit of the login page found two pre-auth unbounded-input vectors and a missing
+detection trail:
+
+- **`z.email()` has no length limit.** Verified live: a 5,000-character email passed
+  `loginSchema` and was forwarded to GoTrue and to `api.pre_check_login_lockout` (which does no
+  truncation — only `process_failed_login` caps at 254). The password field had **no maximum at
+  all** (`min(7)` only), so a multi-MB password reached GoTrue hashing. Auth schemas now share
+  `EMAIL_MAX_LENGTH = 254` / `PASSWORD_MIN_LENGTH = 7` / `PASSWORD_MAX_LENGTH = 128`
+  constants (`features/auth/types.ts`) so login, setup and reset can never disagree on the
+  password contract (change-password already capped at 128 — an uncapped setup password would
+  have become unloggable); setup/reset key-material fields are capped mirroring
+  `ChangePasswordSchema` (encrypted 256 / salt 512 / nonce 128 / public 256) and
+  login/forgot/setup/reset schemas are `.strict()`.
+- **Pre-auth injection guard, throttled.** Any string passing `z.email()` can never contain
+  markup (verified against the live regex), so the guard's value is the audit trail. The
+  `/login` and `/forgot-password` actions clone the request before `superValidate` consumes it
+  and scan the **raw** email via `$lib/server/services/injection-guard.ts`
+  (`auditEmailInjectionAttempt`). The audit entry (`Input Injection Attempt`, warning, actor
+  **NULL** via service client) is written by `insertThrottledInjectionAudit`
+  (`$lib/server/services/audit.ts`): **one per IP per 15-minute window** — spam beyond the
+  first attempt is still rejected but not re-audited. Responses stay the generic invalid-form
+  `400` (enumeration-safe). The password field is deliberately **not** markup-scanned
+  (legitimate passwords may contain tag-shaped text; GoTrue hashes it and it is never
+  rendered) — only length-capped.
+- **MFA actions tightened.** `/login/verify-2fa` and `/login/setup-2fa` now require
+  `code` to be exactly 6 digits (`/^\d{6}$/`, was `length !== 6`) and `factorId` to be a UUID
+  (`z.uuid()`), matching `/account/settings` `verifyMfa`; previously any 6-char string and any
+  factorId string were forwarded to GoTrue.
+- **UI mirrors.** `LoginForm` gains `maxlength` (254/128) + `autocomplete="email"` /
+  `"current-password"`; `ForgotPasswordForm` caps email at 254; `SetupAccountForm` /
+  `ResetPasswordForm` cap both password fields at 128 and their client-side checks mirror the
+  schema (`length > 128` → inline error).
+- **Tests.** `features/auth/types.test.ts` now covers the schema caps/strict rules (16 new
+  cases); `login/page.server.test.ts` adds raw-markup scan + over-long email/password rejection
+  and a "no scan on valid submission" case; `forgot-password/page.server.test.ts` adds the
+  guard cases (context now supplies `getClientAddress`); `audit.test.ts` covers the throttle
+  (first write / skip within window / fail-open on check error); new
+  `server/services/injection-guard.test.ts` (4); `verify-2fa`/`setup-2fa` suites use UUID
+  fixtures + non-digit/non-UUID rejection cases; `LoginForm.svelte.test.ts` pins the maxlength
+  and autocomplete attributes. Suite **1024 green** (83 files); `svelte-check` 0/0; eslint +
+  prettier clean on all touched files.
+- **Known residual (out of scope):** per-IP app-layer rate limiting on login beyond the
+  existing DB lockout + throttled audit; `AddUserFormSchema.email` in the admin invite flow
+  still lacks a max length (same gap, different module).
+
 ### Archived-account restore + profile edit + audit Actor names + Root badge removed (2026-09-18)
 
 The second live Root session surfaced three defects, two of them sharing one root cause.

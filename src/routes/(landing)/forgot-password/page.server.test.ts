@@ -1,5 +1,12 @@
+import { auditEmailInjectionAttempt } from '$lib/server/services/injection-guard';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions, load } from './+page.server';
+
+vi.mock('$lib/server/services/injection-guard', () => ({
+	auditEmailInjectionAttempt: vi.fn()
+}));
+
+const mockedAuditEmailInjectionAttempt = vi.mocked(auditEmailInjectionAttempt);
 
 const makeSupabase = () => {
 	const resetPasswordForEmail = vi.fn().mockResolvedValue({ error: null });
@@ -15,7 +22,8 @@ const makeRequest = (data: Record<string, string>) =>
 const makeActionContext = (request: Request, supabase: unknown) => ({
 	request,
 	url: new URL('http://localhost/forgot-password'),
-	locals: { supabase }
+	locals: { supabase },
+	getClientAddress: () => '::1'
 });
 
 beforeEach(() => {
@@ -38,6 +46,30 @@ describe('forgotPassword action', () => {
 
 		expect(result).toMatchObject({ status: 400 });
 		expect(resetPasswordForEmail).not.toHaveBeenCalled();
+	});
+
+	it('scans the raw email for markup on invalid input without changing the response', async () => {
+		const { supabase, resetPasswordForEmail } = makeSupabase();
+		const result = await actions.forgotPassword(
+			makeActionContext(
+				makeRequest({ email: '<script>alert(1)</script>@example.com' }),
+				supabase
+			) as never
+		);
+
+		expect(result).toMatchObject({ status: 400 });
+		expect(resetPasswordForEmail).not.toHaveBeenCalled();
+		expect(mockedAuditEmailInjectionAttempt).toHaveBeenCalledTimes(1);
+		expect(mockedAuditEmailInjectionAttempt).toHaveBeenCalledWith(expect.any(Request), '127.0.0.1');
+	});
+
+	it('does not run the injection scan on a valid submission', async () => {
+		const { supabase } = makeSupabase();
+		await actions.forgotPassword(
+			makeActionContext(makeRequest({ email: 'user@example.com' }), supabase) as never
+		);
+
+		expect(mockedAuditEmailInjectionAttempt).not.toHaveBeenCalled();
 	});
 
 	it('sends the reset email to the server-side confirm endpoint', async () => {
