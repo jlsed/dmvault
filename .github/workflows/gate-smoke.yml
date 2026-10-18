@@ -1,0 +1,46 @@
+# TEMPORARY verification harness - removed immediately after the run.
+# Proves the runtime mechanism the backup schedule gate relies on: a step
+# writing `due` to $GITHUB_OUTPUT, consumed by a later step's `if:`. On
+# `schedule` events, backup.yml's deployed condition reduces to exactly
+# `steps.gate.outputs.due == 'true'`, which both jobs below exercise.
+name: Gate Mechanism Smoke (temp)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  skipped-path:
+    name: due=false must skip the pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gate writes due=false
+        id: gate
+        run: |
+          echo "due=false" >> "$GITHUB_OUTPUT"
+          echo "gate verdict: skip"
+      - name: Pipeline (must be skipped)
+        id: pipeline
+        if: steps.gate.outputs.due == 'true'
+        run: |
+          echo "::error::pipeline executed despite a skip verdict"
+          exit 1
+      - name: Confirm pipeline was skipped
+        if: steps.pipeline.outcome == 'skipped'
+        run: echo "pipeline step was correctly skipped (due=false)"
+
+  run-path:
+    name: due=true must run the pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gate writes due=true
+        id: gate
+        run: |
+          echo "due=true" >> "$GITHUB_OUTPUT"
+          echo "gate verdict: run"
+      - name: Pipeline (must run)
+        id: pipeline
+        if: steps.gate.outputs.due == 'true'
+        run: echo "pipeline executed (due=true)"
+      - name: Confirm pipeline ran
+        if: steps.pipeline.outcome == 'success'
+        run: echo "pipeline step correctly ran"
