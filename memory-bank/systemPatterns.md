@@ -187,6 +187,25 @@ Every Request
   blobs directly through PostgREST/Storage, re-share a DEK for a file it uploaded, or forge
   audit entries.
 
+### New-IP Login Detection (2026-10-22)
+
+`recordSuccessfulLogin()` (`$lib/server/services/login-security.ts`) is the single
+successful-sign-in seam for `/login/verify-2fa`, `/login/verify-email`, and `/setup`.
+Before writing the standard `Logged In` entry it reads the actor's most recent prior
+`Logged In` row from `api.audit_logs` (RLS `audit_logs_select_own` scopes the read to
+the caller). A different IP appends a `Login From New IP` warning with an
+`IP Address` old/new diff, then fans out an in-app notification and a Resend email to
+the account owner. The first-ever login is a silent baseline.
+
+- **No new table** — the append-only audit trail is the IP history; `idx_audit_logs_actor`
+  backs the lookup.
+- **Fail-open** — lookup, audit-insert, notification, and email failures are logged and
+  never block the sign-in. The standard `Logged In` row is written regardless.
+- **No GeoIP on the login path** — `/audit-logs` already enriches `ip_address` with the
+  location label on read; the email/notification show the raw IPs.
+- `Login From New IP` is in `SECURITY_EVENT_TYPES` (personal Security feed) and, because
+  it is `warning`, automatically appears in the reports integrity `security_alerts` list.
+
 ### Route Protection
 
 | Route Group | Auth Required | MFA Required | Notes                                          |

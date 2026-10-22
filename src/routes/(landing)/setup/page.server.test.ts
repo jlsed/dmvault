@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions, load } from './+page.server';
 
+const { recordSuccessfulLoginMock } = vi.hoisted(() => ({
+	recordSuccessfulLoginMock: vi.fn()
+}));
+
+vi.mock('$lib/server/services/login-security', () => ({
+	recordSuccessfulLogin: recordSuccessfulLoginMock
+}));
+
 const validPayload = {
 	password: 'correct horse battery staple',
 	confirmPassword: 'correct horse battery staple',
@@ -76,7 +84,8 @@ const makeActionContext = (
 		supabase,
 		safeGetSession: vi.fn().mockResolvedValue({ session: activeSession })
 	},
-	getClientAddress: () => '::1'
+	getClientAddress: () => '::1',
+	url: new URL('http://localhost/setup')
 });
 
 const makeLoadContext = (supabase: unknown, activeSession: unknown = session) => ({
@@ -164,7 +173,7 @@ describe('setupAccount action', () => {
 	});
 
 	it('reports when the password was set but the key insert failed', async () => {
-		const { supabase, insertSecret, insertAudit } = makeSupabase();
+		const { supabase, insertSecret } = makeSupabase();
 		insertSecret.mockResolvedValue({ error: { message: 'duplicate key' } });
 		const result = (await actions.setupAccount(
 			makeActionContext(makeRequest(validPayload), supabase) as never
@@ -172,11 +181,11 @@ describe('setupAccount action', () => {
 
 		expect(result.status).toBe(500);
 		expect(result.data.form.message).toContain('Password was set but master key setup failed');
-		expect(insertAudit).not.toHaveBeenCalled();
+		expect(recordSuccessfulLoginMock).not.toHaveBeenCalled();
 	});
 
 	it('sets the password, stores the key record, audits, and redirects to 2FA setup', async () => {
-		const { supabase, updateUser, insertSecret, insertAudit } = makeSupabase();
+		const { supabase, updateUser, insertSecret } = makeSupabase();
 
 		await expect(
 			actions.setupAccount(makeActionContext(makeRequest(validPayload), supabase) as never)
@@ -190,11 +199,13 @@ describe('setupAccount action', () => {
 				recovery_confirmed_at: expect.any(String)
 			})
 		);
-		expect(insertAudit).toHaveBeenCalledWith(
+		expect(recordSuccessfulLoginMock).toHaveBeenCalledWith(
 			expect.objectContaining({
-				actor_id: session.user.id,
-				event_type: 'Logged In',
-				ip_address: '127.0.0.1'
+				actorId: session.user.id,
+				actorEmail: 'invitee@example.com',
+				ipAddress: '127.0.0.1',
+				details: expect.stringContaining('completed first-time account setup'),
+				siteUrl: 'http://localhost'
 			})
 		);
 	});

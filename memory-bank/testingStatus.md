@@ -19,10 +19,16 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 1000+ tests total (**1048 green
-across 87 files as of 2026-10-22**). The archived-account fix added
-`hooks.server.test.ts` (7 — unauthenticated redirect, archived protected/MFA/login routes,
-active, `unavailable` fail-open, `safeGetSession` eviction),
+colocated Vitest suite (server + browser environments), with 1000+ tests total (**1059 green
+across 89 files as of 2026-10-22**). New-IP login detection added
+`server/services/login-security.test.ts` (7 — first-login baseline, same IP, different IP
+with audit + in-app + email fan-out, lookup fail-open, audit-insert fail-open, email
+failure fail-open, missing email) and `server/services/login-alert-email.test.ts` (4 —
+subject, HTML escaping/both
+IPs/button, missing previous IP, plaintext), plus updated route suites (`verify-2fa`,
+`verify-email`, `setup`) and the personal security-event filter case. Before that, the
+archived-account fix added `hooks.server.test.ts` (7 — unauthenticated redirect, archived
+protected/MFA/login routes, active, `unavailable` fail-open, `safeGetSession` eviction),
 `server/services/account-status.test.ts` (4), `server/services/auth-ban.test.ts` (4), one
 archived-login case in `login/page.server.test.ts`, and ban/unban assertions in
 `users/page.server.test.ts` + `users/[id]/page.server.test.ts`. Before that, the login-flow

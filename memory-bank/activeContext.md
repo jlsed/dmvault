@@ -16,6 +16,38 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### New-IP login detection + alerts (2026-10-22)
+
+Successful sign-ins now compare the current IP against the account's most recent
+`Logged In` audit row. A different IP appends a `Login From New IP` warning and sends
+both an in-app notification and a Resend email to the account owner; the first-ever
+login establishes the baseline silently. No schema change — the append-only audit
+trail (`api.audit_logs`, RLS `audit_logs_select_own`) is the login-IP history.
+
+- **Service** — `$lib/server/services/login-security.ts` (`recordSuccessfulLogin`)
+  reads the latest prior login IP, writes the standard `Logged In` entry, then writes
+  the new-IP warning (with an `IP Address` old/new diff) and fans out alerts. Every
+  read/write/delivery failure fails open: the login never breaks because an alert could
+  not be sent.
+- **Login paths** — `/login/verify-2fa` (TOTP), `/login/verify-email` (email code) and
+  `/setup` (first-time setup) all route their `Logged In` write through the service;
+  existing detail text (`2FA Verified`, `Email Code Verified`, `first-time account
+  setup`) is preserved.
+- **Alerts** — in-app notification (`insertNotificationBatch`, self recipient, link
+  `/account/settings`) plus `sendNewIpLoginEmail` (`$lib/server/services/email.ts`),
+  whose HTML/text builders live in the pure `login-alert-email.ts` module. Recipient is
+  the account owner; IPs are HTML-escaped.
+- **UI** — the new event is in `SECURITY_EVENT_TYPES` (personal Security filter) with an
+  `IconMapPin` icon. `/audit-logs` needs no change: categories come from the trail and
+  severity/IP/GeoIP rendering already exists. Because the audit row is `warning`, it also
+  flows into the reports integrity `security_alerts` list automatically.
+- **No migration** — `idx_audit_logs_actor` backs the per-actor lookup.
+- **Tests** — new `login-security.test.ts` (7: baseline, same IP, different IP + both
+  alerts, lookup fail-open, audit-insert fail-open, email failure fail-open, missing email) and
+  `login-alert-email.test.ts` (4: subject, escaping/both IPs/button, missing previous IP,
+  plaintext); route suites updated for the new service. Suite **1059 green** (89 files);
+  `svelte-check` 0/0; eslint + prettier clean on touched files.
+
 ### Archived-account login + data-access block (2026-10-22)
 
 The 2026-09-18 "Still to migrate" note called out that no archived-account login block

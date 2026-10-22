@@ -108,6 +108,7 @@ describe('isSecurityEvent', () => {
 	it('includes the account-page event types', () => {
 		for (const type of [
 			'Logged In',
+			'Login From New IP',
 			'Changed Password',
 			'Changed 2FA Device',
 			'Regenerated Recovery Key',

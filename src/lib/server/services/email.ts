@@ -1,6 +1,11 @@
 import { env } from '$env/dynamic/private';
 import { Resend } from 'resend';
 import { buildEmailButton, buildEmailLayout, escapeHtml } from './email-layout';
+import {
+	buildNewIpLoginEmailHtml,
+	buildNewIpLoginEmailText,
+	NEW_IP_LOGIN_EMAIL_SUBJECT
+} from './login-alert-email';
 
 /**
  * Transactional email service backed by Resend.
@@ -209,5 +214,21 @@ export async function sendLoginCodeEmail(params: {
 		subject: 'Your DMV IP Consulting login code',
 		html: buildLoginCodeHtml(params.code, params.expiresInMinutes, params.siteUrl),
 		text: buildLoginCodeText(params.code, params.expiresInMinutes)
+	});
+}
+
+/** Alerts the account owner that their account signed in from a new IP. */
+export async function sendNewIpLoginEmail(params: {
+	to: string;
+	recipientName: string;
+	ipAddress: string;
+	previousIp: string | null;
+	siteUrl: string;
+}): Promise<EmailResult> {
+	return sendEmail({
+		to: params.to,
+		subject: NEW_IP_LOGIN_EMAIL_SUBJECT,
+		html: buildNewIpLoginEmailHtml(params),
+		text: buildNewIpLoginEmailText(params)
 	});
 }

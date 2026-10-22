@@ -2,6 +2,7 @@ import { createServiceClient } from '$lib/server/supabase/admin';
 import { sendLoginCodeEmail } from '$lib/server/services/email';
 import { issueStepUpCookie } from '$lib/server/services/step-up';
 import { insertAuditLog } from '$lib/server/services/audit';
+import { recordSuccessfulLogin } from '$lib/server/services/login-security';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
 
@@ -17,11 +18,15 @@ vi.mock('$lib/server/services/step-up', () => ({
 vi.mock('$lib/server/services/audit', () => ({
 	insertAuditLog: vi.fn()
 }));
+vi.mock('$lib/server/services/login-security', () => ({
+	recordSuccessfulLogin: vi.fn()
+}));
 
 const mockedCreateServiceClient = vi.mocked(createServiceClient);
 const mockedSendLoginCodeEmail = vi.mocked(sendLoginCodeEmail);
 const mockedIssueStepUpCookie = vi.mocked(issueStepUpCookie);
 const mockedInsertAuditLog = vi.mocked(insertAuditLog);
+const mockedRecordSuccessfulLogin = vi.mocked(recordSuccessfulLogin);
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -126,9 +131,14 @@ describe('verify-email email actions', () => {
 			p_code_hash: expect.any(String)
 		});
 		expect(mockedIssueStepUpCookie).toHaveBeenCalledWith('user-1', {}, false);
-		expect(mockedInsertAuditLog).toHaveBeenCalledWith(
-			expect.anything(),
-			expect.objectContaining({ details: expect.stringContaining('Email Code Verified') })
+		expect(mockedRecordSuccessfulLogin).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorId: 'user-1',
+				actorEmail: 'ada@example.com',
+				ipAddress: '127.0.0.1',
+				details: expect.stringContaining('Email Code Verified'),
+				siteUrl: 'http://localhost'
+			})
 		);
 	});
 

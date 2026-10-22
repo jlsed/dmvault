@@ -1,6 +1,6 @@
 import { setupAccountSchema } from '$lib/features/auth/types';
 import { UserSecretSchema } from '$lib/features/files/types';
-import { insertAuditLog } from '$lib/server/services/audit';
+import { recordSuccessfulLogin } from '$lib/server/services/login-security';
 import { formatName } from '$lib/utils/formatter';
 import { fail, redirect } from '@sveltejs/kit';
 import { message, superValidate } from 'sveltekit-superforms';
@@ -34,7 +34,12 @@ export const load = (async ({ locals: { supabase, safeGetSession } }) => {
 }) satisfies PageServerLoad;
 
 export const actions = {
-	setupAccount: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
+	setupAccount: async ({
+		request,
+		locals: { supabase, safeGetSession },
+		getClientAddress,
+		url
+	}) => {
 		const form = await superValidate(request, zod(setupAccountSchema));
 		if (!form.valid) return fail(400, { form });
 
@@ -95,12 +100,14 @@ export const actions = {
 			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
 			: (session.user.email ?? 'Unknown');
 
-		await insertAuditLog(supabase, {
+		await recordSuccessfulLogin({
+			supabase,
 			actorId: session.user.id,
-			details: `${actorName} completed first-time account setup & logged in`,
-			severityLevel: 'notice',
+			actorName,
+			actorEmail: session.user.email ?? null,
 			ipAddress,
-			eventType: 'Logged In'
+			details: `${actorName} completed first-time account setup & logged in`,
+			siteUrl: url.origin
 		});
 
 		redirect(303, '/login/setup-2fa');

@@ -1,16 +1,16 @@
-import { insertAuditLog } from '$lib/server/services/audit';
+import { recordSuccessfulLogin } from '$lib/server/services/login-security';
 import { issueStepUpCookie } from '$lib/server/services/step-up';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
 
-vi.mock('$lib/server/services/audit', () => ({
-	insertAuditLog: vi.fn()
+vi.mock('$lib/server/services/login-security', () => ({
+	recordSuccessfulLogin: vi.fn()
 }));
 vi.mock('$lib/server/services/step-up', () => ({
 	issueStepUpCookie: vi.fn()
 }));
 
-const mockedInsertAuditLog = vi.mocked(insertAuditLog);
+const mockedRecordSuccessfulLogin = vi.mocked(recordSuccessfulLogin);
 const mockedIssueStepUpCookie = vi.mocked(issueStepUpCookie);
 
 beforeEach(() => {
@@ -137,9 +137,14 @@ describe('verify-2fa authenticate action', () => {
 			code: '123456'
 		});
 		expect(mockedIssueStepUpCookie).toHaveBeenCalledWith('user-1', {}, false);
-		expect(mockedInsertAuditLog).toHaveBeenCalledWith(
-			expect.anything(),
-			expect.objectContaining({ details: expect.stringContaining('2FA Verified') })
+		expect(mockedRecordSuccessfulLogin).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorId: 'user-1',
+				actorEmail: 'root@example.com',
+				ipAddress: '127.0.0.1',
+				details: expect.stringContaining('2FA Verified'),
+				siteUrl: 'http://localhost'
+			})
 		);
 	});
 

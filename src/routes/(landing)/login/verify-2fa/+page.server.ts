@@ -1,4 +1,4 @@
-import { insertAuditLog } from '$lib/server/services/audit';
+import { recordSuccessfulLogin } from '$lib/server/services/login-security';
 import { issueStepUpCookie } from '$lib/server/services/step-up';
 import { formatName } from '$lib/utils/formatter';
 import { fail, redirect } from '@sveltejs/kit';
@@ -85,12 +85,14 @@ export const actions = {
 			? formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')
 			: (session.user.email ?? 'Unknown');
 
-		await insertAuditLog(supabase, {
+		await recordSuccessfulLogin({
+			supabase,
 			actorId: session.user.id,
-			details: `${actorName} Logged In (2FA Verified)`,
-			severityLevel: 'notice',
+			actorName,
+			actorEmail: session.user.email ?? null,
 			ipAddress,
-			eventType: 'Logged In'
+			details: `${actorName} Logged In (2FA Verified)`,
+			siteUrl: url.origin
 		});
 
 		redirect(303, '/dashboard');

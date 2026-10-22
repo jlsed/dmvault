@@ -3,6 +3,11 @@ import { z } from 'zod';
 export const AuditLogSeveritySchema = z.enum(['warning', 'danger', 'neutral', 'notice']);
 export type AuditLogSeverity = z.infer<typeof AuditLogSeveritySchema>;
 
+/** Standard successful-login event; also the source of login IP history. */
+export const LOGGED_IN_EVENT_TYPE = 'Logged In';
+/** Warning appended when a login IP differs from the account's previous login. */
+export const NEW_IP_LOGIN_EVENT_TYPE = 'Login From New IP';
+
 export const AuditLogSchema = z.object({
 	log_id: z.string().uuid(),
 	actor_id: z.string().uuid().nullable(),

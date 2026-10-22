@@ -9,10 +9,12 @@
 		IconKey,
 		IconLogin,
 		IconLogout,
+		IconMapPin,
 		IconShieldCheck,
 		IconDevices,
 		type Icon as TablerIcon
 	} from '@tabler/icons-svelte';
+	import { NEW_IP_LOGIN_EVENT_TYPE } from '$lib/features/audit-logs/types';
 	import { severityBadgeClass } from '../helpers';
 	import { formatRelativeTime } from '$lib/features/users/profile';
 	import type { UserActivityEntry } from '$lib/features/users/types';
@@ -30,6 +32,8 @@
 		switch (eventType) {
 			case 'Logged In':
 				return IconLogin;
+			case NEW_IP_LOGIN_EVENT_TYPE:
+				return IconMapPin;
 			case 'Logged Out':
 				return IconLogout;
 			case 'Changed Password':

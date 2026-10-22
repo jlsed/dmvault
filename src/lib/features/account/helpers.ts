@@ -1,3 +1,4 @@
+import { NEW_IP_LOGIN_EVENT_TYPE } from '$lib/features/audit-logs/types';
 import type { GeoIpResponse } from './types';
 
 // ─── User-agent parsing (regex-based, no dependency) ────────────────────────
@@ -95,6 +96,7 @@ export function formatGeoLabel(geo: GeoIpResponse | null | undefined): string | 
  */
 export const SECURITY_EVENT_TYPES = new Set([
 	'Logged In',
+	NEW_IP_LOGIN_EVENT_TYPE,
 	'Failed Login',
 	'Logged Out',
 	'Changed Password',
