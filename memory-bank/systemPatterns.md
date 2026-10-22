@@ -140,18 +140,52 @@ Every Request
          │
          ▼
 ┌─────────────────────┐
-│ 4. MFA Enforcement  │  Check AAL level for protected routes
+│ 4. Account Status   │  For a local session on a guarded/auth/MFA route:
+│    (archived gate)  │  get_my_profile → archived ⇒ signOut + /login
+│                     │  unavailable ⇒ log + continue (fail open)
+└────────┬────────────┘
+         │
+         ▼
+┌─────────────────────┐
+│ 5. MFA Enforcement  │  Check AAL level for protected routes
 │    (if protected)   │  aal2 required → redirect to /login/verify-2fa
 │                     │  no factors → redirect to /login/setup-2fa
 └────────┬────────────┘
          │
          ▼
 ┌─────────────────────┐
-│ 5. Resolve Request  │  safeGetSession() available but NOT called
+│ 6. Resolve Request  │  safeGetSession() available but NOT called
 │                     │  Loaders/actions call it explicitly when needed
-│                     │  (calls getUser() — verified, network round-trip)
+│                     │  (getUser() + active-account check, cached per request)
 └─────────────────────┘
 ```
+
+### Archived Accounts (2026-10-22)
+
+`private.user_profiles.is_active = false` is the archive flag. It is authoritative at
+**every** layer:
+
+- **App shell** — `hooks.server.ts` caches `locals.getAccount()` (the new
+  `account-status` helper, reading `api.get_my_profile` because that RPC is not filtered by
+  `is_active`). A definite `archived` verdict signs the session out globally (clears cookies,
+  revokes refresh tokens) and redirects to `/login`; the plain login page renders after the
+  cookies are cleared. `safeGetSession()` repeats the check for API/landing callers. A lookup
+  failure (`unavailable`) is **not** treated as archived: it fails open and logs, because the
+  GoTrue ban and the RLS gate still enforce.
+- **Login** — `/login` checks the status after the password succeeds and before MFA; an
+  archived account is audited (`Archived Account Login Blocked`) and gets the same generic
+  401 as a bad password.
+- **Auth server** — every `is_active` write (`/users` + `/users/[id]` `setUserStatus`,
+  `/users/[id]` `saveUser`) mirrors the flag into GoTrue via
+  `auth.admin.updateUserById({ ban_duration })`, so direct sign-in and refresh are refused.
+- **Database** — `private.has_permission()` returns false for an inactive/missing profile
+  **before** the System Admin bypass; `private.get_my_permissions_impl()` returns `{}`;
+  `private.current_user_role()` returns NULL (so role clauses in `ip_applications` /
+  `file_dek` cannot match); the storage rollback-delete policy, the
+  `is_file_uploader`/`has_file_dek` DEK clauses, and `audit_logs_insert` require an active
+  profile. A still-valid access token therefore cannot read permission-gated data or storage
+  blobs directly through PostgREST/Storage, re-share a DEK for a file it uploaded, or forge
+  audit entries.
 
 ### Route Protection
 
@@ -645,6 +679,12 @@ feature folder (`features/files/crypto/`), not in a global services folder.
   login, setup and reset can never disagree on the password contract; setup/reset/login schemas
   are `.strict()`. `/login/verify-2fa` and `/login/setup-2fa` validate `code` (`/^\d{6}$/`) and
   `factorId` (`z.uuid()`), matching `/account/settings`.
+- **Archived accounts are a security boundary**: `is_active = false` means no session and no
+  permissions. `hooks.server.ts` evicts the session (global sign-out + login redirect, with
+  the login page allowed to render), `/login` refuses the credentials after verification
+  (generic 401 before MFA), the status actions mirror the flag into GoTrue `banned_until`, and
+  `private.has_permission` returns false before the System Admin bypass. A failed status
+  lookup (`unavailable`) fails open and logs; a definitive `archived` verdict always blocks.
 
 ### Testing
 

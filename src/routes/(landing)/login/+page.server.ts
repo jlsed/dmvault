@@ -1,6 +1,9 @@
 import { loginSchema } from '$lib/features/auth/types';
+import { getAccountStatus } from '$lib/server/services/account-status';
+import { insertAuditLog } from '$lib/server/services/audit';
 import { auditEmailInjectionAttempt } from '$lib/server/services/injection-guard';
 import { createServiceClient } from '$lib/server/supabase/admin';
+import { formatName } from '$lib/utils/formatter';
 import { fail, redirect } from '@sveltejs/kit';
 import { message, superValidate } from 'sveltekit-superforms';
 import { zod4 as zod } from 'sveltekit-superforms/adapters';
@@ -44,8 +47,44 @@ export const actions = {
 			password: form.data.password
 		});
 
-		// 3. On success: reset attempts, clear lockout, proceed to MFA
+		// 3. On success: verify the account is still active, then clear the
+		// lockout and proceed to MFA.
 		if (!error) {
+			// GoTrue's ban (applied when the profile is archived) normally stops
+			// this earlier. The check is the fallback for legacy archives or a
+			// failed ban call, and it runs before MFA so an archived account is
+			// signed back out before it can proceed into the app.
+			const account = await getAccountStatus(supabase);
+
+			if (account.status === 'archived') {
+				const profile = account.profile;
+				const displayName =
+					(profile &&
+						formatName(profile.first_name ?? '', profile.middle_name, profile.last_name ?? '')) ||
+					email;
+
+				await insertAuditLog(serviceClient, {
+					// Use the profile id (FK target), not the auth id: a missing
+					// profile row must not make the audit insert fail.
+					actorId: profile?.user_id ?? null,
+					details: `${displayName} attempted to sign in to an archived account`,
+					severityLevel: 'warning',
+					ipAddress,
+					eventType: 'Archived Account Login Blocked'
+				});
+
+				try {
+					await supabase.auth.signOut();
+				} catch (signOutError) {
+					console.error('Failed to sign out archived account after blocked login:', signOutError);
+				}
+
+				// Same generic response as a bad password: enumeration-safe.
+				return message(form, 'Invalid email or password.', { status: 401 });
+			}
+
+			// `unavailable` (transport/DB blip) deliberately falls through: the
+			// route guard and the RLS has_permission gate are the backstops.
 			await serviceClient.schema('api').rpc('reset_login_attempts', { p_email: email });
 
 			// Check MFA assurance level to decide where to redirect

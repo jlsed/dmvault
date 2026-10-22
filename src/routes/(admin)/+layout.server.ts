@@ -1,20 +1,16 @@
 import { canAccessRoute, getDefaultRoute } from '$lib/constants/navigation';
-import type { UserProfile } from '$lib/features/auth/types';
 import { UserSecretSchema } from '$lib/features/files/types';
 import { isRootUser } from '$lib/server/queries/users';
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 
-export const load = (async ({ locals: { supabase, safeGetSession }, url }) => {
+export const load = (async ({ locals: { supabase, safeGetSession, getAccount }, url }) => {
 	const { session } = await safeGetSession();
 	if (!session) redirect(303, '/login');
 
-	const { data: profile, error } = await supabase
-		.schema('api')
-		.rpc('get_my_profile')
-		.single<UserProfile>();
-
-	if (error) console.error('Failed to load user profile:', error);
+	// Reuses the hook's per-request cached lookup (the same row that decided
+	// the session is active) instead of issuing a second get_my_profile RPC.
+	const { profile } = await getAccount();
 
 	// Effective permission keys for UI gating (RLS remains the enforcement layer).
 	const { data: permissions, error: permError } = await supabase

@@ -24,6 +24,7 @@ import {
 	fetchUserProfileDetail,
 	isRootUser
 } from '$lib/server/queries/users';
+import { setAuthAccountBanned } from '$lib/server/services/auth-ban';
 import { insertAuditLog } from '$lib/server/services/audit';
 import {
 	GOVERNANCE_STEP_UP_DENIAL,
@@ -227,6 +228,13 @@ export const actions = {
 		// Never log success on a no-op.
 		if (!changedRows) return fail(404, { saveError: 'User not found.' });
 
+		// Keep GoTrue's ban flag in sync when the Account Status select changed.
+		// Best-effort: the DB is authoritative and the hooks/RLS layers still
+		// block, so a failure is logged by the helper rather than failing the edit.
+		if (payload.is_active !== target.is_active) {
+			await setAuthAccountBanned(userId.data, !payload.is_active);
+		}
+
 		await insertAuditLog(supabase, {
 			actorId: session.user.id,
 			details: `${actor.name} edited account ${getUserDisplayName(target)} (${target.email ?? userId.data})`,
@@ -317,6 +325,11 @@ export const actions = {
 		// Zero rows means the target vanished between the read and the write.
 		// Never log success on a no-op.
 		if (!changedRows) return fail(404, { statusError: 'User not found.' });
+
+		// Mirror the profile flag into GoTrue so a direct sign-in/refresh is
+		// refused too. Best-effort: the DB is authoritative, the hooks check the
+		// profile, and the RLS has_permission gate denies an inactive account.
+		await setAuthAccountBanned(userId.data, !isActive);
 
 		const actor = await resolveActorName(supabase, session.user.email);
 		await insertAuditLog(supabase, {

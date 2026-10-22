@@ -1,3 +1,5 @@
+import { getAccountStatus } from '$lib/server/services/account-status';
+import { insertAuditLog } from '$lib/server/services/audit';
 import { auditEmailInjectionAttempt } from '$lib/server/services/injection-guard';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,12 +11,21 @@ vi.mock('$lib/server/supabase/admin', () => ({
 vi.mock('$lib/server/services/injection-guard', () => ({
 	auditEmailInjectionAttempt: vi.fn()
 }));
+vi.mock('$lib/server/services/account-status', () => ({
+	getAccountStatus: vi.fn()
+}));
+vi.mock('$lib/server/services/audit', () => ({
+	insertAuditLog: vi.fn()
+}));
 
 const mockedCreateServiceClient = vi.mocked(createServiceClient);
 const mockedAuditEmailInjectionAttempt = vi.mocked(auditEmailInjectionAttempt);
+const mockedGetAccountStatus = vi.mocked(getAccountStatus);
+const mockedInsertAuditLog = vi.mocked(insertAuditLog);
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mockedGetAccountStatus.mockResolvedValue({ status: 'active', profile: null });
 });
 
 const makeRequest = (email: string, password: string) =>
@@ -290,6 +301,82 @@ describe('login action', () => {
 				}) as never
 			)
 		).rejects.toMatchObject({ status: 303, location: '/login/setup-2fa' });
+	});
+
+	it('blocks an archived account after credential verification (enumeration-safe)', async () => {
+		const signInWithPassword = vi.fn().mockResolvedValue({
+			data: { user: { id: 'u-archived' }, session: {} },
+			error: null
+		});
+		const signOut = vi.fn().mockResolvedValue({ error: null });
+		const getAuthenticatorAssuranceLevel = vi.fn();
+
+		mockedGetAccountStatus.mockResolvedValue({
+			status: 'archived',
+			profile: {
+				user_id: 'u-archived',
+				role: 'Encoder',
+				first_name: 'Ada',
+				middle_name: null,
+				last_name: 'Lovelace',
+				is_active: false,
+				contact_number: null,
+				address: null,
+				created_at: '2026-01-01T00:00:00.000Z',
+				updated_at: '2026-01-01T00:00:00.000Z'
+			}
+		});
+
+		const { rpc } = mockServiceRpc({
+			pre_check_login_lockout: {
+				data: { locked: false, locked_until: null, lockout_tier: 0 }
+			}
+		});
+
+		const result = await actions.login(
+			makeContext(makeRequest('archived@example.com', 'correct horse battery staple'), {
+				auth: { signInWithPassword, signOut, mfa: { getAuthenticatorAssuranceLevel } }
+			}) as never
+		);
+
+		expect(result).toMatchObject({ status: 401 });
+		expect(signOut).toHaveBeenCalledTimes(1);
+		expect(getAuthenticatorAssuranceLevel).not.toHaveBeenCalled();
+		expect(rpc).not.toHaveBeenCalledWith('reset_login_attempts', expect.anything());
+		expect(mockedInsertAuditLog).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				actorId: 'u-archived',
+				eventType: 'Archived Account Login Blocked',
+				severityLevel: 'warning'
+			})
+		);
+	});
+
+	it('proceeds to MFA when the status lookup is unavailable (fail open)', async () => {
+		mockedGetAccountStatus.mockResolvedValue({ status: 'unavailable', profile: null });
+		const signInWithPassword = vi.fn().mockResolvedValue({ error: null });
+		const getAuthenticatorAssuranceLevel = vi.fn().mockResolvedValue({
+			data: { nextLevel: 'aal2' }
+		});
+
+		const { rpc } = mockServiceRpc({
+			pre_check_login_lockout: {
+				data: { locked: false, locked_until: null, lockout_tier: 0 }
+			},
+			reset_login_attempts: { data: null, error: null }
+		});
+
+		await expect(
+			actions.login(
+				makeContext(makeRequest('staff@example.com', 'correct horse battery staple'), {
+					auth: { signInWithPassword, mfa: { getAuthenticatorAssuranceLevel } }
+				}) as never
+			)
+		).rejects.toMatchObject({ status: 303, location: '/login/verify-2fa' });
+
+		expect(rpc).toHaveBeenCalledWith('reset_login_attempts', { p_email: 'staff@example.com' });
+		expect(mockedInsertAuditLog).not.toHaveBeenCalled();
 	});
 
 	it('is enumeration-safe: same error for unknown, wrong password, and locked', async () => {

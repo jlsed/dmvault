@@ -19,8 +19,14 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 1000+ tests total (1024 green as of
-2026-10-18). Most recent additions cover the login-flow input hardening: auth schema caps/strict
+colocated Vitest suite (server + browser environments), with 1000+ tests total (**1048 green
+across 87 files as of 2026-10-22**). The archived-account fix added
+`hooks.server.test.ts` (7 — unauthenticated redirect, archived protected/MFA/login routes,
+active, `unavailable` fail-open, `safeGetSession` eviction),
+`server/services/account-status.test.ts` (4), `server/services/auth-ban.test.ts` (4), one
+archived-login case in `login/page.server.test.ts`, and ban/unban assertions in
+`users/page.server.test.ts` + `users/[id]/page.server.test.ts`. Before that, the login-flow
+input hardening: auth schema caps/strict
 rules (`features/auth/types.test.ts`, 14 new cases), the pre-auth raw-email injection scan
 (`login/page.server.test.ts` +4, `forgot-password/page.server.test.ts` +2), the throttled audit
 (new `server/services/injection-guard.test.ts` 4, `audit.test.ts` +3), and MFA validation
@@ -54,9 +60,12 @@ Representative early coverage (superseded by the fuller suites above):
 - [audit.test.ts](file:///e:/DMVault/src/lib/server/services/audit.test.ts) (6 tests): Mocks the Supabase JS client and verifies correct payload mapping, default severity assignments, custom parameter overrides, and error-handling logging inside `insertAuditLog`; plus `insertThrottledInjectionAudit` — first attempt writes a NULL-actor warning entry, a recent entry for the same IP skips the write (spam throttle), and a throttle-check error fails open to auditing.
 - [injection-guard.test.ts](file:///e:/DMVault/src/lib/server/services/injection-guard.test.ts) (4 tests): `auditEmailInjectionAttempt` — clean emails are ignored, raw markup is audited via the service client, non-form (JSON) bodies are skipped without throwing, and audit failures are swallowed so the rejection path never breaks.
 - [files.test.ts](file:///e:/DMVault/src/lib/server/queries/files.test.ts) (7 tests): Tests `fetchClientFolders` and `fetchStorageMetrics` query functions, verifying Zod row validation, filtering corrupt rows, database error recovery, and numeric/string metric parsing.
-- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (12 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations (including over-long email/password rejection), the raw-email injection scan on invalid input (guard called with the cloned request + normalized IP; never on a valid submission), redirect logic (to MFA setup or MFA verify based on authenticator assurance level), and calls to the database service-role RPCs to lock out accounts after consecutive failed attempts.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (14 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations (including over-long email/password rejection), the raw-email injection scan on invalid input (guard called with the cloned request + normalized IP; never on a valid submission), redirect logic (to MFA setup or MFA verify based on authenticator assurance level), calls to the database service-role RPCs to lock out accounts after consecutive failed attempts, the archived-account block (generic 401 + audit + sign-out, before MFA), and fail-open when the status lookup is unavailable.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/forgot-password/page.server.test.ts>) (6 tests): The always-success reset-email action (enumeration-safe), the raw-email injection scan on invalid input, and the server-side confirm-endpoint redirect.
 - [step-up.test.ts](file:///e:/DMVault/src/lib/server/services/step-up.test.ts) (8 tests): Verifies the second-factor step-up cookie (HMAC-signed, user-bound, 12h TTL): issue/verify round-trip, wrong-user rejection, tampered-signature rejection, expiry, the 10-minute governance freshness window, and clearing.
+- [hooks.server.test.ts](file:///e:/DMVault/src/hooks.server.test.ts) (7 tests): Pins the archived-account gate — unauthenticated protected requests redirect; an archived session is signed out before the MFA check on protected and MFA routes; the plain login page renders after the cookies are cleared; an active session resolves; an `unavailable` status fails open without signing out; and `safeGetSession()` evicts an archived session on an otherwise unguarded route.
+- [account-status.test.ts](file:///e:/DMVault/src/lib/server/services/account-status.test.ts) (4 tests): `getAccountStatus` maps the caller's own `api.get_my_profile` row to `active`/`archived`, treats a missing row as blocked, and reports `unavailable` + a condensed transport cause instead of an authorization verdict.
+- [auth-ban.test.ts](file:///e:/DMVault/src/lib/server/services/auth-ban.test.ts) (4 tests): `setAuthAccountBanned` bans with `'876000h'`, unbans with `'none'`, and logs (without throwing) when the Auth server rejects the update or a transport failure is thrown.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/page.server.test.ts>) (7 tests): Pins the authenticator-app login path — malformed/non-digit code and non-UUID factorId rejections, challenge-failure rejection, and that a successful TOTP verify issues the governance step-up cookie (regression for the "Fresh verification is required to govern a System Admin account" bug) and redirects.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/setup-2fa/page.server.test.ts>) (4 tests): First-time TOTP enrolment — non-digit codes and non-UUID factorIds are rejected, a rejected code issues no step-up cookie; a verified enrolment issues a fresh one.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-email/page.server.test.ts>) (5 tests): Tests the `sendCode`/`verifyCode` actions for the email alternative: code issuance + email payload + rate-limit, and verification success (step-up cookie + redirect) and failure paths.
@@ -88,13 +97,16 @@ This is the security core of the application responsible for zero-knowledge clie
 - **Gap**: There are no unit tests inside the Rust source code (`#[cfg(test)]` or `#[test]`). Nor are there tests checking the compiled WebAssembly binaries directly from SvelteKit.
 - **Impact**: High Risk. Cryptographic bugs could lead to silent corruption of user files, failed recovery key creation, or key-leakage vulnerabilities.
 
-### 2. Authentication Hooks & Route Guarding (`src/hooks.server.ts`)
+### 2. Authentication Hooks & Route Guarding (`src/hooks.server.ts`) — now covered
 
-Controls access control, enforces route classification rules, checks auth cookies, and resolves user MFA levels.
+`hooks.server.test.ts` (7 tests) covers the unauthenticated redirect, the archived-session
+gate on protected/MFA/login routes, active resolution, `unavailable` fail-open, and
+`safeGetSession()` eviction. The AAL redirect branches (aal1 → setup-2fa, aal2 → verify-2fa)
+are exercised indirectly via the route action suites; add dedicated hooks cases if those gates
+change.
 
 - **File**: [hooks.server.ts](file:///e:/DMVault/src/hooks.server.ts)
-- **Gap**: Untested.
-- **Impact**: High Risk. A bug in route guarding or session resolution could expose the admin dashboard (`(admin)/*` routes) to unauthenticated or non-MFA (AAL1) users.
+- **Residual**: the exact AAL branch selection is not asserted in the hooks suite.
 
 ### 3. MFA Setup & Verification Pages (`src/routes/(landing)/login/...`)
 

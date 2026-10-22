@@ -16,6 +16,58 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Archived-account login + data-access block (2026-10-22)
+
+The 2026-09-18 "Still to migrate" note called out that no archived-account login block
+existed in `hooks.server.ts`. A full audit found the gap was wider: `safeGetSession()`/login
+never read `is_active`, and `private.has_permission()` (the RLS gate) ignored it too — so an
+archived user with a still-valid access token could read/write through PostgREST/Storage
+directly, and nothing banned the GoTrue account, so refresh tokens kept working.
+
+- **App-layer block** — `$lib/server/services/account-status.ts` (`getAccountStatus`,
+  `active | archived | unavailable`) reads `api.get_my_profile` (`maybeSingle`; 0 rows =
+  archived; transport/DB error = `unavailable`). `hooks.server.ts` caches it per request as
+  `locals.getAccount()`, checks it before the MFA/redirect decisions on
+  `protectedRoutes | mfaRoutes | authRoutes`, and also inside `safeGetSession()` for
+  API/landing callers. A definitive `archived` verdict calls `signOut()` (global: revokes
+  refresh tokens + clears cookies) and redirects to `/login`; the plain login page is allowed
+  to render so there is no `/login` ↔ `/dashboard` loop. `unavailable` fails open and logs,
+  as chosen (the GoTrue ban + RLS gate are the backstops). `(admin)/+layout.server.ts`
+  reuses the cached profile instead of a second `get_my_profile` RPC.
+- **Login** — `/login` verifies the account status after `signInWithPassword` succeeds; an
+  archived account is audited (`Archived Account Login Blocked`, warning, actor = the
+  archived user), signed out, and returned the generic `Invalid email or password` 401 before
+  MFA. Same enumeration-safe response as a bad password.
+- **GoTrue ban** — `$lib/server/services/auth-ban.ts` (`setAuthAccountBanned`) mirrors
+  `is_active` into `auth.admin.updateUserById({ ban_duration: '876000h' | 'none' })` on every
+  status write: `/users` `setUserStatus`, `/users/[id]` `setUserStatus`, and `/users/[id]`
+  `saveUser`. Best-effort; the DB remains authoritative and a failed sync is logged.
+- **Data-layer gate** — migration `20261022000001_archived_account_access_gate.sql` (applied
+  as `archived_account_access_gate`): `private.has_permission` returns false for
+  inactive/missing profiles *before* the System Admin bypass;
+  `private.get_my_permissions_impl` returns `{}`; `private.current_user_role` returns NULL;
+  `application_files_delete` also requires an active profile. Live rolled-back proof: active
+  System Admin → `has_permission(..., 'users.view')` **true**, archived in-transaction →
+  **false**. Follow-up `20261022000002_archived_file_dek_gate.sql` (applied as
+  `archived_file_dek_gate`) adds the same active check to `private.is_file_uploader` and
+  `private.has_file_dek`, closing the one policy path without a `has_permission` conjunct: an
+  archived uploader could otherwise insert a wrapped DEK for an accomplice before the access
+  token expired. Live proof: active uploader/recipient **true**, archived in-transaction
+  **false/false**. `20261022000003_archived_audit_insert_gate.sql` (applied as
+  `archived_audit_insert_gate`) makes `audit_logs_insert` require an active profile too, so an
+  unexpired token cannot forge audit entries. Advisors unchanged (only the deferred
+  leaked-password warning).
+- **Tests** — new `hooks.server.test.ts` (7: unauthenticated redirect, archived
+  protected/MFA/login, active, `unavailable` fail-open, `safeGetSession` eviction),
+  `account-status.test.ts` (4), `auth-ban.test.ts` (4), login test +2 (archived block +
+  fail-open), `/users` status assertions, `saveUser` ban/unban +2. Suite **1048 green** (87 files); `svelte-check` 0/0;
+  eslint clean on all touched files; `prettier --check` clean on touched files (repo-wide
+  `npm run lint` still flags pre-existing unformatted files not touched here:
+  `scripts/demo-files-manifest.json`, `skills-lock.json`, `DeleteUserDialog.svelte`,
+  `InviteAgainDialog.svelte`, `application/[id]/page.server.test.ts`, `users/[id]/+page.svelte`,
+  `users/+page.svelte`, `users/add/+page.server.ts`, `(landing)/+layout.svelte`,
+  `auth/callback/+page.svelte`).
+
 ### Login flow input hardening — caps, injection guard, MFA validation (2026-10-18)
 
 The auth flow was the last module without the app-wide input-guard + length-validation
@@ -131,12 +183,10 @@ unused-binding error in `/login/+page.server.ts` fixed in passing). Migrations a
 `user_status_rpc_and_audit_actor_names` + `update_user_profile_rpc`; advisor unchanged (only the
 deferred leaked-password warning). `/users/[id]` now has no view-based writes left — status goes
 through `api.set_user_status` and the profile edit through `api.update_user_profile`. **Still to
-migrate (same defect, newly identified, not part of this fix):** `changeRole` on `/users`
-(`+page.server.ts`) still writes `role` through the view, so changing the role of an *archived*
-account silently no-ops and is audited as success — the row action is offered regardless of
-`is_active`; and the self-service `saveProfile` on `/account/settings` writes own-row through the
-view, which also no-ops for an archived user (no archived-account login block exists in
-`hooks.server.ts` today). Both want the same narrow-RPC treatment.
+migrate:** `changeRole` on `/users` (`+page.server.ts`) still writes `role` through the view, so
+changing the role of an *archived* account silently no-ops and is audited as success — the row
+action is offered regardless of `is_active`. (The self-service `saveProfile` no-op is now
+unreachable: archived sessions are evicted by `hooks.server.ts` — see the 2026-10-22 entry.)
 
 ### Root governance unblocked — step-up marker + "Root Account" label (2026-09-18)
 

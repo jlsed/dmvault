@@ -8,6 +8,11 @@ declare global {
 		interface Locals {
 			supabase: SupabaseClient;
 			safeGetSession: () => Promise<{ session: Session | null }>;
+			/** Cached per-request caller profile + archive verdict (hooks.server.ts). */
+			getAccount: () => Promise<{
+				status: 'active' | 'archived' | 'unavailable';
+				profile: import('$lib/features/auth/types').UserProfile | null;
+			}>;
 			session: Session | null;
 		}
 		// interface PageData {}

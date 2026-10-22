@@ -1,14 +1,24 @@
+import { AUTH_BAN_DURATION } from '$lib/server/services/auth-ban';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
 
-const { insertAuditLogMock, fetchUserProfileDetailMock, isRootUserMock, hasFreshGovernanceStepUp } =
-	vi.hoisted(() => ({
-		insertAuditLogMock: vi.fn(),
-		fetchUserProfileDetailMock: vi.fn(),
-		isRootUserMock: vi.fn(),
-		hasFreshGovernanceStepUp: vi.fn()
-	}));
+const {
+	insertAuditLogMock,
+	fetchUserProfileDetailMock,
+	isRootUserMock,
+	hasFreshGovernanceStepUp,
+	updateUserById
+} = vi.hoisted(() => ({
+	insertAuditLogMock: vi.fn(),
+	fetchUserProfileDetailMock: vi.fn(),
+	isRootUserMock: vi.fn(),
+	hasFreshGovernanceStepUp: vi.fn(),
+	updateUserById: vi.fn()
+}));
 
+vi.mock('$lib/server/supabase/admin', () => ({
+	createServiceClient: () => ({ auth: { admin: { updateUserById } } })
+}));
 vi.mock('$lib/server/services/audit', () => ({ insertAuditLog: insertAuditLogMock }));
 vi.mock('$lib/server/queries/users', () => ({
 	fetchUserProfileDetail: fetchUserProfileDetailMock,
@@ -108,6 +118,7 @@ beforeEach(() => {
 	fetchUserProfileDetailMock.mockResolvedValue(TARGET);
 	isRootUserMock.mockResolvedValue(false);
 	hasFreshGovernanceStepUp.mockReturnValue(true);
+	updateUserById.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
 });
 
 describe('saveUser action — input-injection guard', () => {
@@ -250,6 +261,31 @@ describe('saveUser action — profile write path', () => {
 			supabase,
 			expect.objectContaining({ eventType: 'Edited Account' })
 		);
+	});
+
+	it('bans the GoTrue account when saveUser archives it', async () => {
+		const { supabase } = makeSupabase(['users.edit']);
+
+		const result = await actions.saveUser(
+			makeContext(supabase, formData({ ...VALID_PAYLOAD, is_active: false })) as never
+		);
+
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(updateUserById).toHaveBeenCalledWith(USER_ID, {
+			ban_duration: AUTH_BAN_DURATION
+		});
+	});
+
+	it('lifts the GoTrue ban when saveUser restores an archived account', async () => {
+		fetchUserProfileDetailMock.mockResolvedValue({ ...TARGET, is_active: false });
+		const { supabase } = makeSupabase(['users.edit']);
+
+		const result = await actions.saveUser(
+			makeContext(supabase, formData({ ...VALID_PAYLOAD, is_active: true })) as never
+		);
+
+		expect(result).toMatchObject({ success: true, changed: true });
+		expect(updateUserById).toHaveBeenCalledWith(USER_ID, { ban_duration: 'none' });
 	});
 
 	it('reports 404 and logs nothing when the write changes no rows', async () => {

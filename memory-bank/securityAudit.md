@@ -271,3 +271,23 @@ needed, unlike the SECURITY DEFINER audit-log filter impls in `20260917000004`.
 the `private.<fn>_impl()` DEFINER function *and* the `api.<fn>()` INVOKER wrapper. A wrapper whose
 body is fully qualified still lints, because the advisor reads `pg_proc.proconfig`, not the body.
 
+### 2026-10-22 - Archived Accounts Retained a Valid JWT (WARN, fixed)
+
+`private.user_profiles.is_active` only filtered the `api.user_profiles` view. Nothing checked it
+in `hooks.server.ts`/`/login`, `private.has_permission()` ignored it, and archiving did not ban
+the GoTrue user. An archived account with a working password could sign in (and an existing
+session could keep refreshing), then read permission-gated data/Storage directly through
+PostgREST with the anon key + its JWT.
+
+**Fix:** app-layer eviction (`hooks.server.ts` + login action + `account-status` helper,
+generic 401 + `Archived Account Login Blocked` audit), GoTrue `banned_until` sync on every
+status write (`auth-ban` helper), and the `archived_account_access_gate` /
+`archived_file_dek_gate` / `archived_audit_insert_gate` migrations (`has_permission` false
+for inactive before the System Admin bypass, empty `get_my_permissions`, NULL
+`current_user_role`, active-only storage delete / file-DEK helpers / audit insert).
+
+**Refined rule:** an account flag that gates access must be enforced at **all** layers - session
+guard, login, Auth server, and RLS - not just the read view. A filtered view is a read
+convenience; it is never an authorization boundary. `unavailable` (transport failure) is
+`unknown`, not `archived`; fail open and let the other layers decide.
+

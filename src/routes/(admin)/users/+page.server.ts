@@ -18,6 +18,7 @@ import {
 	verifyPermission
 } from '$lib/server/services/permissions';
 import { createServiceClient } from '$lib/server/supabase/admin';
+import { setAuthAccountBanned } from '$lib/server/services/auth-ban';
 import { insertAuditLog } from '$lib/server/services/audit';
 import {
 	GOVERNANCE_STEP_UP_DENIAL,
@@ -178,6 +179,11 @@ export const actions = {
 		// Zero rows means the target vanished between the read and the write.
 		// Never log success on a no-op.
 		if (!changedRows) return fail(404, { statusError: 'User not found.' });
+
+		// Mirror the profile flag into GoTrue so a direct sign-in/refresh is
+		// refused too. Best-effort: the DB is authoritative, the hooks check the
+		// profile, and the RLS has_permission gate denies an inactive account.
+		await setAuthAccountBanned(userId.data, !isActive);
 
 		const actor = await resolveActorName(supabase, session.user.email);
 		await insertAuditLog(supabase, {

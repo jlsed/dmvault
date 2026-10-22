@@ -1,3 +1,4 @@
+import { AUTH_BAN_DURATION } from '$lib/server/services/auth-ban';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server';
 
@@ -6,17 +7,21 @@ const {
 	sendPasswordResetEmail,
 	sendInviteEmail,
 	deleteUser,
+	updateUserById,
 	hasFreshGovernanceStepUp
 } = vi.hoisted(() => ({
 	generateLink: vi.fn(),
 	sendPasswordResetEmail: vi.fn(),
 	sendInviteEmail: vi.fn(),
 	deleteUser: vi.fn(),
+	updateUserById: vi.fn(),
 	hasFreshGovernanceStepUp: vi.fn()
 }));
 
 vi.mock('$lib/server/supabase/admin', () => ({
-	createServiceClient: () => ({ auth: { admin: { generateLink, deleteUser } } })
+	createServiceClient: () => ({
+		auth: { admin: { generateLink, deleteUser, updateUserById } }
+	})
 }));
 
 vi.mock('$lib/server/services/email', () => ({ sendPasswordResetEmail, sendInviteEmail }));
@@ -120,6 +125,7 @@ const makeActionContext = (
 beforeEach(() => {
 	vi.clearAllMocks();
 	hasFreshGovernanceStepUp.mockReturnValue(true);
+	updateUserById.mockResolvedValue({ data: { user: { id: TARGET_ID } }, error: null });
 });
 
 describe('setUserStatus action', () => {
@@ -164,6 +170,9 @@ describe('setUserStatus action', () => {
 			p_user_id: TARGET_ID,
 			p_is_active: false
 		});
+		expect(updateUserById).toHaveBeenCalledWith(TARGET_ID, {
+			ban_duration: AUTH_BAN_DURATION
+		});
 		expect(insert).toHaveBeenCalledWith(
 			expect.objectContaining({
 				event_type: 'Archived Account',
@@ -187,6 +196,7 @@ describe('setUserStatus action', () => {
 			p_user_id: TARGET_ID,
 			p_is_active: true
 		});
+		expect(updateUserById).toHaveBeenCalledWith(TARGET_ID, { ban_duration: 'none' });
 		expect(insert).toHaveBeenCalledWith(
 			expect.objectContaining({ event_type: 'Restored Account', severity_level: 'notice' })
 		);
@@ -207,6 +217,7 @@ describe('setUserStatus action', () => {
 
 		expect(result).toMatchObject({ status: 404 });
 		expect(insert).not.toHaveBeenCalled();
+		expect(updateUserById).not.toHaveBeenCalled();
 	});
 
 	it('reports 500 without an audit entry when the RPC fails', async () => {
@@ -220,6 +231,7 @@ describe('setUserStatus action', () => {
 
 		expect(result).toMatchObject({ status: 500 });
 		expect(insert).not.toHaveBeenCalled();
+		expect(updateUserById).not.toHaveBeenCalled();
 	});
 
 	it('short-circuits when the status already matches', async () => {
@@ -229,6 +241,7 @@ describe('setUserStatus action', () => {
 		);
 		expect(result).toMatchObject({ success: true, changed: false });
 		expect(rpc).not.toHaveBeenCalledWith('set_user_status', expect.anything());
+		expect(updateUserById).not.toHaveBeenCalled();
 	});
 
 	it('blocks a non-root from archiving a System Admin (D9/I10)', async () => {
@@ -256,6 +269,9 @@ describe('setUserStatus action', () => {
 		expect(rpc).toHaveBeenCalledWith('set_user_status', {
 			p_user_id: TARGET_ID,
 			p_is_active: false
+		});
+		expect(updateUserById).toHaveBeenCalledWith(TARGET_ID, {
+			ban_duration: AUTH_BAN_DURATION
 		});
 		expect(insert).toHaveBeenCalledWith(
 			expect.objectContaining({ event_type: 'Root Archived Account', severity_level: 'warning' })
@@ -291,6 +307,7 @@ describe('setUserStatus action', () => {
 			p_user_id: TARGET_ID,
 			p_is_active: true
 		});
+		expect(updateUserById).toHaveBeenCalledWith(TARGET_ID, { ban_duration: 'none' });
 	});
 });
 
