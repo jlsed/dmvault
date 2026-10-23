@@ -3,6 +3,7 @@
 	import { parsePhone } from '../utils';
 	import { Building2, FileText, Globe, Mail, MapPin, Phone, User } from '@lucide/svelte';
 	import PhoneInput from '$lib/shared/components/PhoneInput.svelte';
+	import { guardPersonNameInput } from '$lib/utils/input-guards';
 	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Textarea } from '$lib/shadcn/components/ui/textarea';
 	import { Badge } from '$lib/shadcn/components/ui/badge';
@@ -124,7 +125,8 @@
 							<Input
 								id="first_name"
 								type="text"
-								bind:value={editData.first_name}
+								value={editData.first_name}
+								oninput={(e) => (editData.first_name = guardPersonNameInput(e))}
 								placeholder="Robert"
 								maxlength={100}
 								class="text-sm"
@@ -137,7 +139,8 @@
 							<Input
 								id="middle_name"
 								type="text"
-								bind:value={editData.middle_name}
+								value={editData.middle_name}
+								oninput={(e) => (editData.middle_name = guardPersonNameInput(e))}
 								placeholder="Alexander"
 								maxlength={100}
 								class="text-sm"
@@ -150,7 +153,8 @@
 							<Input
 								id="last_name"
 								type="text"
-								bind:value={editData.last_name}
+								value={editData.last_name}
+								oninput={(e) => (editData.last_name = guardPersonNameInput(e))}
 								placeholder="Sterling"
 								maxlength={100}
 								class="text-sm"

@@ -15,6 +15,7 @@
 		IconUser
 	} from '@tabler/icons-svelte';
 	import { formatDate } from '$lib/utils/formatter';
+	import { guardPersonNameInput } from '$lib/utils/input-guards';
 
 	interface Props {
 		user: UserProfileDetail;
@@ -96,7 +97,8 @@
 								id="first_name"
 								type="text"
 								maxlength={100}
-								bind:value={editData.first_name}
+								value={editData.first_name}
+								oninput={(e) => (editData.first_name = guardPersonNameInput(e))}
 								onblur={() => onBlurField('first_name')}
 								aria-invalid={errors.first_name !== undefined}
 								placeholder="Maria"
@@ -114,7 +116,8 @@
 								id="middle_name"
 								type="text"
 								maxlength={100}
-								bind:value={editData.middle_name}
+								value={editData.middle_name}
+								oninput={(e) => (editData.middle_name = guardPersonNameInput(e))}
 								onblur={() => onBlurField('middle_name')}
 								aria-invalid={errors.middle_name !== undefined}
 								placeholder="Santos"
@@ -132,7 +135,8 @@
 								id="last_name"
 								type="text"
 								maxlength={100}
-								bind:value={editData.last_name}
+								value={editData.last_name}
+								oninput={(e) => (editData.last_name = guardPersonNameInput(e))}
 								onblur={() => onBlurField('last_name')}
 								aria-invalid={errors.last_name !== undefined}
 								placeholder="Dela Cruz"
@@ -351,15 +355,9 @@
 						</p>
 					</div>
 
-					<div class="grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-2">
-						<div>
-							<span class="text-xs text-muted-foreground">Date Added</span>
-							<p class="text-sm font-medium text-foreground">{formatDate(user.created_at)}</p>
-						</div>
-						<div>
-							<span class="text-xs text-muted-foreground">User ID</span>
-							<p class="font-mono text-xs font-medium break-all text-foreground">{user.user_id}</p>
-						</div>
+					<div class="border-t pt-3">
+						<span class="text-xs text-muted-foreground">Date Added</span>
+						<p class="text-sm font-medium text-foreground">{formatDate(user.created_at)}</p>
 					</div>
 				{/if}
 			</div>

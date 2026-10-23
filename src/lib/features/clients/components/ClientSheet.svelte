@@ -28,8 +28,8 @@
 		{:else}
 			<Sheet.Header>
 				<div class="flex flex-col gap-1.5">
-					<div class="flex items-center justify-between gap-2">
-						<Sheet.Title class="text-xl font-bold">{displayName}</Sheet.Title>
+					<div class="flex min-w-0 items-center justify-between gap-2">
+						<Sheet.Title class="min-w-0 text-xl font-bold break-words">{displayName}</Sheet.Title>
 						<ClientTypeBadge isIndividual={data.is_individual} />
 					</div>
 					<Sheet.Description>
@@ -44,17 +44,17 @@
 						Contact Information
 					</h3>
 					<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-						<div>
+						<div class="min-w-0 sm:col-span-2">
 							<dt class="text-muted-foreground">Email</dt>
-							<dd class="font-medium">{data.email ?? 'N/A'}</dd>
+							<dd class="font-medium break-all">{data.email ?? 'N/A'}</dd>
 						</div>
-						<div>
+						<div class="min-w-0">
 							<dt class="text-muted-foreground">Mobile Number</dt>
-							<dd class="font-medium">{data.mobile_number ?? 'N/A'}</dd>
+							<dd class="font-medium break-words">{data.mobile_number ?? 'N/A'}</dd>
 						</div>
-						<div class="sm:col-span-2">
+						<div class="min-w-0">
 							<dt class="text-muted-foreground">Nationality</dt>
-							<dd class="font-medium">{data.nationality ?? 'N/A'}</dd>
+							<dd class="font-medium break-words">{data.nationality ?? 'N/A'}</dd>
 						</div>
 					</dl>
 				</section>
@@ -67,31 +67,31 @@
 					</h3>
 					<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
 						{#if data.is_individual}
-							<div>
+							<div class="min-w-0">
 								<dt class="text-muted-foreground">First Name</dt>
-								<dd class="font-medium">{data.first_name}</dd>
+								<dd class="font-medium break-words">{data.first_name}</dd>
 							</div>
-							<div>
+							<div class="min-w-0">
 								<dt class="text-muted-foreground">Last Name</dt>
-								<dd class="font-medium">{data.last_name}</dd>
+								<dd class="font-medium break-words">{data.last_name}</dd>
 							</div>
-							<div>
+							<div class="min-w-0">
 								<dt class="text-muted-foreground">Middle Name</dt>
-								<dd class="font-medium">{data.middle_name ?? 'N/A'}</dd>
+								<dd class="font-medium break-words">{data.middle_name ?? 'N/A'}</dd>
 							</div>
 						{:else}
-							<div class="sm:col-span-2">
+							<div class="min-w-0 sm:col-span-2">
 								<dt class="text-muted-foreground">Company Name</dt>
-								<dd class="font-medium">{data.company_name ?? 'N/A'}</dd>
+								<dd class="font-medium break-words">{data.company_name ?? 'N/A'}</dd>
 							</div>
-							<div class="sm:col-span-2">
+							<div class="min-w-0 sm:col-span-2">
 								<dt class="text-muted-foreground">Business Style</dt>
-								<dd class="font-medium">{data.business_style ?? 'N/A'}</dd>
+								<dd class="font-medium break-words">{data.business_style ?? 'N/A'}</dd>
 							</div>
 						{/if}
-						<div>
+						<div class="min-w-0">
 							<dt class="text-muted-foreground">Tax ID (TIN)</dt>
-							<dd class="font-medium">{data.tin ?? 'N/A'}</dd>
+							<dd class="font-medium break-words">{data.tin ?? 'N/A'}</dd>
 						</div>
 					</dl>
 				</section>
@@ -103,13 +103,13 @@
 						Addresses
 					</h3>
 					<dl class="grid gap-x-6 gap-y-3 text-sm">
-						<div>
+						<div class="min-w-0">
 							<dt class="text-muted-foreground">Company Address</dt>
-							<dd class="font-medium">{data.company_address ?? 'N/A'}</dd>
+							<dd class="font-medium break-words">{data.company_address ?? 'N/A'}</dd>
 						</div>
-						<div>
+						<div class="min-w-0">
 							<dt class="text-muted-foreground">Registered Address</dt>
-							<dd class="font-medium">{data.registered_address ?? 'N/A'}</dd>
+							<dd class="font-medium break-words">{data.registered_address ?? 'N/A'}</dd>
 						</div>
 					</dl>
 				</section>

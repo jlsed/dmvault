@@ -1,6 +1,5 @@
 import {
 	IconArchive,
-	IconBuilding,
 	IconChartBar,
 	IconClipboardList,
 	IconDatabaseExport,
@@ -95,12 +94,6 @@ export const adminNav: NavGroup[] = [
 				permission: 'system.health'
 			},
 			{
-				title: 'Company Details',
-				href: '/system/details',
-				icon: IconBuilding,
-				permission: 'system.details'
-			},
-			{
 				title: 'Backups & Recovery',
 				href: '/system/backups',
 				icon: IconDatabaseExport,
@@ -126,7 +119,8 @@ export const adminNavItems: NavItem[] = adminNav.flatMap((group) => group.items)
  */
 export const routeTitles: Record<string, string> = {
 	'/account/settings': 'Account Settings',
-	'/application/timeline': 'Application Timeline'
+	'/application/timeline': 'Application Timeline',
+	'/system/details': 'Company Details'
 };
 
 /** True when `pathname` is exactly `href` or a nested route under it. */
@@ -189,7 +183,9 @@ const alwaysAllowedRoutes = ['/account', '/logout'];
  */
 const routeAccessOverrides: { prefix: string; permission: PermissionKey }[] = [
 	{ prefix: '/users/add', permission: 'users.create' },
-	{ prefix: '/invoices/new', permission: 'invoices.create' }
+	{ prefix: '/invoices/new', permission: 'invoices.create' },
+	// Company Details has no sidebar entry; it is reached from the Invoices page.
+	{ prefix: '/system/details', permission: 'system.details' }
 ];
 
 /**

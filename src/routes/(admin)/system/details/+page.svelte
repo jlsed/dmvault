@@ -7,7 +7,7 @@
 	import { Badge } from '$lib/shadcn/components/ui/badge';
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import * as Tabs from '$lib/shadcn/components/ui/tabs';
-	import { IconPencil } from '@tabler/icons-svelte';
+	import { IconArrowLeft, IconPencil } from '@tabler/icons-svelte';
 	import CompanyIdentityCard from '$lib/features/settings/components/CompanyIdentityCard.svelte';
 	import BirCredentialsCard from '$lib/features/settings/components/BirCredentialsCard.svelte';
 	import InvoicePreviewPane from '$lib/features/settings/components/InvoicePreviewPane.svelte';
@@ -52,11 +52,16 @@
 <div class="mx-auto w-full max-w-7xl space-y-6">
 	<!-- Header -->
 	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-		<div>
-			<h1 class="text-lg font-semibold">Company Details</h1>
-			<p class="text-sm text-muted-foreground">
-				BIR registration & invoice credentials shown on official receipts
-			</p>
+		<div class="flex items-center gap-3">
+			<Button variant="outline" size="icon" href="/invoices" aria-label="Back to invoices">
+				<IconArrowLeft class="size-4" />
+			</Button>
+			<div>
+				<h1 class="text-lg font-semibold">Company Details</h1>
+				<p class="text-sm text-muted-foreground">
+					BIR registration & invoice credentials shown on official receipts
+				</p>
+			</div>
 		</div>
 		{#if data.canEdit}
 			{#if pageState.editing}

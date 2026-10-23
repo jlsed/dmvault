@@ -19,7 +19,7 @@ describe('filterNavByPermissions', () => {
 			'Management',
 			'System'
 		]);
-		expect(filtered.flatMap((g) => g.items)).toHaveLength(14);
+		expect(filtered.flatMap((g) => g.items)).toHaveLength(13);
 	});
 
 	it('returns no groups when no permissions are granted', () => {
@@ -124,9 +124,12 @@ describe('canAccessRoute', () => {
 describe('getActiveNavHref', () => {
 	it('lights the exact item for top-level routes', () => {
 		expect(getActiveNavHref('/dashboard')).toBe('/dashboard');
-		expect(getActiveNavHref('/system/details')).toBe('/system/details');
 		expect(getActiveNavHref('/system/backups')).toBe('/system/backups');
 		expect(getActiveNavHref('/system/health')).toBe('/system/health');
+	});
+
+	it('has no active sidebar item for Company Details', () => {
+		expect(getActiveNavHref('/system/details')).toBeNull();
 	});
 
 	it('prefers a nested item over its parent section', () => {

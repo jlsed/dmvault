@@ -160,12 +160,6 @@
 							<dt class="text-muted-foreground">Event Type</dt>
 							<dd class="font-medium">{log.event_type}</dd>
 						</div>
-						<div class="sm:col-span-2">
-							<dt class="text-muted-foreground">Log ID</dt>
-							<dd class="font-mono text-xs break-all text-muted-foreground">
-								{log.log_id}
-							</dd>
-						</div>
 					</dl>
 				</section>
 			</div>

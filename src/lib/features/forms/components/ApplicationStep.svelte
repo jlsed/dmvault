@@ -7,6 +7,7 @@
 	import { Label } from '$lib/shadcn/components/ui/label';
 	import { Textarea } from '$lib/shadcn/components/ui/textarea';
 	import { cn } from '$lib/shadcn/utils';
+	import { guardPersonNameInput } from '$lib/utils/input-guards';
 	import { IconPlus, IconX } from '@tabler/icons-svelte';
 
 	interface Props {
@@ -204,19 +205,19 @@
 				<div class="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-3">
 					<Input
 						value={parts.first}
-						oninput={(e) => updateInventorPart(i, 'first', e.currentTarget.value)}
+						oninput={(e) => updateInventorPart(i, 'first', guardPersonNameInput(e))}
 						placeholder="First name"
 						aria-label="Inventor {i + 1} first name"
 					/>
 					<Input
 						value={parts.middle}
-						oninput={(e) => updateInventorPart(i, 'middle', e.currentTarget.value)}
+						oninput={(e) => updateInventorPart(i, 'middle', guardPersonNameInput(e))}
 						placeholder="Middle name"
 						aria-label="Inventor {i + 1} middle name"
 					/>
 					<Input
 						value={parts.last}
-						oninput={(e) => updateInventorPart(i, 'last', e.currentTarget.value)}
+						oninput={(e) => updateInventorPart(i, 'last', guardPersonNameInput(e))}
 						placeholder="Last name"
 						aria-label="Inventor {i + 1} last name"
 					/>

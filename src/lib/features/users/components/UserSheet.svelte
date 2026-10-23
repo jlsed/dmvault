@@ -102,10 +102,6 @@
 								{data.has_secret ? 'Keys initialized' : 'Pending setup'}
 							</dd>
 						</div>
-						<div class="sm:col-span-2">
-							<dt class="text-muted-foreground">User ID</dt>
-							<dd class="font-mono text-xs font-medium break-all">{data.user_id}</dd>
-						</div>
 					</dl>
 				</section>
 

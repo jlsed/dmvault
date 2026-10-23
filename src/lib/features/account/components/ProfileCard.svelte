@@ -10,6 +10,7 @@
 	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import PhoneInput from '$lib/shared/components/PhoneInput.svelte';
 	import { combineUserPhone, isValidUserPhone, parseUserPhone } from '$lib/features/users/profile';
+	import { guardPersonNameInput } from '$lib/utils/input-guards';
 	import { roleDisplayLabel, type UserProfile } from '$lib/features/auth/types';
 	import { IconPencil, IconUserCircle, IconX } from '@tabler/icons-svelte';
 
@@ -157,7 +158,8 @@
 								id="first_name"
 								name="first_name"
 								maxlength={100}
-								bind:value={form.first_name}
+								value={form.first_name}
+								oninput={(e) => (form.first_name = guardPersonNameInput(e))}
 								required
 							/>
 						</Field.Field>
@@ -167,7 +169,8 @@
 								id="last_name"
 								name="last_name"
 								maxlength={100}
-								bind:value={form.last_name}
+								value={form.last_name}
+								oninput={(e) => (form.last_name = guardPersonNameInput(e))}
 								required
 							/>
 						</Field.Field>
@@ -181,7 +184,8 @@
 								id="middle_name"
 								name="middle_name"
 								maxlength={100}
-								bind:value={form.middle_name}
+								value={form.middle_name}
+								oninput={(e) => (form.middle_name = guardPersonNameInput(e))}
 							/>
 						</Field.Field>
 						<Field.Field data-invalid={!phoneValid ? true : undefined}>

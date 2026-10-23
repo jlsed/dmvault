@@ -11,6 +11,7 @@
 	import PhoneInput from '$lib/shared/components/PhoneInput.svelte';
 	import NationalityInput from '$lib/shared/components/NationalityInput.svelte';
 	import { cn } from '$lib/shadcn/utils';
+	import { guardPersonNameInput } from '$lib/utils/input-guards';
 	import {
 		IconArrowLeft,
 		IconBuilding,
@@ -293,7 +294,8 @@
 						<Label for="first_name">First Name <span class="text-destructive">*</span></Label>
 						<Input
 							id="first_name"
-							bind:value={form.client.firstName}
+							value={form.client.firstName}
+							oninput={(e) => (form.client.firstName = guardPersonNameInput(e))}
 							placeholder="First name"
 							aria-invalid={fieldInvalid('first_name') || undefined}
 						/>
@@ -303,13 +305,19 @@
 					</div>
 					<div class="space-y-1.5">
 						<Label for="middle_name">Middle Name</Label>
-						<Input id="middle_name" bind:value={form.client.middleName} placeholder="Middle name" />
+						<Input
+							id="middle_name"
+							value={form.client.middleName}
+							oninput={(e) => (form.client.middleName = guardPersonNameInput(e))}
+							placeholder="Middle name"
+						/>
 					</div>
 					<div class="space-y-1.5">
 						<Label for="last_name">Last Name <span class="text-destructive">*</span></Label>
 						<Input
 							id="last_name"
-							bind:value={form.client.lastName}
+							value={form.client.lastName}
+							oninput={(e) => (form.client.lastName = guardPersonNameInput(e))}
 							placeholder="Last name"
 							aria-invalid={fieldInvalid('last_name') || undefined}
 						/>
@@ -393,7 +401,8 @@
 						<Label for="first_name">Contact First Name</Label>
 						<Input
 							id="first_name"
-							bind:value={form.client.firstName}
+							value={form.client.firstName}
+							oninput={(e) => (form.client.firstName = guardPersonNameInput(e))}
 							placeholder="Contact first name"
 						/>
 					</div>
@@ -401,7 +410,8 @@
 						<Label for="middle_name">Contact Middle Name</Label>
 						<Input
 							id="middle_name"
-							bind:value={form.client.middleName}
+							value={form.client.middleName}
+							oninput={(e) => (form.client.middleName = guardPersonNameInput(e))}
 							placeholder="Contact middle name"
 						/>
 					</div>
@@ -409,7 +419,8 @@
 						<Label for="last_name">Contact Last Name</Label>
 						<Input
 							id="last_name"
-							bind:value={form.client.lastName}
+							value={form.client.lastName}
+							oninput={(e) => (form.client.lastName = guardPersonNameInput(e))}
 							placeholder="Contact last name"
 						/>
 					</div>

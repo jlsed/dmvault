@@ -12,6 +12,7 @@
 	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import { Separator } from '$lib/shadcn/components/ui/separator';
 	import PhoneInput from '$lib/shared/components/PhoneInput.svelte';
+	import { guardPersonNameInput } from '$lib/utils/input-guards';
 	import RoleCardPicker from './RoleCardPicker.svelte';
 	import { AddUserFormSchema, type AddUserFormData, type RoleWithPermissions } from '../types';
 	import { IconAlertCircle, IconSend } from '@tabler/icons-svelte';
@@ -94,7 +95,8 @@
 						<Input
 							id="first_name"
 							name="first_name"
-							bind:value={$form.first_name}
+							value={$form.first_name}
+							oninput={(e) => ($form.first_name = guardPersonNameInput(e))}
 							placeholder="Enter first name"
 							aria-invalid={$errors.first_name ? true : undefined}
 						/>
@@ -107,7 +109,8 @@
 						<Input
 							id="middle_name"
 							name="middle_name"
-							bind:value={$form.middle_name}
+							value={$form.middle_name}
+							oninput={(e) => ($form.middle_name = guardPersonNameInput(e))}
 							placeholder="Enter middle name (optional)"
 						/>
 					</Field.Field>
@@ -118,7 +121,8 @@
 						<Input
 							id="last_name"
 							name="last_name"
-							bind:value={$form.last_name}
+							value={$form.last_name}
+							oninput={(e) => ($form.last_name = guardPersonNameInput(e))}
 							placeholder="Enter last name"
 							aria-invalid={$errors.last_name ? true : undefined}
 						/>

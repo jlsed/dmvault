@@ -17,6 +17,7 @@
 	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import LoadingOverlay from '$lib/shared/components/LoadingOverlay.svelte';
 	import { hasPermission } from '$lib/constants/permissions';
+	import * as DropdownMenu from '$lib/shadcn/components/ui/dropdown-menu';
 	import {
 		AGING_BUCKET_LABELS,
 		serializeSorts,
@@ -24,15 +25,18 @@
 		type InvoiceSortColumn
 	} from '$lib/features/invoices/types';
 	import { navigating, page } from '$app/state';
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { slide } from 'svelte/transition';
 	import { untrack } from 'svelte';
 	import {
 		IconAlertCircle,
+		IconBuilding,
+		IconChevronDown,
 		IconPlus,
 		IconReceipt,
 		IconRefresh,
 		IconSearch,
+		IconSettings,
 		IconX
 	} from '@tabler/icons-svelte';
 
@@ -47,6 +51,7 @@
 	});
 
 	const canCreate = $derived(hasPermission(data.permissions ?? [], 'invoices.create'));
+	const canManageSettings = $derived(hasPermission(data.permissions ?? [], 'system.details'));
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
 	// True only when leaving this route - search/sort/filter/pagination are
 	// same-route goto() calls and keep showing skeleton rows instead
@@ -123,11 +128,32 @@
 				{data.pagination.totalCount === 1 ? 'invoice' : 'invoices'} on record
 			</p>
 		</div>
-		{#if canCreate}
-			<Button variant="default" href="/invoices/new">
-				<IconPlus data-icon="inline-start" /> New Invoice
-			</Button>
-		{/if}
+		<div class="flex flex-wrap items-center gap-2">
+			{#if canManageSettings}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} variant="outline">
+								<IconSettings data-icon="inline-start" />
+								Invoice Settings
+								<IconChevronDown data-icon="inline-end" />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end" class="w-56">
+						<DropdownMenu.Item class="cursor-pointer gap-2" onclick={() => goto('/system/details')}>
+							<IconBuilding />
+							BIR Details
+						</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{/if}
+			{#if canCreate}
+				<Button variant="default" href="/invoices/new">
+					<IconPlus data-icon="inline-start" /> New Invoice
+				</Button>
+			{/if}
+		</div>
 	</div>
 
 	<InvoiceStatsCards stats={data.stats} monthLabel={data.monthLabel} />

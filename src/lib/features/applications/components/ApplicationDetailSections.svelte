@@ -7,6 +7,7 @@
 	import * as Tooltip from '$lib/shadcn/components/ui/tooltip';
 	import { IconExternalLink } from '@tabler/icons-svelte';
 	import { formatDate } from '$lib/utils/formatter';
+	import { guardInventorListInput } from '$lib/utils/input-guards';
 	import StatusBadge from './StatusBadge.svelte';
 	import DeadlineBadge from './DeadlineBadge.svelte';
 	import CopyButton from '$lib/shared/components/CopyButton.svelte';
@@ -232,7 +233,8 @@
 				<dt class="mb-1 text-xs text-muted-foreground">Inventor(s)</dt>
 				{#if isEditing}
 					<Input
-						bind:value={editData.inventor_names}
+						value={editData.inventor_names}
+						oninput={(e) => (editData.inventor_names = guardInventorListInput(e))}
 						placeholder="Comma-separated names"
 						maxlength={2000}
 						class="text-sm"
