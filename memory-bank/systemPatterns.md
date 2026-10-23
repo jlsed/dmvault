@@ -206,6 +206,30 @@ the account owner. The first-ever login is a silent baseline.
 - `Login From New IP` is in `SECURITY_EVENT_TYPES` (personal Security feed) and, because
   it is `warning`, automatically appears in the reports integrity `security_alerts` list.
 
+### Rate Limiting (2026-10-23)
+
+`$lib/server/services/rate-limit.ts` is a **per-instance token bucket** wired into
+`hooks.server.ts` after the local JWT read and **before** the account-status/MFA gates.
+
+- **Buckets** (first match wins): `auth` 60 / 10 min (`/login`, `/forgot-password`,
+  `/reset-password`, `/setup`, `/auth`), `api` 120 / 1 min (`/api/`), `mutation` 60 / 1 min
+  (non-GET/HEAD/OPTIONS), `page` 600 / 1 min (everything else).
+- **Keying** — authenticated requests use `user:<uuid>` (one office NAT cannot exhaust the
+  team's budget); anonymous requests use `ip:<address>` (`::1` normalized to `127.0.0.1`,
+  `unknown` when the adapter cannot supply an address).
+- **Skips** — `/_app`, `/favicon.ico`, `/robots.txt`, static file extensions (excluding
+  `.json`, because SvelteKit data requests end in `__data.json`), `/api/cron/*`, OPTIONS, HEAD.
+- **Responses** — every limited response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`
+  and `X-RateLimit-Reset` (via `event.setHeaders`); a 429 adds `Retry-After` and
+  `Cache-Control: no-store` and is JSON for `/api/*` or a JSON `Accept`, plain text otherwise.
+- **Memory safety** — hard cap of 10,000 keys; a lazy sweep every 256 consumes drops fully
+  refilled buckets, then the oldest insertion-order key is evicted.
+- **Fail open** — any limiter error allows the request and logs at most once per minute.
+- **Caveat** — the Map is per serverless instance: it resets on cold start and does not
+  coordinate across Vercel instances. It is a **flood gate**, not a global limiter. The
+  DB-persisted login lockout (`private.login_attempts` + `api.pre_check_login_lockout` /
+  `api.process_failed_login`) remains the authoritative credential-stuffing defense.
+
 ### Route Protection
 
 | Route Group | Auth Required | MFA Required | Notes                                          |

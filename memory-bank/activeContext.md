@@ -16,6 +16,28 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### In-memory rate limiter (2026-10-23)
+
+`$lib/server/services/rate-limit.ts` adds a per-instance token bucket wired into
+`hooks.server.ts` after the local JWT read and before the account-status/MFA gates. Buckets:
+`auth` 60/10 min, `api` 120/min, `mutation` 60/min, `page` 600/min (first match wins); skips
+`/_app`, `/favicon.ico`, `/robots.txt`, static extensions (not `.json` — SvelteKit data
+requests use `__data.json`), `/api/cron/*`, OPTIONS and HEAD. Authenticated requests are keyed
+by `user:<uuid>` and anonymous ones by `ip:<address>` (`::1` → `127.0.0.1`, `unknown` on
+adapter failure). Every limited response carries `X-RateLimit-Limit` / `-Remaining` / `-Reset`
+through `event.setHeaders`; a 429 adds `Retry-After` + `Cache-Control: no-store` and is JSON
+for `/api/*` or JSON `Accept`, plain text otherwise. The store is capped at 10,000 keys
+(lazy sweep every 256 consumes, then oldest-first eviction) and every unexpected error fails
+open with logging throttled to once per minute. The hook still calls `getSession()` exactly
+once and reuses it for both keying and the route guard. **Known limitation:** the Map is
+per serverless instance (cold-start reset, no cross-instance coordination) — it is a flood
+gate, and the DB login lockout remains the authoritative credential-stuffing defense. No
+migration, no dependency. Tests: new `rate-limit.test.ts` (36: policy mapping/skips, capacity,
+refill, burst, isolation, reset, 10k eviction, invalid clock/policy, headers, 429 bodies) and
+`hooks.server.test.ts` +9 (429 short-circuit, headers on allow, `_app`/cron bypass, user/IP
+keying, unknown IP, fail-open, single `getSession`); suite **1104 green** (90 files);
+`svelte-check` 0/0; eslint + prettier clean on touched files.
+
 ### New-IP login detection + alerts (2026-10-22)
 
 Successful sign-ins now compare the current IP against the account's most recent
@@ -593,6 +615,8 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
 
 ## Next Steps
 
+- Security hardening plan: `memory-bank/securityHardeningPlan.md` — in-memory rate limiter
+  shipped 2026-10-23; remaining: Rust crypto unit tests, WASM hardening.
 - CI/CD (GitHub Actions → Vercel).
 - E2E (Playwright) coverage; WCAG 2.2 AA audit; performance tuning; production monitoring.
 - Extend the injection guard to staged `file.name` values (already-saved tainted rows in

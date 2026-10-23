@@ -19,8 +19,13 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 1000+ tests total (**1059 green
-across 89 files as of 2026-10-22**). New-IP login detection added
+colocated Vitest suite (server + browser environments), with 1000+ tests total (**1104 green
+across 90 files as of 2026-10-23**). The in-memory rate limiter added
+`server/services/rate-limit.test.ts` (36 — policy mapping/skips, capacity/refill/burst, key
+isolation, reset, 10k-key eviction, invalid clock/policy, headers and 429 bodies) and extended
+`hooks.server.test.ts` to 16 (429 short-circuit, headers on allow, `_app`/cron bypass, user/IP
+keying, unknown IP, limiter fail-open, single `getSession` call). Before that, New-IP login
+detection added
 `server/services/login-security.test.ts` (7 — first-login baseline, same IP, different IP
 with audit + in-app + email fan-out, lookup fail-open, audit-insert fail-open, email
 failure fail-open, missing email) and `server/services/login-alert-email.test.ts` (4 —
@@ -69,7 +74,8 @@ Representative early coverage (superseded by the fuller suites above):
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (14 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations (including over-long email/password rejection), the raw-email injection scan on invalid input (guard called with the cloned request + normalized IP; never on a valid submission), redirect logic (to MFA setup or MFA verify based on authenticator assurance level), calls to the database service-role RPCs to lock out accounts after consecutive failed attempts, the archived-account block (generic 401 + audit + sign-out, before MFA), and fail-open when the status lookup is unavailable.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/forgot-password/page.server.test.ts>) (6 tests): The always-success reset-email action (enumeration-safe), the raw-email injection scan on invalid input, and the server-side confirm-endpoint redirect.
 - [step-up.test.ts](file:///e:/DMVault/src/lib/server/services/step-up.test.ts) (8 tests): Verifies the second-factor step-up cookie (HMAC-signed, user-bound, 12h TTL): issue/verify round-trip, wrong-user rejection, tampered-signature rejection, expiry, the 10-minute governance freshness window, and clearing.
-- [hooks.server.test.ts](file:///e:/DMVault/src/hooks.server.test.ts) (7 tests): Pins the archived-account gate — unauthenticated protected requests redirect; an archived session is signed out before the MFA check on protected and MFA routes; the plain login page renders after the cookies are cleared; an active session resolves; an `unavailable` status fails open without signing out; and `safeGetSession()` evicts an archived session on an otherwise unguarded route.
+- [hooks.server.test.ts](file:///e:/DMVault/src/hooks.server.test.ts) (16 tests): Pins the rate limiter — a denied request returns 429 without resolving, allowed responses set `X-RateLimit-*`, `/_app` and `/api/cron/*` bypass the limiter, sessions key by user id and anonymous requests by normalized IP (with an `unknown` fallback), a limiter throw fails open, and `getSession()` is read once — plus the archived-account gate: unauthenticated protected requests redirect; an archived session is signed out before the MFA check on protected and MFA routes; the plain login page renders after the cookies are cleared; an active session resolves; an `unavailable` status fails open without signing out; and `safeGetSession()` evicts an archived session on an otherwise unguarded route.
+- [rate-limit.test.ts](file:///e:/DMVault/src/lib/server/services/rate-limit.test.ts) (36 tests): Covers policy mapping and the skip list, allow/deny at capacity, refill and burst behavior, subject/bucket isolation, `resetRateLimiter()`, the 10,000-key cap with oldest-first eviction, invalid policy/clock fail-safes, header serialization, and the JSON/plain-text 429 bodies.
 - [account-status.test.ts](file:///e:/DMVault/src/lib/server/services/account-status.test.ts) (4 tests): `getAccountStatus` maps the caller's own `api.get_my_profile` row to `active`/`archived`, treats a missing row as blocked, and reports `unavailable` + a condensed transport cause instead of an authorization verdict.
 - [auth-ban.test.ts](file:///e:/DMVault/src/lib/server/services/auth-ban.test.ts) (4 tests): `setAuthAccountBanned` bans with `'876000h'`, unbans with `'none'`, and logs (without throwing) when the Auth server rejects the update or a transport failure is thrown.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-2fa/page.server.test.ts>) (7 tests): Pins the authenticator-app login path — malformed/non-digit code and non-UUID factorId rejections, challenge-failure rejection, and that a successful TOTP verify issues the governance step-up cookie (regression for the "Fresh verification is required to govern a System Admin account" bug) and redirects.
@@ -105,11 +111,11 @@ This is the security core of the application responsible for zero-knowledge clie
 
 ### 2. Authentication Hooks & Route Guarding (`src/hooks.server.ts`) — now covered
 
-`hooks.server.test.ts` (7 tests) covers the unauthenticated redirect, the archived-session
-gate on protected/MFA/login routes, active resolution, `unavailable` fail-open, and
-`safeGetSession()` eviction. The AAL redirect branches (aal1 → setup-2fa, aal2 → verify-2fa)
-are exercised indirectly via the route action suites; add dedicated hooks cases if those gates
-change.
+`hooks.server.test.ts` (16 tests) covers the rate-limiter short-circuit/headers/skips/keying/
+fail-open paths, the unauthenticated redirect, the archived-session gate on protected/MFA/login
+routes, active resolution, `unavailable` fail-open, and `safeGetSession()` eviction. The AAL
+redirect branches (aal1 → setup-2fa, aal2 → verify-2fa) are exercised indirectly via the route
+action suites; add dedicated hooks cases if those gates change.
 
 - **File**: [hooks.server.ts](file:///e:/DMVault/src/hooks.server.ts)
 - **Residual**: the exact AAL branch selection is not asserted in the hooks suite.

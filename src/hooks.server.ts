@@ -1,5 +1,12 @@
 import { authRoutes, mfaRoutes, protectedRoutes } from '$lib/constants/routes';
 import { getAccountStatus, type AccountState } from '$lib/server/services/account-status';
+import {
+	buildRateLimitHeaders,
+	consumeRateLimit,
+	normalizeClientAddress,
+	rateLimitResponse,
+	resolveRateLimitPolicy
+} from '$lib/server/services/rate-limit';
 import { createServerClient } from '$lib/server/supabase/server';
 import { verifyStepUpCookie } from '$lib/server/services/step-up';
 import type { Session } from '@supabase/supabase-js';
@@ -30,7 +37,24 @@ import { type Handle, redirect } from '@sveltejs/kit';
  * account's refresh tokens. A failed account-status lookup (`unavailable`) is
  * not treated as archived - it fails open and logs, while the GoTrue ban and
  * the RLS `has_permission` gate remain the enforcement layers.
+ *
+ * ### Rate limiting
+ *
+ * A per-instance token bucket runs after the local JWT read and before the
+ * account-status/MFA gates. Sessions are keyed by user id, anonymous requests
+ * by IP. Unexpected limiter failures fail open and log (throttled).
  */
+const RATE_LIMIT_LOG_INTERVAL_MS = 60_000;
+let lastRateLimitLogAt = 0;
+
+/** Throttles limiter-failure logging so a broken store cannot spam the logs. */
+function logRateLimitFailure(error: unknown): void {
+	const now = Date.now();
+	if (now - lastRateLimitLogAt < RATE_LIMIT_LOG_INTERVAL_MS) return;
+	lastRateLimitLogAt = now;
+	console.error('Rate limiter failed; allowing request:', error);
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
 	// Skip auth entirely for static assets and SvelteKit internals
 	if (event.url.pathname.startsWith('/_app') || event.url.pathname === '/favicon.ico') {
@@ -41,7 +65,48 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const supabase = createServerClient(event);
 	event.locals.supabase = supabase;
 
-	// ── 2. Lazy, cached account-status lookup ──
+	// ── 2. Fast JWT check (local only, no network call) ──
+	// Shared by the rate limiter (subject keying) and the route guard below.
+	const {
+		data: { session: localSession }
+	} = await supabase.auth.getSession();
+
+	// ── 3. Per-instance flood gate (see rate-limit.ts for the caveat) ──
+	// Runs before the archived-account lookup and MFA gate. Any unexpected
+	// limiter failure fails open so a broken store cannot take the app down.
+	const { pathname } = event.url;
+	const policy = resolveRateLimitPolicy(pathname, event.request.method);
+
+	if (policy) {
+		try {
+			let subject: string;
+
+			if (localSession) {
+				// Keying by user avoids one office NAT exhausting the team budget.
+				subject = `user:${localSession.user.id}`;
+			} else {
+				let address = 'unknown';
+				try {
+					address = normalizeClientAddress(event.getClientAddress());
+				} catch {
+					// Adapters without client-address support share one bucket.
+				}
+				subject = `ip:${address}`;
+			}
+
+			const decision = consumeRateLimit(policy.bucket, subject, policy);
+
+			if (!decision.allowed) {
+				return rateLimitResponse(pathname, decision, event.request.headers.get('accept'));
+			}
+
+			event.setHeaders(buildRateLimitHeaders(decision));
+		} catch (rateLimitError) {
+			logRateLimitFailure(rateLimitError);
+		}
+	}
+
+	// ── 4. Lazy, cached account-status lookup ──
 	// The admin layout reuses this instead of issuing a second get_my_profile
 	// call, so page loads pay no extra round-trip for the archived check.
 	let cachedAccount: Promise<AccountState> | null = null;
@@ -60,7 +125,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.session = null;
 	};
 
-	// ── 3. Lazy, cached safeGetSession helper ──
+	// ── 5. Lazy, cached safeGetSession helper ──
 	let cachedSession: { session: Session | null } | null = null;
 
 	event.locals.safeGetSession = async () => {
@@ -106,17 +171,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return cachedSession;
 	};
 
-	// ── 4. Fast route guard using local JWT only (no network call) ──
-	const {
-		data: { session: localSession }
-	} = await supabase.auth.getSession();
-
-	const { pathname } = event.url;
+	// ── 6. Route guard using the local JWT fetched above ──
 	const isProtected = protectedRoutes.some((route) => pathname.startsWith(route));
 	const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));
 	const isMfaRoute = mfaRoutes.some((route) => pathname.startsWith(route));
 
-	// ── 4b. Archived-account block (before MFA / redirect decisions) ──
+	// ── 6b. Archived-account block (before MFA / redirect decisions) ──
 	// A definitive archived verdict signs the user out and sends them back to
 	// the login page. The plain login page itself is allowed to render (with
 	// the cookies already cleared) so there is no /login <-> /dashboard loop.
@@ -143,7 +203,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		redirect(303, '/dashboard');
 	}
 
-	// ── 5. MFA enforcement on protected routes ──
+	// ── 7. MFA enforcement on protected routes ──
 	// ponytail: only check MFA factors if user has a session and wants
 	// a protected route. MFA routes themselves are exempt to avoid loops.
 	if (isProtected && localSession && !isMfaRoute && !blockedArchivedSession) {
@@ -167,7 +227,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	// ── 6. Resolve the request ──
+	// ── 8. Resolve the request ──
 	// safeGetSession() is intentionally NOT called here; loaders/actions
 	// invoke it explicitly to avoid auth server round-trips on preloads.
 	return resolve(event, {

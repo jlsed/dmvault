@@ -2,13 +2,19 @@ import type { RequestEvent } from '@sveltejs/kit';
 import type { Session } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockedCreateServerClient, mockedGetAccountStatus, mockedVerifyStepUpCookie } = vi.hoisted(
-	() => ({
-		mockedCreateServerClient: vi.fn(),
-		mockedGetAccountStatus: vi.fn(),
-		mockedVerifyStepUpCookie: vi.fn()
-	})
-);
+const {
+	mockedCreateServerClient,
+	mockedGetAccountStatus,
+	mockedVerifyStepUpCookie,
+	mockedConsumeRateLimit,
+	mockedRateLimitResponse
+} = vi.hoisted(() => ({
+	mockedCreateServerClient: vi.fn(),
+	mockedGetAccountStatus: vi.fn(),
+	mockedVerifyStepUpCookie: vi.fn(),
+	mockedConsumeRateLimit: vi.fn(),
+	mockedRateLimitResponse: vi.fn()
+}));
 
 vi.mock('$lib/server/supabase/server', () => ({
 	createServerClient: mockedCreateServerClient
@@ -19,6 +25,15 @@ vi.mock('$lib/server/services/account-status', () => ({
 vi.mock('$lib/server/services/step-up', () => ({
 	verifyStepUpCookie: mockedVerifyStepUpCookie
 }));
+vi.mock('$lib/server/services/rate-limit', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/server/services/rate-limit')>();
+
+	return {
+		...actual,
+		consumeRateLimit: mockedConsumeRateLimit,
+		rateLimitResponse: mockedRateLimitResponse
+	};
+});
 
 const { handle } = await import('./hooks.server');
 
@@ -32,6 +47,14 @@ const SESSION = {
 	expires_at: 9999999999,
 	user: { id: USER_ID, email: 'staff@example.com' }
 } as unknown as Session;
+
+const ALLOWED_DECISION = {
+	allowed: true,
+	limit: 600,
+	remaining: 599,
+	retryAfterSeconds: 0,
+	resetAtSeconds: 1_800_000_000
+};
 
 function makeSupabase(session: Session | null) {
 	const signOut = vi.fn().mockResolvedValue({ error: null });
@@ -54,13 +77,32 @@ function makeSupabase(session: Session | null) {
 			}
 		},
 		signOut,
+		getSession,
 		getAuthenticatorAssuranceLevel
 	};
 }
 
-function makeEvent(pathname: string) {
+interface EventOptions {
+	method?: string;
+	address?: string;
+	addressFails?: boolean;
+}
+
+function makeEvent(pathname: string, options: EventOptions = {}) {
+	const setHeaders = vi.fn();
+	const getClientAddress = vi.fn(() => {
+		if (options.addressFails) throw new Error('no address');
+		return options.address ?? '::1';
+	});
+
 	return {
 		url: new URL(`https://dmvault.test${pathname}`),
+		request: new Request(`https://dmvault.test${pathname}`, {
+			method: options.method ?? 'GET',
+			headers: { accept: 'text/html' }
+		}),
+		getClientAddress,
+		setHeaders,
 		cookies: {
 			getAll: vi.fn(() => []),
 			get: vi.fn(),
@@ -72,8 +114,8 @@ function makeEvent(pathname: string) {
 	} as unknown as RequestEvent;
 }
 
-async function run(pathname: string, session: Session | null) {
-	const event = makeEvent(pathname);
+async function run(pathname: string, session: Session | null, options: EventOptions = {}) {
+	const event = makeEvent(pathname, options);
 	const fake = makeSupabase(session);
 	mockedCreateServerClient.mockReturnValue(fake.supabase);
 	const resolve = vi.fn().mockResolvedValue(new Response('ok'));
@@ -85,6 +127,114 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	mockedGetAccountStatus.mockResolvedValue({ status: 'active', profile: null });
 	mockedVerifyStepUpCookie.mockReturnValue(true);
+	mockedConsumeRateLimit.mockReturnValue(ALLOWED_DECISION);
+});
+
+describe('handle - rate limiting', () => {
+	it('returns the 429 response before resolving the request', async () => {
+		const denied = { ...ALLOWED_DECISION, allowed: false, remaining: 0, retryAfterSeconds: 300 };
+		mockedConsumeRateLimit.mockReturnValue(denied);
+		mockedRateLimitResponse.mockReturnValue(
+			new Response('Too many requests', { status: 429, headers: { 'retry-after': '300' } })
+		);
+
+		const { resolve, result } = await run('/dashboard', SESSION);
+		const response = await result;
+
+		expect(response.status).toBe(429);
+		expect(response.headers.get('retry-after')).toBe('300');
+		expect(resolve).not.toHaveBeenCalled();
+		expect(mockedRateLimitResponse).toHaveBeenCalledWith('/dashboard', denied, 'text/html');
+	});
+
+	it('sets the rate-limit headers on an allowed response', async () => {
+		const { event, resolve, result } = await run('/dashboard', SESSION);
+
+		await result;
+
+		expect(resolve).toHaveBeenCalledTimes(1);
+		expect(event.setHeaders).toHaveBeenCalledWith({
+			'X-RateLimit-Limit': '600',
+			'X-RateLimit-Remaining': '599',
+			'X-RateLimit-Reset': '1800000000'
+		});
+	});
+
+	it('bypasses SvelteKit internals', async () => {
+		const { resolve, result } = await run('/_app/immutable/entry.js', null);
+
+		await result;
+
+		expect(resolve).toHaveBeenCalledTimes(1);
+		expect(mockedConsumeRateLimit).not.toHaveBeenCalled();
+	});
+
+	it('bypasses cron endpoints', async () => {
+		const { resolve, result } = await run('/api/cron/purge-archived', null, {
+			method: 'POST'
+		});
+
+		await result;
+
+		expect(resolve).toHaveBeenCalledTimes(1);
+		expect(mockedConsumeRateLimit).not.toHaveBeenCalled();
+	});
+
+	it('keys authenticated requests by user id', async () => {
+		await run('/dashboard', SESSION).then(({ result }) => result);
+
+		expect(mockedConsumeRateLimit).toHaveBeenCalledWith(
+			'page',
+			`user:${USER_ID}`,
+			expect.objectContaining({ bucket: 'page' })
+		);
+	});
+
+	it('keys unauthenticated requests by normalized IP', async () => {
+		await run('/login', null, { address: '::1' }).then(({ result }) => result);
+
+		expect(mockedConsumeRateLimit).toHaveBeenCalledWith(
+			'auth',
+			'ip:127.0.0.1',
+			expect.objectContaining({ bucket: 'auth' })
+		);
+	});
+
+	it('falls back to a shared unknown-IP bucket when the address is unavailable', async () => {
+		await run('/login', null, { addressFails: true }).then(({ result }) => result);
+
+		expect(mockedConsumeRateLimit).toHaveBeenCalledWith(
+			'auth',
+			'ip:unknown',
+			expect.objectContaining({ bucket: 'auth' })
+		);
+	});
+
+	it('fails open when the limiter throws', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		mockedConsumeRateLimit.mockImplementation(() => {
+			throw new Error('store unavailable');
+		});
+
+		const { resolve, result } = await run('/dashboard', SESSION);
+
+		await expect(result).resolves.toBeInstanceOf(Response);
+		expect(resolve).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith(
+			'Rate limiter failed; allowing request:',
+			expect.any(Error)
+		);
+
+		errorSpy.mockRestore();
+	});
+
+	it('reads the session once for the limiter and the route guard', async () => {
+		const { fake, result } = await run('/dashboard', SESSION);
+
+		await result;
+
+		expect(fake.getSession).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe('handle - archived accounts', () => {
