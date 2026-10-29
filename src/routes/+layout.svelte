@@ -15,7 +15,7 @@
 
 <svelte:head><link rel="icon" href={dmvLogo} /></svelte:head>
 
-<ModeWatcher />
+<ModeWatcher disableHeadScriptInjection />
 <Toaster richColors closeButton />
 
 {@render children()}
