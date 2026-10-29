@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Table from '$lib/shadcn/components/ui/table';
 	import * as DropdownMenu from '$lib/shadcn/components/ui/dropdown-menu';
+	import { Badge } from '$lib/shadcn/components/ui/badge';
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import StatusBadge from './StatusBadge.svelte';
 	import { getClientName } from '../utils';
@@ -39,7 +40,13 @@
 		}
 	}}
 >
-	<Table.Cell class="font-medium whitespace-nowrap">{app.application_number ?? 'N/A'}</Table.Cell>
+	<Table.Cell class="font-medium whitespace-nowrap">
+		{#if app.application_number}
+			{app.application_number}
+		{:else}
+			<Badge variant="secondary">No App. #</Badge>
+		{/if}
+	</Table.Cell>
 	<Table.Cell class="max-w-md">
 		<div class="flex flex-col">
 			<span class="truncate font-medium">{app.title_of_invention}</span>
