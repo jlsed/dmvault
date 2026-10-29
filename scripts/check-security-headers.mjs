@@ -9,6 +9,8 @@ if (!target) {
 
 const base = target.replace(/\/$/, '');
 const failures = [];
+const ATTEMPTS = 3;
+const TIMEOUT_MS = 20_000;
 
 const REQUIRED_HEADERS = {
 	'x-content-type-options': 'nosniff',
@@ -77,40 +79,68 @@ function checkCsp(response, label, html) {
 	}
 }
 
+/** Retries transient connect/DNS failures with a bounded per-attempt timeout. */
+async function request(path, options = {}) {
+	let lastError;
+
+	for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+		try {
+			return await fetch(`${base}${path}`, {
+				...options,
+				signal: AbortSignal.timeout(TIMEOUT_MS)
+			});
+		} catch (error) {
+			lastError = error;
+			if (attempt < ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+		}
+	}
+
+	throw lastError;
+}
+
 async function get(path) {
-	const response = await fetch(`${base}${path}`, { redirect: 'manual' });
+	const response = await request(path, { redirect: 'manual' });
 	const contentType = response.headers.get('content-type') ?? '';
 	const html = contentType.includes('text/html') ? await response.text() : '';
 	return { response, html };
 }
 
-const home = await get('/');
-checkHeaders(home.response, '/');
-checkCsp(home.response, '/', home.html);
+async function main() {
+	const home = await get('/');
+	checkHeaders(home.response, '/');
+	checkCsp(home.response, '/', home.html);
 
-const login = await get('/login');
-checkHeaders(login.response, '/login');
-checkCsp(login.response, '/login', login.html);
+	const login = await get('/login');
+	checkHeaders(login.response, '/login');
+	checkCsp(login.response, '/login', login.html);
 
-const redirect = await fetch(`${base}/dashboard`, { redirect: 'manual' });
-checkHeaders(redirect, '/dashboard redirect');
-if (redirect.status !== 303) {
-	failures.push(`/dashboard redirect: expected 303, received ${redirect.status}`);
+	const redirect = await request('/dashboard', { redirect: 'manual' });
+	checkHeaders(redirect, '/dashboard redirect');
+	if (redirect.status !== 303) {
+		failures.push(`/dashboard redirect: expected 303, received ${redirect.status}`);
+	}
+
+	const notFound = await get('/__security-header-check__');
+	checkHeaders(notFound.response, '/404');
+	checkCsp(notFound.response, '/404', notFound.html);
+
+	const staticAsset = await request('/robots.txt', { redirect: 'manual' });
+	checkHeaders(staticAsset, '/robots.txt');
+	if (staticAsset.status !== 200) {
+		failures.push(`/robots.txt: expected 200, received ${staticAsset.status}`);
+	}
+
+	if (failures.length > 0) {
+		console.error(failures.join('\n'));
+		process.exit(1);
+	}
+
+	console.log(`Security headers look correct for ${base}`);
 }
 
-const notFound = await get('/__security-header-check__');
-checkHeaders(notFound.response, '/404');
-checkCsp(notFound.response, '/404', notFound.html);
-
-const staticAsset = await fetch(`${base}/robots.txt`, { redirect: 'manual' });
-checkHeaders(staticAsset, '/robots.txt');
-if (staticAsset.status !== 200) {
-	failures.push(`/robots.txt: expected 200, received ${staticAsset.status}`);
-}
-
-if (failures.length > 0) {
-	console.error(failures.join('\n'));
+main().catch((error) => {
+	const cause = error?.cause?.code ? ` (${error.cause.code})` : '';
+	const message = error instanceof Error ? error.message : String(error);
+	console.error(`Header check failed for ${base}: ${message}${cause}`);
 	process.exit(1);
-}
-
-console.log(`Security headers look correct for ${base}`);
+});
