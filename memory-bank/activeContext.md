@@ -8,13 +8,51 @@ running: authentication (login + email/TOTP 2FA + password reset/recovery), dash
 `/client` + `/client/[id]` registry, `/forms` intake wizard, real-time notifications,
 `/users` (+ `/users/add` invite, `/users/[id]` 4-tab profile, `/users/[id]/permissions`),
 `/invoices` (+ `/invoices/new`, `/invoices/[id]`), `/settings` (Company Details + Backups),
-`/reports`, `/archive`, `/system/health`, `/account/settings`, `/application/timeline`, and
-`/audit-logs`. Remaining work is non-feature: CI/CD, E2E coverage, WCAG, performance tuning,
-and production monitoring.
+`/reports`, `/archive`, `/system/health`, `/system/security`, `/account/settings`,
+`/application/timeline`, and `/audit-logs`. Remaining work is non-feature: CI/CD, E2E coverage,
+WCAG, performance tuning, and production monitoring.
 
 Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
+
+### Security page + IP unblock — 2026-10-31
+
+`/system/security` is the blocked-IP management surface. It lists active blocks (IP, reason,
+blocker display name, created time, expiry/permanent) and unblocks through a confirmation dialog.
+The page load gates `security.view`; the `unblockIp` action gates `security.ip_unban`, resolves and
+validates the caller IP for the audit row, calls `api.unblock_ip`, and invalidates the 30 s
+pre-auth cache. The RPC deletes the block by id, writes an `Unblocked IP Address` notice with the
+old IP/reason/expiry diff atomically, and returns `unblocked | not_found | actor_ip_unavailable`.
+The sidebar gains a **Security** item under System. New permissions `security.view` and
+`security.ip_unban` are seeded in the Security category (no role grants; System Admin bypass;
+grantable per user/role). The existing block path is renamed from "Ban" to "Block" in the UI and
+future audit events now use `Blocked IP Address`; historical `Banned IP Address` rows remain
+untouched because the trail is append-only. Migration `blocked_ip_management`
+(`20261031000002_blocked_ip_management.sql`) applied to `dmvault`. Live rolled-back proof: the
+list returns the inserted block, unblock returns `unblocked`, the row is deleted, and the audit
+writes `Unblocked IP Address` / notice; the block RPC now writes `Blocked IP Address`. New suites
+`features/security/types.test.ts` (6), `server/queries/blocked-ips.test.ts` (3),
+`system/security/page.server.test.ts` (15); navigation updated (14 items). Suite **1192 green**
+(98 files); `svelte-check` 0/0; eslint/prettier clean on touched files.
+
+### IP blocking (soft gate) — 2026-10-31
+
+`/audit-logs` can now block the IP attached to an audit entry. The "Block IP Address" button opens
+a confirmation dialog (optional reason, 24h/7d/30d/permanent; default 7d), then posts to the new
+`blockIp` action. The action requires `audit_logs.view` + `security.ip_block`, resolves the
+caller's IP for the self-block guard, and calls `api.block_ip`; the RPC resolves the target IP
+from `log_id` (never the client), rejects self/NULL/loopback, is idempotent, and writes a
+`Blocked IP Address` warning atomically (legacy `Banned IP Address` rows remain untouched). A
+pre-auth hook gate redirects blocked page requests to `/blocked` (JSON 403 for `/api/*`) using a
+30 s per-instance cache (`blocked-ip.ts`); `/_app`, static assets, `/blocked`, and `/api/cron/*`
+are exempt. The permission is seeded but granted to no role — System Admins get it through the
+bypass. Migration `ip_blocking` applied to `dmvault` (`20261031000001_ip_blocking.sql`). The
+unblock UI/RPC followed in the same-day Security page entry above. Live rolled-back proof: block
++ audit row + view row, self-IP, NULL IP, duplicate, RLS hides rows from the Auditor, expired rows
+filtered. New suites `ip` (4), `blocked-path` (11), `blocked-ip` (9), `BlockIpSchema` (5);
+`hooks.server.test.ts` +5; `audit-logs` `page.server.test.ts` +14; suite **1166 green** (95
+files); `svelte-check` 0/0; eslint/prettier clean on touched files.
 
 ### In-memory rate limiter (2026-10-23)
 

@@ -19,8 +19,17 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 1000+ tests total (**1104 green
-across 90 files as of 2026-10-23**). The in-memory rate limiter added
+colocated Vitest suite (server + browser environments), with 1000+ tests total (**1192 green
+across 98 files as of 2026-10-31**). The blocked-IP management page added
+`features/security/types.test.ts` (6), `server/queries/blocked-ips.test.ts` (3), and
+`system/security/page.server.test.ts` (15 — load permission/503/error states + `unblockIp`
+action status/cache/permission/transport mapping), and updated the navigation suite to 14
+sidebar items. The IP-blocking gate added `utils/ip.test.ts` (4),
+`utils/blocked-path.test.ts` (11), `server/services/blocked-ip.test.ts` (9),
+`features/audit-logs/types.test.ts` `BlockIpSchema` (5), `hooks.server.test.ts` +5 (blocked
+redirect/API 403/exempt paths/address failure/lookup failure), and `audit-logs`
+`page.server.test.ts` +14 (load flags + `blockIp` action status mapping, permission/transport/
+session guards, markup audit, RPC failure). The in-memory rate limiter added
 `server/services/rate-limit.test.ts` (36 — policy mapping/skips, capacity/refill/burst, key
 isolation, reset, 10k-key eviction, invalid clock/policy, headers and 429 bodies) and extended
 `hooks.server.test.ts` to 16 (429 short-circuit, headers on allow, `_app`/cron bypass, user/IP
@@ -74,7 +83,7 @@ Representative early coverage (superseded by the fuller suites above):
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/page.server.test.ts>) (14 tests): Tests the server-side SvelteKit action `actions.login` in `/login/+page.server.ts`. Verifies form validations (including over-long email/password rejection), the raw-email injection scan on invalid input (guard called with the cloned request + normalized IP; never on a valid submission), redirect logic (to MFA setup or MFA verify based on authenticator assurance level), calls to the database service-role RPCs to lock out accounts after consecutive failed attempts, the archived-account block (generic 401 + audit + sign-out, before MFA), and fail-open when the status lookup is unavailable.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/forgot-password/page.server.test.ts>) (6 tests): The always-success reset-email action (enumeration-safe), the raw-email injection scan on invalid input, and the server-side confirm-endpoint redirect.
 - [step-up.test.ts](file:///e:/DMVault/src/lib/server/services/step-up.test.ts) (8 tests): Verifies the second-factor step-up cookie (HMAC-signed, user-bound, 12h TTL): issue/verify round-trip, wrong-user rejection, tampered-signature rejection, expiry, the 10-minute governance freshness window, and clearing.
-- [hooks.server.test.ts](file:///e:/DMVault/src/hooks.server.test.ts) (16 tests): Pins the rate limiter — a denied request returns 429 without resolving, allowed responses set `X-RateLimit-*`, `/_app` and `/api/cron/*` bypass the limiter, sessions key by user id and anonymous requests by normalized IP (with an `unknown` fallback), a limiter throw fails open, and `getSession()` is read once — plus the archived-account gate: unauthenticated protected requests redirect; an archived session is signed out before the MFA check on protected and MFA routes; the plain login page renders after the cookies are cleared; an active session resolves; an `unavailable` status fails open without signing out; and `safeGetSession()` evicts an archived session on an otherwise unguarded route.
+- [hooks.server.test.ts](file:///e:/DMVault/src/hooks.server.test.ts) (21 tests): Pins the rate limiter — a denied request returns 429 without resolving, allowed responses set `X-RateLimit-*`, `/_app` and `/api/cron/*` bypass the limiter, sessions key by user id and anonymous requests by normalized IP (with an `unknown` fallback), a limiter throw fails open, and `getSession()` is read once — plus the archived-account gate: unauthenticated protected requests redirect; an archived session is signed out before the MFA check on protected and MFA routes; the plain login page renders after the cookies are cleared; an active session resolves; an `unavailable` status fails open without signing out; and `safeGetSession()` evicts an archived session on an otherwise unguarded route. The blocked-IP gate adds: a blocked page request redirects to `/blocked` before the session read, a blocked `/api/*` request returns a JSON 403 with `no-store`, `/blocked` and static assets stay reachable, and an unavailable address/lookup fails open.
 - [rate-limit.test.ts](file:///e:/DMVault/src/lib/server/services/rate-limit.test.ts) (36 tests): Covers policy mapping and the skip list, allow/deny at capacity, refill and burst behavior, subject/bucket isolation, `resetRateLimiter()`, the 10,000-key cap with oldest-first eviction, invalid policy/clock fail-safes, header serialization, and the JSON/plain-text 429 bodies.
 - [account-status.test.ts](file:///e:/DMVault/src/lib/server/services/account-status.test.ts) (4 tests): `getAccountStatus` maps the caller's own `api.get_my_profile` row to `active`/`archived`, treats a missing row as blocked, and reports `unavailable` + a condensed transport cause instead of an authorization verdict.
 - [auth-ban.test.ts](file:///e:/DMVault/src/lib/server/services/auth-ban.test.ts) (4 tests): `setAuthAccountBanned` bans with `'876000h'`, unbans with `'none'`, and logs (without throwing) when the Auth server rejects the update or a transport failure is thrown.
@@ -83,6 +92,8 @@ Representative early coverage (superseded by the fuller suites above):
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-email/page.server.test.ts>) (5 tests): Tests the `sendCode`/`verifyCode` actions for the email alternative: code issuance + email payload + rate-limit, and verification success (step-up cookie + redirect) and failure paths.
 - [types.test.ts](file:///e:/DMVault/src/lib/features/auth/types.test.ts) (17 tests): `loginSchema` / `forgotPasswordSchema` / `setupAccountSchema` / `resetPasswordSchema` length caps (email 254, password 128, key material 256/512/128), `.strict()` mass-assignment guards, and markup rejection by format validation; plus `roleDisplayLabel` — the Root marker renders "Root Account" instead of the stored System Admin role, with stored-role and `User` fallbacks.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(admin)/application/[id]/page.server.test.ts>) (4 tests): Tests the `saveApplication` action's input-injection guard — rejects + audits markup in free-text fields and passes clean input through to the team-role check.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(admin)/system/security/page.server.test.ts>) (15 tests): `/system/security` load permission/503/error states and the `unblockIp` action — 403/401/400/500 mapping, RPC statuses (`unblocked`/`not_found`/`actor_ip_unavailable`), IPv4-mapped address normalization, and pre-auth cache invalidation on success.
+- [blocked-ips.test.ts](file:///e:/DMVault/src/lib/server/queries/blocked-ips.test.ts) (3 tests) + [types.test.ts](file:///e:/DMVault/src/lib/features/security/types.test.ts) (6 tests): `fetchBlockedIpEntries` RPC mapping/failure/empty handling and the `UnblockIpSchema` / `BlockedIpEntrySchema` contracts.
 
 
 ### 2. Client Browser Component Tests (Vitest - `client` project)
@@ -111,9 +122,10 @@ This is the security core of the application responsible for zero-knowledge clie
 
 ### 2. Authentication Hooks & Route Guarding (`src/hooks.server.ts`) — now covered
 
-`hooks.server.test.ts` (16 tests) covers the rate-limiter short-circuit/headers/skips/keying/
-fail-open paths, the unauthenticated redirect, the archived-session gate on protected/MFA/login
-routes, active resolution, `unavailable` fail-open, and `safeGetSession()` eviction. The AAL
+`hooks.server.test.ts` (21 tests) covers the rate-limiter short-circuit/headers/skips/keying/
+fail-open paths, the blocked-IP gate (redirect/API 403/exempt paths/fail-open), the
+unauthenticated redirect, the archived-session gate on protected/MFA/login routes, active
+resolution, `unavailable` fail-open, and `safeGetSession()` eviction. The AAL
 redirect branches (aal1 → setup-2fa, aal2 → verify-2fa) are exercised indirectly via the route
 action suites; add dedicated hooks cases if those gates change.
 

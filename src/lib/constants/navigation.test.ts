@@ -19,7 +19,7 @@ describe('filterNavByPermissions', () => {
 			'Management',
 			'System'
 		]);
-		expect(filtered.flatMap((g) => g.items)).toHaveLength(13);
+		expect(filtered.flatMap((g) => g.items)).toHaveLength(14);
 	});
 
 	it('returns no groups when no permissions are granted', () => {
@@ -54,6 +54,13 @@ describe('filterNavByPermissions', () => {
 		);
 		expect(without.flatMap((g) => g.items.map((i) => i.title))).not.toContain('Archives');
 		expect(filtered.flatMap(([, titles]) => titles)).toContain('Archives');
+	});
+
+	it('shows Security only when security.view is granted', () => {
+		const filtered = filterNavByPermissions(adminNav, ['security.view']);
+		expect(filtered).toHaveLength(1);
+		expect(filtered[0].label).toBe('System');
+		expect(filtered[0].items.map((i) => i.title)).toEqual(['Security']);
 	});
 });
 
@@ -111,6 +118,12 @@ describe('canAccessRoute', () => {
 		expect(canAccessRoute([], '/system/backups')).toBe(false);
 	});
 
+	it('gates the Security page on security.view, not security.ip_unban', () => {
+		expect(canAccessRoute(['security.view'], '/system/security')).toBe(true);
+		expect(canAccessRoute(['security.ip_unban'], '/system/security')).toBe(false);
+		expect(canAccessRoute([], '/system/security')).toBe(false);
+	});
+
 	it('always allows personal and session routes', () => {
 		expect(canAccessRoute([], '/account/settings')).toBe(true);
 		expect(canAccessRoute([], '/logout')).toBe(true);
@@ -126,6 +139,7 @@ describe('getActiveNavHref', () => {
 		expect(getActiveNavHref('/dashboard')).toBe('/dashboard');
 		expect(getActiveNavHref('/system/backups')).toBe('/system/backups');
 		expect(getActiveNavHref('/system/health')).toBe('/system/health');
+		expect(getActiveNavHref('/system/security')).toBe('/system/security');
 	});
 
 	it('has no active sidebar item for Company Details', () => {

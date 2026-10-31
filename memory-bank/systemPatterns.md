@@ -230,6 +230,48 @@ the account owner. The first-ever login is a silent baseline.
   DB-persisted login lockout (`private.login_attempts` + `api.pre_check_login_lockout` /
   `api.process_failed_login`) remains the authoritative credential-stuffing defense.
 
+### IP Blocking (2026-10-31)
+
+An app-layer **soft gate** for abusive or compromised IPs, driven from the audit trail.
+
+- **Write path** — `/audit-logs` details sheet → "Block IP Address" confirmation dialog →
+  `?/blockIp` action. The action requires `audit_logs.view` + `security.ip_block`, resolves the
+  caller's IP for the self-block guard, and calls
+  `api.block_ip(p_log_id, p_actor_ip, p_reason, p_expires_at)`. The target IP is resolved from
+  the audit row inside the RPC, never trusted from the client. The RPC returns a status
+  (`blocked`, `already_blocked`, `self_ip`, `no_ip`, `invalid_ip`, `not_found`,
+  `invalid_expiry`, `invalid_reason`) and writes a `Blocked IP Address` warning atomically.
+- **Management page** — `/system/security` (sidebar **Security**, `security.view`) lists active
+  blocks via `api.list_blocked_ips` (DEFINER impl gated on `security.view`; resolves the blocker
+  display name through `private.user_profiles`/`auth.users`) and unblocks through `?/unblockIp` →
+  `api.unblock_ip(p_block_id, p_actor_ip)`. That action requires `security.ip_unban`, deletes the
+  row by id (row-count guarded against concurrent unblocks), writes an `Unblocked IP Address`
+  notice with the old IP/reason/expiry diff, and invalidates the 30 s pre-auth cache on the
+  current instance.
+- **Data** — `private.blocked_ips` (`inet`, unique, `reason`, `blocked_by`, `source_log_id`,
+  `created_at`, nullable `expires_at`); `api.blocked_ips` is the security-invoker read view
+  (active rows only). RLS SELECT requires `security.ip_block`; the management list uses the
+  `security.view`-gated DEFINER RPC instead. Writes are RPC-only.
+- **Permission** — `security.view`, `security.ip_block`, and `security.ip_unban` are seeded in
+  the `Security` category but **granted to no role**: only System Admins see them through the
+  `has_permission` bypass. Per-user and role grants remain available on
+  `/users/[id]/permissions`.
+- **Hook** — `hooks.server.ts` checks the denylist before the Supabase client/session read.
+  `$lib/server/services/blocked-ip.ts` caches the active list per instance for 30 s (service-role
+  read of `api.blocked_ips`), prefers a stale list on refresh failure, and fails open with no
+  cache. A blocked page request redirects to `/blocked`; a blocked `/api/*` request gets a JSON
+  403. `/_app`, static assets, `/blocked`, `/favicon.ico`, `/robots.txt`, and `/api/cron/*` are
+  exempt so the blocked page renders and cron keeps working.
+- **Self/NAT guard** — the RPC rejects the caller's current IP, NULL IPs, and loopback. The
+  confirmation dialog warns that an office NAT/school/carrier IP affects everyone behind it.
+- **Not a security boundary** — the browser talks to Supabase (GoTrue/PostgREST/Storage)
+  directly, so this gate only covers the SvelteKit app origin. Account suspension (archive +
+  GoTrue ban) remains the enforceable control for authenticated actors. Vercel Firewall would be
+  the edge layer for a hard block.
+- **Wording** — the UI and future audit entries use "Block"; historical `Banned IP Address` rows
+  are untouched because the audit trail is append-only (the filter therefore exposes both
+  values).
+
 ### Route Protection
 
 | Route Group | Auth Required | MFA Required | Notes                                          |

@@ -7,6 +7,28 @@ export type AuditLogSeverity = z.infer<typeof AuditLogSeveritySchema>;
 export const LOGGED_IN_EVENT_TYPE = 'Logged In';
 /** Warning appended when a login IP differs from the account's previous login. */
 export const NEW_IP_LOGIN_EVENT_TYPE = 'Login From New IP';
+/** Audit event written by the `api.block_ip` RPC. */
+export const BLOCKED_IP_EVENT_TYPE = 'Blocked IP Address';
+/**
+ * Pre-rename audit label. Historical rows are append-only, so they keep the
+ * old text; the audit filter therefore exposes both values.
+ */
+export const LEGACY_BANNED_IP_EVENT_TYPE = 'Banned IP Address';
+
+export const BLOCK_IP_EXPIRY_VALUES = ['24h', '7d', '30d', 'permanent'] as const;
+export type BlockIpExpiry = (typeof BLOCK_IP_EXPIRY_VALUES)[number];
+
+/**
+ * Form payload for the audit-sheet "Block IP Address" confirmation dialog.
+ * The IP itself is never submitted: the RPC resolves it from `log_id`.
+ */
+export const BlockIpSchema = z
+	.object({
+		log_id: z.string().uuid(),
+		reason: z.string().trim().max(500).default(''),
+		expires_in: z.enum(BLOCK_IP_EXPIRY_VALUES).default('7d')
+	})
+	.strict();
 
 export const AuditLogSchema = z.object({
 	log_id: z.string().uuid(),

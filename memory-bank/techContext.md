@@ -150,7 +150,7 @@ e:\DMVault\
 │   │   │   └── services/   #   external integrations (email, pdf, audit)
 │   │   ├── services/       # Browser-safe ONLY (supabase browser client)
 │   │   ├── features/       # Domain-colocated: files, clients, applications,
-│   │   │                   #   invoices, users, audit-logs, reports
+│   │   │                   #   invoices, users, audit-logs, security, reports
 │   │   │                   #   each: components/ + state.svelte.ts + types.ts
 │   │   │                   #   (+ crypto/ for files)
 │   │   ├── shared/         # Cross-domain UI: DataTable, Pagination, ConfirmDialog,

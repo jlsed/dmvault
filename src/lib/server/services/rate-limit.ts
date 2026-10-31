@@ -12,6 +12,9 @@
  * Redis implementation can replace the Map without changing the hook.
  */
 
+import { normalizeIp } from '$lib/utils/ip';
+import { isStaticAssetPath } from '$lib/utils/static-path';
+
 export type RateLimitBucket = 'auth' | 'api' | 'mutation' | 'page';
 
 export interface RateLimitPolicy {
@@ -50,11 +53,6 @@ const POLICIES: Record<RateLimitBucket, RateLimitPolicy> = {
 const AUTH_PREFIXES = ['/login', '/forgot-password', '/reset-password', '/setup', '/auth'];
 const SKIPPED_PATHS = new Set(['/favicon.ico', '/robots.txt']);
 
-// Deliberately excludes `.json`: SvelteKit client navigations use
-// `/…/__data.json`, which must still be rate limited.
-const STATIC_EXTENSION =
-	/\.(?:css|js|mjs|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|eot|wasm|pdf|zip|mp4|webm|txt|xml)$/i;
-
 const buckets = new Map<string, BucketState>();
 let consumeCount = 0;
 
@@ -69,7 +67,7 @@ export function resolveRateLimitPolicy(pathname: string, method: string): RateLi
 	if (verb === 'OPTIONS' || verb === 'HEAD') return null;
 	if (SKIPPED_PATHS.has(pathname)) return null;
 	if (pathname.startsWith('/_app') || pathname.startsWith('/api/cron')) return null;
-	if (STATIC_EXTENSION.test(pathname)) return null;
+	if (isStaticAssetPath(pathname)) return null;
 
 	if (AUTH_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) return POLICIES.auth;
 	if (pathname.startsWith('/api/')) return POLICIES.api;
@@ -77,9 +75,9 @@ export function resolveRateLimitPolicy(pathname: string, method: string): RateLi
 	return POLICIES.page;
 }
 
-/** Normalizes loopback addresses the same way the route actions do. */
+/** Normalizes addresses the same way the route actions and audit writes do. */
 export function normalizeClientAddress(ip: string): string {
-	return ip === '::1' ? '127.0.0.1' : ip;
+	return normalizeIp(ip);
 }
 
 function refill(state: BucketState, now: number): void {

@@ -5,8 +5,10 @@
 	import { Separator } from '$lib/shadcn/components/ui/separator';
 	import AuditLogSeverityBadge from './AuditLogSeverityBadge.svelte';
 	import AuditLogDiffViewer from './AuditLogDiffViewer.svelte';
+	import BlockIpDialog from './BlockIpDialog.svelte';
 	import { formatDate, formatTime } from '$lib/utils/formatter';
-	import { IconMapPin, IconMaximize, IconWorld } from '@tabler/icons-svelte';
+	import { normalizeIp } from '$lib/utils/ip';
+	import { IconBan, IconMapPin, IconMaximize, IconUser, IconWorld } from '@tabler/icons-svelte';
 	import type { AuditLog } from '../types';
 
 	interface Props {
@@ -14,9 +16,21 @@
 		open: boolean;
 		/** actor_id -> display name, resolved server-side (includes archived actors). */
 		actorNames: Record<string, string>;
+		canBlockIp: boolean;
+		blockedIps: string[];
+		canViewUsers: boolean;
 	}
 
-	let { log, open = $bindable(false), actorNames }: Props = $props();
+	let {
+		log,
+		open = $bindable(false),
+		actorNames,
+		canBlockIp,
+		blockedIps,
+		canViewUsers
+	}: Props = $props();
+
+	let blockDialogOpen = $state(false);
 
 	const APPLICATION_EVENTS = ['Added Application', 'Edited Application', 'Submitted Application'];
 
@@ -38,6 +52,17 @@
 	const actorName = $derived.by(() => {
 		if (!log?.actor_id) return null;
 		return actorNames[log.actor_id] ?? 'Unknown user';
+	});
+
+	const isBlocked = $derived.by(() => {
+		if (!log?.ip_address) return false;
+		const target = normalizeIp(log.ip_address);
+		return blockedIps.some((ip) => normalizeIp(ip) === target);
+	});
+
+	// Closing the sheet must not leave its portaled confirmation dialog open.
+	$effect(() => {
+		if (!open) blockDialogOpen = false;
 	});
 </script>
 
@@ -162,7 +187,39 @@
 						</div>
 					</dl>
 				</section>
+
+				<Separator />
+
+				<section>
+					<h3 class="mb-3 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
+						Actions
+					</h3>
+					<div class="flex flex-wrap items-center gap-2">
+						{#if log.actor_id && canViewUsers}
+							<Button
+								variant="outline"
+								size="sm"
+								href={`/users/${log.actor_id}`}
+								data-sveltekit-preload-data="off"
+							>
+								<IconUser data-icon="inline-start" /> View Account
+							</Button>
+						{/if}
+						{#if canBlockIp && log.ip_address}
+							{#if isBlocked}
+								<Badge variant="destructive">Blocked</Badge>
+								<Button variant="outline" size="sm" disabled>IP Blocked</Button>
+							{:else}
+								<Button variant="destructive" size="sm" onclick={() => (blockDialogOpen = true)}>
+									<IconBan data-icon="inline-start" /> Block IP Address
+								</Button>
+							{/if}
+						{/if}
+					</div>
+				</section>
 			</div>
+
+			<BlockIpDialog bind:open={blockDialogOpen} {log} {actorName} />
 		{/if}
 	</Sheet.Content>
 </Sheet.Root>

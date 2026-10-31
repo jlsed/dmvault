@@ -9,6 +9,7 @@ import {
 	IconHeartbeat,
 	IconLayoutDashboard,
 	IconReceipt,
+	IconShieldLock,
 	IconUserCog,
 	IconUsers,
 	IconTimeline,
@@ -86,6 +87,12 @@ export const adminNav: NavGroup[] = [
 				href: '/audit-logs',
 				icon: IconClipboardList,
 				permission: 'audit_logs.view'
+			},
+			{
+				title: 'Security',
+				href: '/system/security',
+				icon: IconShieldLock,
+				permission: 'security.view'
 			},
 			{
 				title: 'System Health',

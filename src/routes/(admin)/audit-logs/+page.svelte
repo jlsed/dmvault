@@ -174,4 +174,11 @@
 	</div>
 </div>
 
-<AuditLogDetailsSheet log={state.selectedLog} bind:open={state.sheetOpen} {actorNames} />
+<AuditLogDetailsSheet
+	log={state.selectedLog}
+	bind:open={state.sheetOpen}
+	{actorNames}
+	canBlockIp={data.canBlockIp}
+	blockedIps={data.blockedIps}
+	canViewUsers={data.canViewUsers}
+/>

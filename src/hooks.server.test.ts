@@ -7,13 +7,15 @@ const {
 	mockedGetAccountStatus,
 	mockedVerifyStepUpCookie,
 	mockedConsumeRateLimit,
-	mockedRateLimitResponse
+	mockedRateLimitResponse,
+	mockedIsIpBlocked
 } = vi.hoisted(() => ({
 	mockedCreateServerClient: vi.fn(),
 	mockedGetAccountStatus: vi.fn(),
 	mockedVerifyStepUpCookie: vi.fn(),
 	mockedConsumeRateLimit: vi.fn(),
-	mockedRateLimitResponse: vi.fn()
+	mockedRateLimitResponse: vi.fn(),
+	mockedIsIpBlocked: vi.fn()
 }));
 
 vi.mock('$lib/server/supabase/server', () => ({
@@ -24,6 +26,9 @@ vi.mock('$lib/server/services/account-status', () => ({
 }));
 vi.mock('$lib/server/services/step-up', () => ({
 	verifyStepUpCookie: mockedVerifyStepUpCookie
+}));
+vi.mock('$lib/server/services/blocked-ip', () => ({
+	isIpBlocked: mockedIsIpBlocked
 }));
 vi.mock('$lib/server/services/rate-limit', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('$lib/server/services/rate-limit')>();
@@ -128,6 +133,7 @@ beforeEach(() => {
 	mockedGetAccountStatus.mockResolvedValue({ status: 'active', profile: null });
 	mockedVerifyStepUpCookie.mockReturnValue(true);
 	mockedConsumeRateLimit.mockReturnValue(ALLOWED_DECISION);
+	mockedIsIpBlocked.mockResolvedValue(false);
 });
 
 describe('handle - rate limiting', () => {
@@ -234,6 +240,65 @@ describe('handle - rate limiting', () => {
 		await result;
 
 		expect(fake.getSession).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('handle - blocked IPs', () => {
+	it('redirects a blocked page request without reading the session', async () => {
+		mockedIsIpBlocked.mockResolvedValue(true);
+		const { fake, resolve, result } = await run('/dashboard', null);
+
+		await expect(result).rejects.toMatchObject({ status: 303, location: '/blocked' });
+		expect(mockedIsIpBlocked).toHaveBeenCalledWith('127.0.0.1');
+		expect(fake.getSession).not.toHaveBeenCalled();
+		expect(resolve).not.toHaveBeenCalled();
+	});
+
+	it('returns a JSON 403 for a blocked API request', async () => {
+		mockedIsIpBlocked.mockResolvedValue(true);
+		const { resolve, result } = await run('/api/search', null);
+
+		const response = await result;
+
+		expect(response.status).toBe(403);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		await expect(response.json()).resolves.toEqual({ error: 'This IP is blocked' });
+		expect(resolve).not.toHaveBeenCalled();
+	});
+
+	it('leaves the blocked page and static assets reachable', async () => {
+		mockedIsIpBlocked.mockResolvedValue(true);
+
+		const blockedPage = await run('/blocked', null);
+		await expect(blockedPage.result).resolves.toBeInstanceOf(Response);
+		expect(blockedPage.resolve).toHaveBeenCalledTimes(1);
+
+		const asset = await run('/logo.png', null);
+		await expect(asset.result).resolves.toBeInstanceOf(Response);
+		expect(asset.resolve).toHaveBeenCalledTimes(1);
+	});
+
+	it('fails open when the client address is unavailable', async () => {
+		mockedIsIpBlocked.mockResolvedValue(true);
+		const { resolve, result } = await run('/', null, { addressFails: true });
+
+		await expect(result).resolves.toBeInstanceOf(Response);
+		expect(mockedIsIpBlocked).not.toHaveBeenCalled();
+		expect(resolve).toHaveBeenCalledTimes(1);
+	});
+
+	it('fails open when the denylist lookup throws', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		mockedIsIpBlocked.mockRejectedValue(new Error('store unavailable'));
+		const { resolve, result } = await run('/', null);
+
+		await expect(result).resolves.toBeInstanceOf(Response);
+		expect(resolve).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith(
+			'Blocked-IP check failed; allowing request:',
+			expect.any(Error)
+		);
+		errorSpy.mockRestore();
 	});
 });
 

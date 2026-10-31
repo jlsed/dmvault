@@ -291,3 +291,15 @@ guard, login, Auth server, and RLS - not just the read view. A filtered view is 
 convenience; it is never an authorization boundary. `unavailable` (transport failure) is
 `unknown`, not `archived`; fail open and let the other layers decide.
 
+### 2026-10-31 - IP blocking is a soft gate (WARN, accepted)
+
+`private.blocked_ips` + the `hooks.server.ts` check block the SvelteKit app origin only. The
+browser talks to Supabase (GoTrue/PostgREST/Storage) directly with the anon key, so a blocked IP
+can still reach those endpoints outside the app. The gate is for UX/abuse reduction, not a
+network boundary. Enforceable alternatives: archive + GoTrue ban for authenticated actors
+(already implemented), Vercel Firewall for the app origin, or Supabase network restrictions for
+the data plane. The `security.ip_block` permission is seeded but granted to no role; only System
+Admins get it via the bypass. The same-day follow-up shipped `/system/security` with
+`security.view` + `security.ip_unban` (seeded, granted to no role): `api.unblock_ip` deletes a
+block by id and audits `Unblocked IP Address` (notice). The soft-gate caveat is unchanged.
+

@@ -7,7 +7,7 @@
 -- migration-owned seed tables point at private.user_profiles, which the wipe
 -- destroys, so a wipe that predates the CASCADE-trap fix silently emptied them:
 --
---   private.role_permissions (49 preset rows)
+--   private.role_permissions (51 preset rows)
 --     → every non-System-Admin role lost its whole permission set, so re-invited
 --       staff would see nothing until the presets were rebuilt by hand.
 --   private.backup_schedule (singleton, id = 1)
@@ -56,8 +56,9 @@ ON CONFLICT (id) DO NOTHING;
 
 -- 3 ─ Role → permission presets. The single source of truth is the seed set spread
 --     across seed_auth_data, create_files_module, archive_module,
---     system_health_module and 20260810000001_system_details_backups_permissions —
---     replayed here in one statement. `settings.view` grants are deliberately
+--     system_health_module, 20260810000001_system_details_backups_permissions and
+--     20260828000001_user_delete — replayed here in one statement. `settings.view`
+--     grants are deliberately
 --     absent: 20260810000001 retired that key from the catalog (the JOIN drops it
 --     automatically). granted_by stays NULL because every staff account was wiped.
 INSERT INTO private.role_permissions (role, permission_id)
@@ -69,11 +70,13 @@ FROM (VALUES
     ('System Admin',        'system.health'),
     ('System Admin',        'system.details'),
     ('System Admin',        'system.backups'),
+    ('System Admin',        'users.delete'),
     -- User Admin
     ('User Admin',          'users.reset_password'),
     ('User Admin',          'users.view'),
     ('User Admin',          'users.edit'),
     ('User Admin',          'users.archive'),
+    ('User Admin',          'users.delete'),
     ('User Admin',          'permissions.manage'),
     -- Application Officer
     ('Application Officer', 'dashboard.view'),
@@ -128,12 +131,12 @@ ON CONFLICT (role, permission_id) DO NOTHING;
 COMMIT;
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- Verification — the restored rows (49 preset grants unless presets were edited)
+-- Verification — the restored rows (51 preset grants unless presets were edited)
 -- plus the untouched business tables.
 -- ═══════════════════════════════════════════════════════════════════════════════
 SELECT 'private.company_settings (RESTORED=1)'      AS what, count(*) FROM private.company_settings
 UNION ALL SELECT 'private.backup_schedule (RESTORED=1)',        count(*) FROM private.backup_schedule
-UNION ALL SELECT 'private.role_permissions (RESTORED=49)',      count(*) FROM private.role_permissions
+UNION ALL SELECT 'private.role_permissions (RESTORED=51)',      count(*) FROM private.role_permissions
 UNION ALL SELECT 'private.roles',                               count(*) FROM private.roles
 UNION ALL SELECT 'private.permissions',                         count(*) FROM private.permissions
 UNION ALL SELECT 'private.type_of_invention',                   count(*) FROM private.type_of_invention

@@ -1,5 +1,6 @@
 import { authRoutes, mfaRoutes, protectedRoutes } from '$lib/constants/routes';
 import { getAccountStatus, type AccountState } from '$lib/server/services/account-status';
+import { isIpBlocked } from '$lib/server/services/blocked-ip';
 import {
 	buildRateLimitHeaders,
 	consumeRateLimit,
@@ -9,8 +10,9 @@ import {
 } from '$lib/server/services/rate-limit';
 import { createServerClient } from '$lib/server/supabase/server';
 import { verifyStepUpCookie } from '$lib/server/services/step-up';
+import { isBlockedIpExemptPath } from '$lib/utils/blocked-path';
 import type { Session } from '@supabase/supabase-js';
-import { type Handle, redirect } from '@sveltejs/kit';
+import { type Handle, json, redirect } from '@sveltejs/kit';
 
 /**
  * SvelteKit server hook - runs on **every** server request.
@@ -43,9 +45,20 @@ import { type Handle, redirect } from '@sveltejs/kit';
  * A per-instance token bucket runs after the local JWT read and before the
  * account-status/MFA gates. Sessions are keyed by user id, anonymous requests
  * by IP. Unexpected limiter failures fail open and log (throttled).
+ *
+ * ### Blocked IPs
+ *
+ * A pre-authentication denylist check runs before the Supabase client and the
+ * session read. The active list is cached per instance for 30 seconds (see
+ * `$lib/server/services/blocked-ip.ts`). A blocked page request redirects to
+ * `/blocked`; a blocked `/api/*` request gets a JSON 403. The check is a soft
+ * gate: it does not stop direct Supabase access. Failures fail open (stale
+ * cache preferred when available) and log (throttled).
  */
 const RATE_LIMIT_LOG_INTERVAL_MS = 60_000;
 let lastRateLimitLogAt = 0;
+const BLOCKED_IP_LOG_INTERVAL_MS = 60_000;
+let lastBlockedIpLogAt = 0;
 
 /** Throttles limiter-failure logging so a broken store cannot spam the logs. */
 function logRateLimitFailure(error: unknown): void {
@@ -55,26 +68,67 @@ function logRateLimitFailure(error: unknown): void {
 	console.error('Rate limiter failed; allowing request:', error);
 }
 
+/** Throttles blocked-IP check logging so a broken lookup cannot spam the logs. */
+function logBlockedIpFailure(error: unknown): void {
+	const now = Date.now();
+	if (now - lastBlockedIpLogAt < BLOCKED_IP_LOG_INTERVAL_MS) return;
+	lastBlockedIpLogAt = now;
+	console.error('Blocked-IP check failed; allowing request:', error);
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
+	const { pathname } = event.url;
+
 	// Skip auth entirely for static assets and SvelteKit internals
-	if (event.url.pathname.startsWith('/_app') || event.url.pathname === '/favicon.ico') {
+	if (pathname.startsWith('/_app') || pathname === '/favicon.ico') {
 		return resolve(event);
 	}
 
-	// ── 1. Build the server client (reads & writes cookies) ──
+	// ── 1. IP denylist (soft gate; see blocked-ip.ts) ──
+	// Runs before the Supabase client and session read: a blocked request
+	// costs one in-memory lookup. Any failure fails open.
+	if (!isBlockedIpExemptPath(pathname)) {
+		let address: string | null = null;
+		try {
+			address = normalizeClientAddress(event.getClientAddress());
+		} catch {
+			// Adapters without client-address support cannot be checked.
+		}
+
+		if (address) {
+			let blocked = false;
+			try {
+				blocked = await isIpBlocked(address);
+			} catch (blockedIpError) {
+				logBlockedIpFailure(blockedIpError);
+			}
+
+			// `redirect()` throws, so it must stay outside the try/catch above.
+			if (blocked) {
+				if (pathname.startsWith('/api/')) {
+					return json(
+						{ error: 'This IP is blocked' },
+						{ status: 403, headers: { 'cache-control': 'no-store' } }
+					);
+				}
+				redirect(303, '/blocked');
+			}
+		}
+	}
+
+	// ── 2. Build the server client (reads & writes cookies) ──
 	const supabase = createServerClient(event);
 	event.locals.supabase = supabase;
 
-	// ── 2. Fast JWT check (local only, no network call) ──
+	// ── 3. Fast JWT check (local only, no network call) ──
 	// Shared by the rate limiter (subject keying) and the route guard below.
 	const {
 		data: { session: localSession }
 	} = await supabase.auth.getSession();
 
-	// ── 3. Per-instance flood gate (see rate-limit.ts for the caveat) ──
+	// ── 4. Per-instance flood gate (see rate-limit.ts for the caveat) ──
 	// Runs before the archived-account lookup and MFA gate. Any unexpected
 	// limiter failure fails open so a broken store cannot take the app down.
-	const { pathname } = event.url;
 	const policy = resolveRateLimitPolicy(pathname, event.request.method);
 
 	if (policy) {
@@ -106,7 +160,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	// ── 4. Lazy, cached account-status lookup ──
+	// ── 5. Lazy, cached account-status lookup ──
 	// The admin layout reuses this instead of issuing a second get_my_profile
 	// call, so page loads pay no extra round-trip for the archived check.
 	let cachedAccount: Promise<AccountState> | null = null;
@@ -125,7 +179,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.session = null;
 	};
 
-	// ── 5. Lazy, cached safeGetSession helper ──
+	// ── 6. Lazy, cached safeGetSession helper ──
 	let cachedSession: { session: Session | null } | null = null;
 
 	event.locals.safeGetSession = async () => {
@@ -171,12 +225,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return cachedSession;
 	};
 
-	// ── 6. Route guard using the local JWT fetched above ──
+	// ── 7. Route guard using the local JWT fetched above ──
 	const isProtected = protectedRoutes.some((route) => pathname.startsWith(route));
 	const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));
 	const isMfaRoute = mfaRoutes.some((route) => pathname.startsWith(route));
 
-	// ── 6b. Archived-account block (before MFA / redirect decisions) ──
+	// ── 7b. Archived-account block (before MFA / redirect decisions) ──
 	// A definitive archived verdict signs the user out and sends them back to
 	// the login page. The plain login page itself is allowed to render (with
 	// the cookies already cleared) so there is no /login <-> /dashboard loop.
@@ -203,7 +257,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		redirect(303, '/dashboard');
 	}
 
-	// ── 7. MFA enforcement on protected routes ──
+	// ── 8. MFA enforcement on protected routes ──
 	// ponytail: only check MFA factors if user has a session and wants
 	// a protected route. MFA routes themselves are exempt to avoid loops.
 	if (isProtected && localSession && !isMfaRoute && !blockedArchivedSession) {
@@ -227,7 +281,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	// ── 8. Resolve the request ──
+	// ── 9. Resolve the request ──
 	// safeGetSession() is intentionally NOT called here; loaders/actions
 	// invoke it explicitly to avoid auth server round-trips on preloads.
 	return resolve(event, {
