@@ -16,7 +16,6 @@
 	import RestoreResultDialog from '$lib/features/archive/components/RestoreResultDialog.svelte';
 	import PurgeItemDialog from '$lib/features/archive/components/PurgeItemDialog.svelte';
 	import { untrack } from 'svelte';
-	import { page } from '$app/state';
 	import { invalidate } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import { IconAlertCircle, IconArchive } from '@tabler/icons-svelte';
@@ -24,12 +23,14 @@
 	let { data }: PageProps = $props();
 
 	const pageState = new ArchivePageState(
+		untrack(() => data.allItems),
 		untrack(() => data.items),
-		untrack(() => page.url.searchParams.get('type'))
+		untrack(() => data.filters)
 	);
 
-	// Re-sync after invalidation (restores/purges) without losing filter state.
-	$effect(() => pageState.syncItems(data.items));
+	// Re-sync after invalidation or a URL-driven page change without losing
+	// selection/overlay state.
+	$effect(() => pageState.syncFrom(data.allItems, data.items, data.filters));
 
 	let refreshing = $state(false);
 	let batchConfirmOpen = $state(false);
@@ -47,23 +48,23 @@
 		<div class="flex flex-col gap-1">
 			<h2 class="font-heading text-2xl font-bold tracking-tight">Archive</h2>
 			<p class="text-sm text-muted-foreground">
-				{data.items.length}
-				{data.items.length === 1 ? 'item' : 'items'} in the 30-day retention window. Restore them before
+				{data.totalArchived}
+				{data.totalArchived === 1 ? 'item' : 'items'} in the 30-day retention window. Restore them before
 				they are permanently wiped
 			</p>
 		</div>
 	</div>
 
-	<ExpiringAlertCard items={pageState.expiringItems} onReview={() => pageState.reviewExpiring()} />
+	<ExpiringAlertCard items={data.expiringItems} onReview={() => pageState.reviewExpiring()} />
 
 	<Card.Root class="gap-0 overflow-hidden py-0">
 		<ArchiveToolbar
 			searchQuery={pageState.searchQuery}
-			category={pageState.category}
-			categoryCounts={pageState.categoryCounts}
+			category={data.filters.category}
+			categoryCounts={data.categoryCounts}
 			sortRules={pageState.sortRules}
 			{refreshing}
-			onSearch={(q) => pageState.setSearch(q)}
+			onSearch={(q) => pageState.queueSearch(q)}
 			onCategoryChange={(c) => pageState.setCategory(c)}
 			onToggleSort={(c, d) => pageState.toggleSort(c, d)}
 			onClearSort={() => pageState.clearSort()}
@@ -143,7 +144,7 @@
 							</Empty.Root>
 						</Table.Cell>
 					</Table.Row>
-				{:else if pageState.pageItems.length === 0}
+				{:else if data.items.length === 0}
 					<Table.Row>
 						<Table.Cell colspan={7} class="p-0">
 							<Empty.Root class="py-12">
@@ -151,21 +152,14 @@
 									<Empty.Media variant="icon"><IconArchive /></Empty.Media>
 									<Empty.Title>No archived items</Empty.Title>
 									<Empty.Description>
-										{pageState.searchQuery || pageState.category !== 'all'
+										{data.filters.search || data.filters.category !== 'all'
 											? 'No items match the current search or filters.'
 											: 'Archived clients, applications, and files will appear here for 30 days before permanent deletion.'}
 									</Empty.Description>
 								</Empty.Header>
-								{#if pageState.searchQuery || pageState.category !== 'all'}
+								{#if data.filters.search || data.filters.category !== 'all'}
 									<Empty.Content>
-										<Button
-											variant="outline"
-											size="sm"
-											onclick={() => {
-												pageState.setSearch('');
-												pageState.setCategory('all');
-											}}
-										>
+										<Button variant="outline" size="sm" onclick={() => pageState.clearFilters()}>
 											Clear filters
 										</Button>
 									</Empty.Content>
@@ -174,7 +168,7 @@
 						</Table.Cell>
 					</Table.Row>
 				{:else}
-					{#each pageState.pageItems as item (item.key)}
+					{#each data.items as item (item.key)}
 						<ArchiveTableRow
 							{item}
 							selected={pageState.selected.has(item.key)}
@@ -188,13 +182,13 @@
 			</Table.Body>
 		</Table.Root>
 
-		{#if !data.loadError && pageState.visibleItems.length > pageState.pageSize}
+		{#if !data.loadError && data.pagination.totalCount > 0}
 			<div class="border-t p-3">
 				<PaginationBar
-					page={pageState.page}
-					pageCount={pageState.pageCount}
-					totalCount={pageState.visibleItems.length}
-					pageSize={pageState.pageSize}
+					page={data.pagination.page}
+					pageCount={data.pagination.pageCount}
+					totalCount={data.pagination.totalCount}
+					pageSize={data.pagination.pageSize}
 					itemLabel="item"
 					itemLabelPlural="items"
 					onNavigate={(p) => pageState.setPage(p)}

@@ -1,18 +1,16 @@
-import { SvelteSet } from 'svelte/reactivity';
-import { fuzzyFilter } from '$lib/utils/fuzzy';
-import { cycleArchiveSort, sortArchivedItems } from '$lib/features/archive/helpers';
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
+import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
+import { cycleArchiveSort, serializeArchiveSorts } from '$lib/features/archive/helpers';
 import {
-	EXPIRING_SOON_DAYS,
+	DEFAULT_ARCHIVE_SORT,
 	type ArchivedItem,
 	type ArchiveCategoryFilter,
+	type ArchiveFilters,
 	type ArchiveSortColumn,
 	type ArchiveSortRule,
 	type RestoreOutcome
 } from '$lib/features/archive/types';
-
-const PAGE_SIZE = 15;
-
-const DEFAULT_SORT: ArchiveSortRule[] = [{ column: 'days_remaining', direction: 'asc' }];
 
 /** Resizable columns of the archive table (checkbox + actions stay fixed). */
 export type ArchiveTableColumn = 'name' | 'type' | 'linked' | 'archived' | 'retention';
@@ -27,24 +25,24 @@ export const ARCHIVE_COLUMN_WIDTHS: Record<ArchiveTableColumn, number> = {
 };
 
 const MIN_COLUMN_WIDTH = 72;
-
-/** Maps `?type=` deep-link values from entity pages to category filters. */
-const TYPE_PARAM_MAP: Record<string, ArchiveCategoryFilter> = {
-	clients: 'client',
-	applications: 'application',
-	files: 'file',
-	expiring: 'expiring'
-};
+const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * Client-side state for the /archive hub. The whole archived set arrives in
- * one payload, so search/filter/sort/pagination all run in-memory.
+ * Page-local UI state for /archive. URL search params are the single source of
+ * truth for search/category/sort/pagination; the server load applies them and
+ * returns the current page. This class owns overlays, column widths, and the
+ * cross-page selection needed by batch restore.
  */
 export class ArchivePageState {
+	/** Debounced search draft (URL updates after the pause). */
 	searchQuery = $state('');
-	category = $state<ArchiveCategoryFilter>('all');
-	sortRules = $state<ArchiveSortRule[]>(DEFAULT_SORT);
-	page = $state(1);
+	/** Sort rules mirrored from the URL for immediate header feedback. */
+	sortRules = $state<ArchiveSortRule[]>([...DEFAULT_ARCHIVE_SORT]);
+
+	/** Full archived set (dialogs and cross-page selection need all of it). */
+	items = $state<ArchivedItem[]>([]);
+	/** Rows on the current server-paginated page (drives select-all-visible). */
+	pageItems = $state<ArchivedItem[]>([]);
 
 	/** Selected row keys (`${kind}:${id}`) for batch restore. */
 	readonly selected = new SvelteSet<string>();
@@ -55,96 +53,94 @@ export class ArchivePageState {
 	restoreOutcomes = $state<RestoreOutcome[] | null>(null);
 	submitting = $state(false);
 
-	/** Full archived set (one server payload, re-synced on invalidation). */
-	items = $state<ArchivedItem[]>([]);
+	private searchTimer: ReturnType<typeof setTimeout> | undefined;
+	/** True while the debounced search still differs from the loaded URL. */
+	private searchPending = false;
 
-	constructor(items: ArchivedItem[], initialType: string | null) {
-		this.items = items;
-		if (initialType && TYPE_PARAM_MAP[initialType]) {
-			this.category = TYPE_PARAM_MAP[initialType];
-		}
+	constructor(items: ArchivedItem[], pageItems: ArchivedItem[], filters: ArchiveFilters) {
+		this.syncFrom(items, pageItems, filters);
 	}
 
-	/** Re-syncs after server invalidation; drops selections that no longer exist. */
-	syncItems(items: ArchivedItem[]): void {
+	/** Re-syncs after every server load; drops selections that no longer exist. */
+	syncFrom(items: ArchivedItem[], pageItems: ArchivedItem[], filters: ArchiveFilters): void {
 		this.items = items;
+		this.pageItems = pageItems;
+		this.sortRules = filters.sorts;
+		if (this.searchPending) {
+			// Keep keystrokes typed while an older search result was in flight.
+			if (filters.search === this.searchQuery.trim()) this.searchPending = false;
+		} else {
+			this.searchQuery = filters.search;
+		}
+
 		const keys = new SvelteSet(items.map((i) => i.key));
 		for (const key of [...this.selected]) {
 			if (!keys.has(key)) this.selected.delete(key);
 		}
 	}
 
-	expiringItems = $derived(this.items.filter((i) => i.daysRemaining <= EXPIRING_SOON_DAYS));
-
-	categoryCounts = $derived.by(() => {
-		const counts: Record<ArchiveCategoryFilter, number> = {
-			all: this.items.length,
-			expiring: this.expiringItems.length,
-			client: 0,
-			application: 0,
-			file: 0
-		};
-		for (const item of this.items) counts[item.kind]++;
-		return counts;
-	});
-
-	/** Search + category filtered, then priority-sorted. */
-	visibleItems = $derived.by(() => {
-		let list = this.items;
-		if (this.category === 'expiring') {
-			list = list.filter((i) => i.daysRemaining <= EXPIRING_SOON_DAYS);
-		} else if (this.category !== 'all') {
-			list = list.filter((i) => i.kind === this.category);
+	/**
+	 * Pushes updated params onto the URL; the server load re-queries. Any
+	 * change resets to page 1 unless `page` is explicitly updated.
+	 */
+	updateParams(updates: Record<string, string | null>): void {
+		const params = new SvelteURLSearchParams(page.url.searchParams);
+		for (const [key, value] of Object.entries(updates)) {
+			if (value === null || value === '') params.delete(key);
+			else params.set(key, value);
 		}
-		list = fuzzyFilter(list, this.searchQuery, (i) => [
-			i.name,
-			i.context,
-			i.parent?.name,
-			...i.linkedChildren.map((c) => c.name)
-		]);
-		return sortArchivedItems(list, this.sortRules);
-	});
+		if (!('page' in updates)) params.delete('page');
+		// `type` is the legacy deep-link alias; `category` supersedes it.
+		if ('category' in updates) params.delete('type');
+		goto(`/archive?${params.toString()}`, { keepFocus: true, noScroll: true });
+	}
 
-	pageCount = $derived(Math.max(1, Math.ceil(this.visibleItems.length / PAGE_SIZE)));
-	pageItems = $derived(this.visibleItems.slice((this.page - 1) * PAGE_SIZE, this.page * PAGE_SIZE));
-
-	readonly pageSize = PAGE_SIZE;
+	queueSearch(value: string): void {
+		this.searchQuery = value;
+		this.searchPending = true;
+		clearTimeout(this.searchTimer);
+		this.searchTimer = setTimeout(() => {
+			this.updateParams({ q: this.searchQuery.trim() || null });
+		}, SEARCH_DEBOUNCE_MS);
+	}
 
 	setCategory(category: ArchiveCategoryFilter): void {
-		this.category = category;
-		this.page = 1;
+		this.updateParams({ category: category === 'all' ? null : category });
 	}
 
-	setSearch(query: string): void {
-		this.searchQuery = query;
-		this.page = 1;
+	clearFilters(): void {
+		this.searchQuery = '';
+		this.searchPending = false;
+		clearTimeout(this.searchTimer);
+		this.updateParams({ q: null, category: null });
 	}
 
-	setPage(page: number): void {
-		this.page = Math.min(Math.max(1, page), this.pageCount);
+	setPage(target: number): void {
+		this.updateParams({ page: target <= 1 ? null : String(target) });
 	}
 
 	toggleSort(column: ArchiveSortRule['column'], direction: 'asc' | 'desc'): void {
 		const existing = this.sortRules.findIndex((r) => r.column === column);
 		if (existing >= 0 && this.sortRules[existing].direction === direction) {
 			// Re-picking the same column+direction removes that rule.
-			this.sortRules = this.sortRules.filter((_, i) => i !== existing);
+			this.applySorts(this.sortRules.filter((_, i) => i !== existing));
 			return;
 		}
 		const rule: ArchiveSortRule = { column, direction };
-		this.sortRules =
+		this.applySorts(
 			existing >= 0
 				? this.sortRules.map((r, i) => (i === existing ? rule : r))
-				: [...this.sortRules, rule];
+				: [...this.sortRules, rule]
+		);
 	}
 
 	clearSort(): void {
-		this.sortRules = DEFAULT_SORT;
+		this.applySorts([...DEFAULT_ARCHIVE_SORT]);
 	}
 
 	/** Header click cycles the rule; shift-click stacks it (multi-sort). */
 	cycleSort(column: ArchiveSortColumn, additive: boolean): void {
-		this.sortRules = cycleArchiveSort(this.sortRules, column, additive);
+		this.applySorts(cycleArchiveSort(this.sortRules, column, additive));
 	}
 
 	sortDirectionOf(column: ArchiveSortColumn): 'asc' | 'desc' | null {
@@ -158,6 +154,12 @@ export class ArchivePageState {
 		return index >= 0 ? index + 1 : null;
 	}
 
+	private applySorts(rules: ArchiveSortRule[]): void {
+		const next = rules.length > 0 ? rules : [...DEFAULT_ARCHIVE_SORT];
+		this.sortRules = next;
+		this.updateParams({ sort: serializeArchiveSorts(next) });
+	}
+
 	// ─── Column resizing ─────────────────────────────────────────────────────
 
 	/** Live column widths in px (session-only, never persisted). */
@@ -169,9 +171,10 @@ export class ArchivePageState {
 
 	/** Expiring alert "Review" shortcut: filter + most-urgent-first. */
 	reviewExpiring(): void {
-		this.category = 'expiring';
-		this.sortRules = [{ column: 'days_remaining', direction: 'asc' }];
-		this.page = 1;
+		this.updateParams({
+			category: 'expiring',
+			sort: serializeArchiveSorts([{ column: 'days_remaining', direction: 'asc' }])
+		});
 	}
 
 	// ─── Selection ───────────────────────────────────────────────────────────

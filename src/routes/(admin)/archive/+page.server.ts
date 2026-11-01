@@ -1,7 +1,11 @@
 import type { Actions, PageServerLoad } from './$types';
 import { error, fail } from '@sveltejs/kit';
 import { z } from 'zod';
-import { fetchArchivedItems, restoreArchivedItems } from '$lib/server/queries/archive';
+import {
+	fetchArchivedItems,
+	parseArchiveQuery,
+	restoreArchivedItems
+} from '$lib/server/queries/archive';
 import { permanentlyDeleteArchivedItem } from '$lib/server/services/archive-purge';
 import { createServiceClient } from '$lib/server/supabase/admin';
 import { hasPermission } from '$lib/constants/permissions';
@@ -12,8 +16,18 @@ import {
 	verifyPermissions
 } from '$lib/server/services/permissions';
 import { formatName } from '$lib/utils/formatter';
-import { flattenArchivedItems } from '$lib/features/archive/helpers';
-import { ARCHIVE_KIND_LABELS, type ArchiveKind } from '$lib/features/archive/types';
+import {
+	countArchiveCategories,
+	filterArchivedItems,
+	flattenArchivedItems,
+	sortArchivedItems
+} from '$lib/features/archive/helpers';
+import {
+	ARCHIVE_KIND_LABELS,
+	ARCHIVE_PAGE_SIZE,
+	EXPIRING_SOON_DAYS,
+	type ArchiveKind
+} from '$lib/features/archive/types';
 
 const RESTORE_PERMISSION: Record<
 	ArchiveKind,
@@ -37,7 +51,7 @@ const PurgePayloadSchema = z.object({
 	confirmation: z.literal('DELETE')
 });
 
-export const load = (async ({ depends, locals: { supabase } }) => {
+export const load = (async ({ url, depends, locals: { supabase } }) => {
 	depends('db:archived-items');
 
 	const check = await verifyPermissions(supabase);
@@ -52,18 +66,43 @@ export const load = (async ({ depends, locals: { supabase } }) => {
 		throw error(403, 'You do not have permission to view archived items.');
 	}
 
+	const query = parseArchiveQuery(url.searchParams);
+	const canPurge = hasPermission(perms, 'archive.purge');
+	const filters = { search: query.search, category: query.category, sorts: query.sorts };
+
 	try {
 		const payload = await fetchArchivedItems(supabase);
+		const allItems = flattenArchivedItems(payload);
+		const filtered = sortArchivedItems(filterArchivedItems(allItems, query), query.sorts);
+
+		const totalCount = filtered.length;
+		const pageCount = Math.max(1, Math.ceil(totalCount / ARCHIVE_PAGE_SIZE));
+		const page = Math.min(query.page, pageCount);
+
 		return {
-			items: flattenArchivedItems(payload),
-			canPurge: hasPermission(perms, 'archive.purge'),
+			items: filtered.slice((page - 1) * ARCHIVE_PAGE_SIZE, page * ARCHIVE_PAGE_SIZE),
+			// Everything else on the page (select-all across pages, batch restore
+			// dependency resolution, purge cascade preview) needs the full set.
+			allItems,
+			pagination: { page, pageCount, totalCount, pageSize: ARCHIVE_PAGE_SIZE },
+			filters,
+			categoryCounts: countArchiveCategories(allItems),
+			expiringItems: allItems.filter((item) => item.daysRemaining <= EXPIRING_SOON_DAYS),
+			totalArchived: allItems.length,
+			canPurge,
 			loadError: null
 		};
 	} catch (err) {
 		console.error('Archived items load error:', err);
 		return {
 			items: [],
-			canPurge: hasPermission(perms, 'archive.purge'),
+			allItems: [],
+			pagination: { page: 1, pageCount: 1, totalCount: 0, pageSize: ARCHIVE_PAGE_SIZE },
+			filters,
+			categoryCounts: countArchiveCategories([]),
+			expiringItems: [],
+			totalArchived: 0,
+			canPurge,
 			loadError:
 				'We encountered an error while fetching archived items. Please refresh the page or try again later.'
 		};

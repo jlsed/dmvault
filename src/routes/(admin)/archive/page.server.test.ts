@@ -8,10 +8,14 @@ const { fetchArchivedItemsMock, restoreArchivedItemsMock, insertAuditLogMock } =
 	insertAuditLogMock: vi.fn()
 }));
 
-vi.mock('$lib/server/queries/archive', () => ({
-	fetchArchivedItems: fetchArchivedItemsMock,
-	restoreArchivedItems: restoreArchivedItemsMock
-}));
+vi.mock('$lib/server/queries/archive', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/server/queries/archive')>();
+	return {
+		...actual,
+		fetchArchivedItems: fetchArchivedItemsMock,
+		restoreArchivedItems: restoreArchivedItemsMock
+	};
+});
 vi.mock('$lib/server/services/audit', () => ({ insertAuditLog: insertAuditLogMock }));
 // Never reached unless the guard passes; stubbed so the import graph stays inert.
 vi.mock('$lib/server/supabase/admin', () => ({ createServiceClient: () => ({}) }));
@@ -35,8 +39,12 @@ function makeSupabase(permissions: string[] | null, error: unknown = null) {
 	return { schema: vi.fn().mockReturnValue({ rpc }) } as unknown as SupabaseClient;
 }
 
-function makeLoadEvent(supabase: unknown) {
-	return { depends: vi.fn(), locals: { supabase } };
+function makeLoadEvent(supabase: unknown, path = '/archive') {
+	return {
+		url: new URL(path, 'http://localhost'),
+		depends: vi.fn(),
+		locals: { supabase }
+	};
 }
 
 function makeActionEvent(supabase: unknown, formData: FormData) {
@@ -95,6 +103,40 @@ describe('archive load — permission verification (503 ≠ 403)', () => {
 		expect(result.items).toEqual([]);
 		expect(result.canPurge).toBe(false);
 		expect(result.loadError).toBeNull();
+	});
+
+	it('paginates the unified item list from the URL page param', async () => {
+		const clients = Array.from({ length: 20 }, (_, i) => ({
+			client_id: crypto.randomUUID(),
+			display_name: `Client ${String(i).padStart(2, '0')}`,
+			is_individual: false,
+			email: null,
+			archived_at: '2026-10-01T00:00:00Z',
+			archived_application_ids: [],
+			archived_application_count: 0,
+			active_application_count: 0,
+			archived_file_count: 0
+		}));
+		fetchArchivedItemsMock.mockResolvedValue({ clients, applications: [], files: [] });
+
+		const result = await load(
+			makeLoadEvent(makeSupabase(['clients.archive']), '/archive?page=2') as never
+		);
+
+		expect(result.items).toHaveLength(5);
+		expect(result.allItems).toHaveLength(20);
+		expect(result.pagination).toMatchObject({ page: 2, pageCount: 2, totalCount: 20 });
+	});
+
+	it('clamps a page beyond the result set to the last page', async () => {
+		fetchArchivedItemsMock.mockResolvedValue({ clients: [], applications: [], files: [] });
+
+		const result = await load(
+			makeLoadEvent(makeSupabase(['files.archive']), '/archive?page=99') as never
+		);
+
+		expect(result.pagination).toMatchObject({ page: 1, pageCount: 1, totalCount: 0 });
+		expect(result.items).toEqual([]);
 	});
 });
 

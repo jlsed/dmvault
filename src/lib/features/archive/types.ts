@@ -137,6 +137,21 @@ export interface ArchiveSortRule {
 	direction: 'asc' | 'desc';
 }
 
+/** Rows per page in the archive table. */
+export const ARCHIVE_PAGE_SIZE = 15;
+
+/** Default ordering: most urgent to purge first. */
+export const DEFAULT_ARCHIVE_SORT: readonly ArchiveSortRule[] = [
+	{ column: 'days_remaining', direction: 'asc' }
+];
+
+/** Shared state of the archive table controls (mirrored in the URL). */
+export interface ArchiveFilters {
+	search: string;
+	category: ArchiveCategoryFilter;
+	sorts: ArchiveSortRule[];
+}
+
 /** Retention window in days before an archived item is purge-eligible. */
 export const RETENTION_DAYS = 30;
 

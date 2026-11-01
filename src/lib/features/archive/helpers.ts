@@ -1,11 +1,19 @@
+import { fuzzyFilter } from '$lib/utils/fuzzy';
 import type {
 	ArchivedItem,
 	ArchivedItemsPayload,
+	ArchiveCategoryFilter,
 	ArchiveKind,
 	ArchiveSortColumn,
 	ArchiveSortRule
 } from './types';
-import { ARCHIVE_KIND_LABELS, RETENTION_DAYS } from './types';
+import {
+	ARCHIVE_KIND_LABELS,
+	ARCHIVE_SORTABLE_COLUMN_LABELS,
+	DEFAULT_ARCHIVE_SORT,
+	EXPIRING_SOON_DAYS,
+	RETENTION_DAYS
+} from './types';
 
 /**
  * Pure helpers for the /archive page: payload flattening, retention math,
@@ -114,7 +122,79 @@ export function flattenArchivedItems(
 	return items;
 }
 
+// ─── Filtering ───────────────────────────────────────────────────────────────
+
+/** Maps `?type=` deep-link values from entity pages to category filters. */
+export const ARCHIVE_TYPE_PARAM_MAP: Record<string, ArchiveCategoryFilter> = {
+	clients: 'client',
+	applications: 'application',
+	files: 'file',
+	expiring: 'expiring'
+};
+
+/** Category + fuzzy search filter shared by the server load. */
+export function filterArchivedItems(
+	items: readonly ArchivedItem[],
+	filters: { search: string; category: ArchiveCategoryFilter }
+): ArchivedItem[] {
+	let list = [...items];
+	if (filters.category === 'expiring') {
+		list = list.filter((i) => i.daysRemaining <= EXPIRING_SOON_DAYS);
+	} else if (filters.category !== 'all') {
+		list = list.filter((i) => i.kind === filters.category);
+	}
+	return fuzzyFilter(list, filters.search, (i) => [
+		i.name,
+		i.context,
+		i.parent?.name,
+		...i.linkedChildren.map((c) => c.name)
+	]);
+}
+
+/** Unfiltered chip counts for the toolbar. */
+export function countArchiveCategories(
+	items: readonly ArchivedItem[]
+): Record<ArchiveCategoryFilter, number> {
+	const counts: Record<ArchiveCategoryFilter, number> = {
+		all: items.length,
+		expiring: 0,
+		client: 0,
+		application: 0,
+		file: 0
+	};
+	for (const item of items) {
+		counts[item.kind]++;
+		if (item.daysRemaining <= EXPIRING_SOON_DAYS) counts.expiring++;
+	}
+	return counts;
+}
+
 // ─── Sorting ─────────────────────────────────────────────────────────────────
+
+/** Parses the `?sort=column:dir,...` param; invalid/duplicate rules are dropped. */
+export function parseArchiveSorts(raw: string | null): ArchiveSortRule[] {
+	if (!raw) return [...DEFAULT_ARCHIVE_SORT];
+
+	const rules: ArchiveSortRule[] = [];
+	for (const part of raw.split(',')) {
+		const [column, direction] = part.split(':');
+		if (
+			!(column in ARCHIVE_SORTABLE_COLUMN_LABELS) ||
+			(direction !== 'asc' && direction !== 'desc') ||
+			rules.some((rule) => rule.column === column)
+		) {
+			continue;
+		}
+		rules.push({ column: column as ArchiveSortColumn, direction });
+	}
+	return rules.length > 0 ? rules : [...DEFAULT_ARCHIVE_SORT];
+}
+
+/** Serializes sort rules for the URL; null means the default ordering. */
+export function serializeArchiveSorts(rules: readonly ArchiveSortRule[]): string | null {
+	if (rules.length === 0) return null;
+	return rules.map((rule) => `${rule.column}:${rule.direction}`).join(',');
+}
 
 const KIND_ORDER: Record<ArchiveKind, number> = { client: 0, application: 1, file: 2 };
 

@@ -3,10 +3,14 @@ import {
 	buildBatchRestorePayload,
 	buildRestorePayload,
 	computePurgeScope,
+	countArchiveCategories,
 	cycleArchiveSort,
 	daysRemaining,
 	describePurgeScope,
+	filterArchivedItems,
 	flattenArchivedItems,
+	parseArchiveSorts,
+	serializeArchiveSorts,
 	sortArchivedItems
 } from './helpers';
 import type { ArchivedItem, ArchivedItemsPayload, ArchiveSortRule } from './types';
@@ -397,5 +401,81 @@ describe('describePurgeScope', () => {
 	it('describes a lone item without cascade', () => {
 		const item = makeItem({ kind: 'file' });
 		expect(describePurgeScope(item, { applications: [], files: [] })).toBe('this file');
+	});
+});
+
+describe('filterArchivedItems', () => {
+	const items = [
+		makeItem({ key: 'client:1', kind: 'client', name: 'Acme Corp', daysRemaining: 20 }),
+		makeItem({
+			key: 'application:2',
+			kind: 'application',
+			name: 'Solar Panel Mount',
+			context: 'APP-2026-001',
+			daysRemaining: 5
+		}),
+		makeItem({
+			key: 'file:3',
+			kind: 'file',
+			name: 'spec.pdf',
+			context: 'Specification',
+			daysRemaining: 3
+		})
+	];
+
+	it('filters by category', () => {
+		expect(
+			filterArchivedItems(items, { search: '', category: 'client' }).map((i) => i.key)
+		).toEqual(['client:1']);
+		expect(
+			filterArchivedItems(items, { search: '', category: 'expiring' }).map((i) => i.key)
+		).toEqual(['application:2', 'file:3']);
+	});
+
+	it('fuzzy-searches across name and context fields', () => {
+		expect(
+			filterArchivedItems(items, { search: 'spec', category: 'all' }).map((i) => i.key)
+		).toEqual(['file:3']);
+		expect(
+			filterArchivedItems(items, { search: 'APP-2026', category: 'all' }).map((i) => i.key)
+		).toEqual(['application:2']);
+	});
+});
+
+describe('countArchiveCategories', () => {
+	it('counts every category plus the expiring subset', () => {
+		const counts = countArchiveCategories([
+			makeItem({ kind: 'client', daysRemaining: 20 }),
+			makeItem({ kind: 'application', daysRemaining: 5 }),
+			makeItem({ kind: 'file', daysRemaining: 3 })
+		]);
+
+		expect(counts).toEqual({ all: 3, expiring: 2, client: 1, application: 1, file: 1 });
+	});
+});
+
+describe('parseArchiveSorts / serializeArchiveSorts', () => {
+	it('defaults to most-urgent-first when the param is missing', () => {
+		expect(parseArchiveSorts(null)).toEqual([{ column: 'days_remaining', direction: 'asc' }]);
+	});
+
+	it('parses valid rules and drops invalid or duplicate ones', () => {
+		expect(parseArchiveSorts('name:desc,type:asc,name:asc,bogus:asc,archived_at:up')).toEqual([
+			{ column: 'name', direction: 'desc' },
+			{ column: 'type', direction: 'asc' }
+		]);
+	});
+
+	it('falls back to the default when no rule survives parsing', () => {
+		expect(parseArchiveSorts('nope:asc')).toEqual([{ column: 'days_remaining', direction: 'asc' }]);
+	});
+
+	it('serializes rules and treats an empty list as the default', () => {
+		const rules: ArchiveSortRule[] = [
+			{ column: 'name', direction: 'desc' },
+			{ column: 'type', direction: 'asc' }
+		];
+		expect(serializeArchiveSorts(rules)).toBe('name:desc,type:asc');
+		expect(serializeArchiveSorts([])).toBeNull();
 	});
 });
