@@ -22,7 +22,16 @@ vi.mock('./vault', () => ({
 vi.mock('$lib/services/audit-client', () => ({ logAudit }));
 vi.mock('$lib/services/notification-client', () => ({ notifyUser }));
 
-import { resolveShareActor, shareAllFilesWithUser, shareFileWithUser } from './share';
+import {
+	fetchFileShareAccess,
+	fetchKeyDirectory,
+	fetchKeyDirectoryResult,
+	resolveShareActor,
+	shareAllFilesWithUser,
+	SHARE_ALREADY_ACCESS_ERROR,
+	shareFileWithUser,
+	shareFilesWithRecipients
+} from './share';
 
 const ACTOR_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const TARGET_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -30,8 +39,17 @@ const APP_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const FILE_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 /** Minimal supabase-js stand-in capturing file_dek inserts + profile RPC. */
-function makeSupabase(options: { insertError?: { code?: string; message: string } } = {}) {
-	const insert = vi.fn().mockResolvedValue({ error: options.insertError ?? null });
+function makeSupabase(
+	options: {
+		insertError?: { code?: string; message: string };
+		insertErrorFor?: (
+			payload: Record<string, unknown>
+		) => { code?: string; message: string } | null;
+	} = {}
+) {
+	const insert = vi.fn().mockImplementation((payload: Record<string, unknown>) => ({
+		error: options.insertErrorFor?.(payload) ?? options.insertError ?? null
+	}));
 	const from = vi.fn().mockReturnValue({ insert });
 	const rpc = vi.fn().mockResolvedValue({
 		data: [{ user_id: ACTOR_ID, first_name: 'John', middle_name: 'Paul', last_name: 'Sedillo' }],
@@ -228,6 +246,166 @@ describe('shareAllFilesWithUser', () => {
 		});
 		expect(notifyUser).not.toHaveBeenCalled();
 		expect(logAudit).not.toHaveBeenCalled();
+	});
+});
+
+describe('shareFilesWithRecipients', () => {
+	const targetTwo: KeyDirectoryEntry = {
+		user_id: '99999999-9999-4999-8999-999999999999',
+		public_key: 'ee',
+		first_name: 'John',
+		middle_name: null,
+		last_name: 'Doe',
+		role: 'Copyright Team'
+	};
+	const fileB = makeFile({
+		file_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+		file_name: 'claims.pdf'
+	});
+	const deks = new Map<string, FileDek>([
+		[FILE_ID, myDek],
+		[fileB.file_id, { ...myDek, file_id: fileB.file_id }]
+	]);
+
+	it('creates one grant per recipient/file pair and reports progress', async () => {
+		const { client, rpc } = makeSupabase();
+		const progress: [number, number][] = [];
+
+		const result = await shareFilesWithRecipients({
+			supabase: client,
+			files: [makeFile(), fileB],
+			myDeks: deks,
+			targets: [target, targetTwo],
+			onProgress: (done, total) => progress.push([done, total])
+		});
+
+		expect(result).toEqual({
+			success: true,
+			data: { shared: 4, alreadyHadAccess: 0, skippedFiles: 0, failed: [], totalPlanned: 4 }
+		});
+		expect(rpc).toHaveBeenCalledTimes(1);
+		expect(progress).toEqual([
+			[1, 4],
+			[2, 4],
+			[3, 4],
+			[4, 4]
+		]);
+	});
+
+	it('counts files without an own DEK once, not once per recipient', async () => {
+		const { client } = makeSupabase();
+		const partialDeks = new Map<string, FileDek>([[FILE_ID, myDek]]);
+
+		const result = await shareFilesWithRecipients({
+			supabase: client,
+			files: [makeFile(), fileB],
+			myDeks: partialDeks,
+			targets: [target, targetTwo]
+		});
+
+		expect(result).toEqual({
+			success: true,
+			data: { shared: 2, alreadyHadAccess: 0, skippedFiles: 1, failed: [], totalPlanned: 2 }
+		});
+	});
+
+	it('separates already-granted pairs from failures', async () => {
+		const { client } = makeSupabase({
+			insertErrorFor: (payload) =>
+				payload.user_id === TARGET_ID
+					? { code: '23505', message: 'duplicate' }
+					: { message: 'rls violation' }
+		});
+
+		const result = await shareFilesWithRecipients({
+			supabase: client,
+			files: [makeFile(), fileB],
+			myDeks: deks,
+			targets: [target, targetTwo]
+		});
+
+		expect(result).toEqual({
+			success: true,
+			data: {
+				shared: 0,
+				alreadyHadAccess: 2,
+				skippedFiles: 0,
+				failed: [
+					{ fileName: 'patent-spec.pdf', recipientName: 'John Doe', error: 'rls violation' },
+					{ fileName: 'claims.pdf', recipientName: 'John Doe', error: 'rls violation' }
+				],
+				totalPlanned: 4
+			}
+		});
+	});
+
+	it('does not hit the profile RPC when there is nothing to share', async () => {
+		const { client, rpc } = makeSupabase();
+
+		const result = await shareFilesWithRecipients({
+			supabase: client,
+			files: [makeFile()],
+			myDeks: new Map(),
+			targets: [target]
+		});
+
+		expect(result).toEqual({
+			success: true,
+			data: { shared: 0, alreadyHadAccess: 0, skippedFiles: 1, failed: [], totalPlanned: 0 }
+		});
+		expect(rpc).not.toHaveBeenCalled();
+	});
+
+	it('uses the shared already-access error constant', () => {
+		expect(SHARE_ALREADY_ACCESS_ERROR).toBe('This user already has access.');
+	});
+});
+
+describe('directory + access lookups', () => {
+	function makeLookupSupabase(result: { data?: unknown; error?: { message: string } | null }) {
+		const rpc = vi
+			.fn()
+			.mockResolvedValue({ data: result.data ?? null, error: result.error ?? null });
+		const client = { schema: vi.fn().mockReturnValue({ rpc }) } as unknown as SupabaseClient;
+		return { client, rpc };
+	}
+
+	it('distinguishes a failed key directory RPC from an empty directory', async () => {
+		const { client } = makeLookupSupabase({ error: { message: 'boom' } });
+
+		await expect(fetchKeyDirectoryResult(client)).resolves.toEqual({
+			success: false,
+			error: 'Could not load recipients. Try again.'
+		});
+		await expect(fetchKeyDirectory(client)).resolves.toEqual([]);
+	});
+
+	it('groups existing grants by file id', async () => {
+		const { client, rpc } = makeLookupSupabase({
+			data: [
+				{ file_id: FILE_ID, user_id: TARGET_ID },
+				{ file_id: FILE_ID, user_id: ACTOR_ID },
+				{ file_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', user_id: TARGET_ID }
+			]
+		});
+
+		const access = await fetchFileShareAccess(client, [FILE_ID]);
+
+		expect(rpc).toHaveBeenCalledWith('list_file_share_access', { p_file_ids: [FILE_ID] });
+		expect([...(access?.get(FILE_ID) ?? [])].sort()).toEqual([ACTOR_ID, TARGET_ID].sort());
+	});
+
+	it('returns null (unknown) when the grant lookup fails', async () => {
+		const { client } = makeLookupSupabase({ error: { message: 'rls' } });
+
+		await expect(fetchFileShareAccess(client, [FILE_ID])).resolves.toBeNull();
+	});
+
+	it('skips the RPC when the scope is empty', async () => {
+		const { client, rpc } = makeLookupSupabase({ data: [] });
+
+		await expect(fetchFileShareAccess(client, [])).resolves.toEqual(new Map());
+		expect(rpc).not.toHaveBeenCalled();
 	});
 });
 

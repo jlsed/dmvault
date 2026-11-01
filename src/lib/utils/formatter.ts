@@ -81,3 +81,16 @@ export function formatName(firstName: string, middleName: string | null, lastNam
 		lastName
 	).trim();
 }
+
+/**
+ * Formats a person's full name as "First Middle Last". Null-safe; returns an
+ * empty string when no name parts exist. Used where abbreviated names would be
+ * ambiguous (e.g. two recipients sharing first/last initials).
+ */
+export function formatFullName(
+	firstName: string | null | undefined,
+	middleName: string | null | undefined,
+	lastName: string | null | undefined
+): string {
+	return [firstName, middleName, lastName].filter((part) => part?.trim()).join(' ');
+}

@@ -16,6 +16,34 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Share dialogs: multi-recipient picker + Has Access — 2026-11-01
+
+Both sharing dialogs (`ShareFileDialog`, `ShareAllFilesDialog`) now use a single searchable
+multi-select picker (`RecipientMultiSelect.svelte`, Popover + Command primitives). Rows show
+an initials avatar, the **full** name (so two recipients abbreviated to "J. Ong" stay
+distinguishable), a role badge, and an access annotation: **Has Access** (disabled, all files
+in scope) or **Access X/Y** (partial, still selectable). Chips summarize the current selection;
+Clear/Retry, loading, empty, and keyboard flows are handled in the component.
+
+`ShareRecipientDirectory` (`share-recipients.svelte.ts`) owns the key directory plus a
+per-file grant map and refetches them on every open. Its request token drops late responses,
+so closing mid-fetch can no longer leave a stale directory for the next open. A failed key
+directory RPC is now an explicit error with Retry rather than a fake "no other users have
+encryption keys" state; a failed grant lookup simply omits annotations.
+
+`shareFilesWithRecipients` replaces the single-recipient-only bulk path: it shares N files
+with N recipients, reports `(done, total)`, counts skipped files once, and keeps the recipient
+name on each failure. The insert-conflict message is centralized as
+`SHARE_ALREADY_ACCESS_ERROR`; `shareAllFilesWithUser` remains as a wrapper. `formatFullName`
+was added to the shared formatter.
+
+Server side, migration `file_share_access` adds `api.list_file_share_access(uuid[])`
+(DEFINER impl + INVOKER wrapper, pinned `search_path`, authenticated-only). It returns user
+ids only, and only for files where the caller holds `files.share` **and**
+`private.can_write_file` - matching the `file_dek_insert` policy. Rolled-back live proof:
+a Copyright teammate saw 6 grants on a Copyright file, 0 on a TM file; an Auditor saw 0.
+Advisors show no new findings.
+
 ### File integrity findings + investigation modal — 2026-11-01
 
 `/system/security` now resolves detected file tampering alongside blocked IPs. The daily

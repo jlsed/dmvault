@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatName } from './formatter';
+import { formatFullName, formatName } from './formatter';
 
 describe('formatName', () => {
 	it('formats a name with first, middle, and last names', () => {
@@ -16,5 +16,20 @@ describe('formatName', () => {
 
 	it('returns the surname when both given names are empty', () => {
 		expect(formatName('', null, 'Doe')).toBe('Doe');
+	});
+});
+
+describe('formatFullName', () => {
+	it('keeps every name part unabbreviated', () => {
+		expect(formatFullName('Juan', 'Miguel', 'dela Cruz')).toBe('Juan Miguel dela Cruz');
+	});
+
+	it('omits null and blank parts without extra whitespace', () => {
+		expect(formatFullName('Juan', null, 'dela Cruz')).toBe('Juan dela Cruz');
+		expect(formatFullName('  ', '', 'dela Cruz')).toBe('dela Cruz');
+	});
+
+	it('returns an empty string when no parts are present', () => {
+		expect(formatFullName(null, undefined, '')).toBe('');
 	});
 });

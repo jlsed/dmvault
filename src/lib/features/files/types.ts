@@ -166,6 +166,14 @@ export const KeyDirectoryEntrySchema = z.object({
 
 export type KeyDirectoryEntry = z.infer<typeof KeyDirectoryEntrySchema>;
 
+/** Row of `api.list_file_share_access()` - one existing DEK grant per file. */
+export const FileShareAccessRowSchema = z.object({
+	file_id: z.uuid(),
+	user_id: z.uuid()
+});
+
+export type FileShareAccessRow = z.infer<typeof FileShareAccessRowSchema>;
+
 /** The caller's own `api.user_secret` row (own-row RLS). */
 export const UserSecretSchema = z.object({
 	user_id: z.uuid(),
