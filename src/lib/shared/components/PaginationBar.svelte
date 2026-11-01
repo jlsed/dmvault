@@ -24,7 +24,7 @@
 </script>
 
 {#if totalCount > 0}
-	<div class="flex flex-wrap items-center justify-between gap-3">
+	<div class="flex w-full flex-wrap items-center justify-between gap-3">
 		<p class="text-sm text-muted-foreground">
 			Page {page} of {pageCount} · {totalCount}
 			{totalCount === 1 ? itemLabel : itemLabelPlural}

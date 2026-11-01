@@ -10,11 +10,7 @@
 	import ManualBackupCard from '$lib/features/backups/components/ManualBackupCard.svelte';
 	import RestoreCard from '$lib/features/backups/components/RestoreCard.svelte';
 	import RestoreConfirmDialog from '$lib/features/backups/components/RestoreConfirmDialog.svelte';
-	import {
-		buildSnapshotOptions,
-		computeNextRun,
-		scheduleSummary
-	} from '$lib/features/backups/helpers';
+	import { computeNextRun, scheduleSummary } from '$lib/features/backups/helpers';
 	import { BackupsPageState } from './page.svelte';
 
 	let { data }: PageProps = $props();
@@ -30,9 +26,7 @@
 		}
 	});
 
-	const hasActiveJob = $derived(
-		data.logs.some((log) => log.status === 'pending' || log.status === 'running')
-	);
+	const hasActiveJob = $derived(data.hasActiveJob);
 
 	// Poll while a job is active; stop when it resolves.
 	$effect(() => {
@@ -41,13 +35,10 @@
 		return () => clearInterval(interval);
 	});
 
-	const lastLog = $derived(data.logs[0] ?? null);
+	const lastLog = $derived(data.latestLog);
 
 	// Live preview reacts to unsaved edits in the schedule card.
 	const nextRun = $derived(computeNextRun(pageState.draft));
-
-	// Restore targets: completed runs with an uploaded dump, deduped by folder (newest first).
-	const snapshots = $derived(buildSnapshotOptions(data.logs));
 </script>
 
 <svelte:head>
@@ -97,14 +88,21 @@
 		/>
 		<ManualBackupCard canManage={data.canManage} activeJob={hasActiveJob} />
 		<RestoreCard
-			{snapshots}
+			snapshots={data.snapshots}
 			canManage={data.canManage}
 			onRequestRestore={(folder) => pageState.requestRestore(folder)}
 		/>
 	</div>
 
 	<!-- Execution history -->
-	<BackupHistoryTable logs={data.logs} />
+	<BackupHistoryTable
+		logs={data.logs}
+		page={data.pagination.page}
+		pageCount={data.pagination.pageCount}
+		totalCount={data.pagination.totalCount}
+		pageSize={data.pagination.pageSize}
+		onNavigate={(p) => pageState.goToPage(p)}
+	/>
 </div>
 
 <RestoreConfirmDialog

@@ -128,23 +128,32 @@
 				</div>
 			{:else if frequency === 'monthly'}
 				<div class="space-y-2">
-					<Label for="backup-day-of-month">Run on day</Label>
-					<Select.Root
-						type="single"
-						value={String(dayOfMonth)}
-						onValueChange={(v) => (dayOfMonth = Number(v))}
+					<div class="flex items-center justify-between">
+						<Label id="backup-day-of-month-label">Run on day</Label>
+						<span class="text-xs font-medium text-muted-foreground">Day {dayOfMonth}</span>
+					</div>
+					<div
+						role="radiogroup"
+						aria-labelledby="backup-day-of-month-label"
+						class="grid grid-cols-7 gap-1.5"
 					>
-						<Select.Trigger id="backup-day-of-month" class="w-full" disabled={!canManage}>
-							Day {dayOfMonth} of the month
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Group>
-								{#each Array.from({ length: 28 }, (_, i) => i + 1) as day (day)}
-									<Select.Item value={String(day)}>Day {day}</Select.Item>
-								{/each}
-							</Select.Group>
-						</Select.Content>
-					</Select.Root>
+						{#each Array.from({ length: 28 }, (_, i) => i + 1) as day (day)}
+							<button
+								type="button"
+								role="radio"
+								aria-checked={dayOfMonth === day}
+								aria-label="Day {day}"
+								disabled={!canManage}
+								onclick={() => (dayOfMonth = day)}
+								class="flex h-8 items-center justify-center rounded-lg border text-xs font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50
+									{dayOfMonth === day
+									? 'border-primary bg-primary text-primary-foreground shadow-sm'
+									: 'border-border/60 bg-background hover:border-primary/40 hover:bg-accent'}"
+							>
+								{day}
+							</button>
+						{/each}
+					</div>
 					<p class="text-xs text-muted-foreground">Capped at the 28th so no month is skipped.</p>
 				</div>
 			{/if}

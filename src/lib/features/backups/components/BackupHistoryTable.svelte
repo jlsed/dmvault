@@ -11,15 +11,22 @@
 		IconLoader
 	} from '@tabler/icons-svelte';
 	import { formatBytes, formatDate, formatRelativeTime, formatTime } from '$lib/utils/formatter';
+	import PaginationBar from '$lib/shared/components/PaginationBar.svelte';
 	import { formatDuration, statusLabel, statusTone } from '../helpers';
 	import type { BackupLog } from '../types';
 
-	/** Execution history, newest first, last 50 runs. */
+	/** Execution history, newest first, one server-paginated page at a time. */
 	interface Props {
 		logs: BackupLog[];
+		page: number;
+		pageCount: number;
+		totalCount: number;
+		pageSize: number;
+		/** Called with the 1-based page number to navigate to */
+		onNavigate: (page: number) => void;
 	}
 
-	let { logs }: Props = $props();
+	let { logs, page, pageCount, totalCount, pageSize, onNavigate }: Props = $props();
 
 	const COL_COUNT = 6;
 
@@ -43,9 +50,7 @@
 		<IconHistory class="size-5 text-muted-foreground" />
 		<div>
 			<Card.Title>Backup History</Card.Title>
-			<Card.Description
-				>The last 50 backup executions across manual and scheduled runs</Card.Description
-			>
+			<Card.Description>Every backup execution across manual and scheduled runs</Card.Description>
 		</div>
 	</Card.Header>
 	<Card.Content class="overflow-x-auto p-0">
@@ -132,4 +137,17 @@
 			</Table.Body>
 		</Table.Root>
 	</Card.Content>
+	{#if totalCount > 0}
+		<Card.Footer class="border-t py-3">
+			<PaginationBar
+				{page}
+				{pageCount}
+				{totalCount}
+				{pageSize}
+				itemLabel="backup run"
+				itemLabelPlural="backup runs"
+				{onNavigate}
+			/>
+		</Card.Footer>
+	{/if}
 </Card.Root>

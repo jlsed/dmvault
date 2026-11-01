@@ -1,3 +1,6 @@
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
+import { SvelteURLSearchParams } from 'svelte/reactivity';
 import { isScheduleDirty } from '$lib/features/backups/helpers';
 import type {
 	BackupFrequency,
@@ -71,5 +74,13 @@ export class BackupsPageState {
 
 	closeRestore(): void {
 		this.restoreOpen = false;
+	}
+
+	/** Navigates the history table to a 1-based page; the server load re-queries. */
+	goToPage(target: number): void {
+		const params = new SvelteURLSearchParams(page.url.searchParams);
+		if (target <= 1) params.delete('page');
+		else params.set('page', String(target));
+		goto(`/system/backups?${params.toString()}`, { keepFocus: true, noScroll: true });
 	}
 }

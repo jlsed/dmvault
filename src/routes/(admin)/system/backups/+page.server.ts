@@ -2,9 +2,14 @@ import { error, fail } from '@sveltejs/kit';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Actions, PageServerLoad } from './$types';
 import { hasPermission } from '$lib/constants/permissions';
-import { computeScheduleChanges } from '$lib/features/backups/helpers';
+import { buildSnapshotOptions, computeScheduleChanges } from '$lib/features/backups/helpers';
 import { BACKUP_FOLDER_PATTERN, UpdateBackupScheduleSchema } from '$lib/features/backups/types';
-import { fetchBackupLogs, fetchBackupSchedule } from '$lib/server/queries/backups';
+import {
+	fetchBackupLogPage,
+	fetchBackupLogs,
+	fetchBackupSchedule,
+	parseBackupLogQuery
+} from '$lib/server/queries/backups';
 import { insertAuditLog } from '$lib/server/services/audit';
 import {
 	PERMISSIONS_UNAVAILABLE_MESSAGE,
@@ -13,7 +18,7 @@ import {
 import { dispatchWorkflow } from '$lib/server/services/github-actions';
 import { formatName } from '$lib/utils/formatter';
 
-export const load = (async ({ depends, parent, locals: { supabase } }) => {
+export const load = (async ({ url, depends, parent, locals: { supabase } }) => {
 	depends('app:backups');
 
 	const { permissions } = await parent();
@@ -23,7 +28,11 @@ export const load = (async ({ depends, parent, locals: { supabase } }) => {
 		error(403, 'You do not have access to backup settings.');
 	}
 
-	const [logs, schedule] = await Promise.all([
+	const query = parseBackupLogQuery(url.searchParams);
+	const [logPage, recentLogs, schedule] = await Promise.all([
+		fetchBackupLogPage(supabase, query),
+		// Health banner, active-job polling, and restore targets span the whole
+		// recent history, not just the page currently on screen.
 		fetchBackupLogs(supabase),
 		fetchBackupSchedule(supabase)
 	]);
@@ -31,7 +40,16 @@ export const load = (async ({ depends, parent, locals: { supabase } }) => {
 	if (!schedule) error(500, 'Backup schedule is not configured yet.');
 
 	return {
-		logs,
+		logs: logPage.logs,
+		pagination: {
+			page: query.page,
+			pageSize: query.pageSize,
+			pageCount: logPage.pageCount,
+			totalCount: logPage.totalCount
+		},
+		latestLog: recentLogs[0] ?? null,
+		hasActiveJob: recentLogs.some((log) => log.status === 'pending' || log.status === 'running'),
+		snapshots: buildSnapshotOptions(recentLogs),
 		schedule,
 		canManage: hasPermission(permissions, 'settings.company')
 	};

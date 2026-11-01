@@ -17,6 +17,9 @@ export const BackupLogSchema = z.object({
 
 export type BackupLog = z.infer<typeof BackupLogSchema>;
 
+/** Rows per page in the backup history table. */
+export const BACKUP_LOG_PAGE_SIZE = 10;
+
 /** Automation cadences offered by the schedule card. */
 export const BACKUP_FREQUENCIES = ['daily', 'weekly', 'monthly'] as const;
 export type BackupFrequency = (typeof BACKUP_FREQUENCIES)[number];
