@@ -19,8 +19,16 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 1000+ tests total (**1192 green
-across 98 files as of 2026-10-31**). The blocked-IP management page added
+colocated Vitest suite (server + browser environments), with 1000+ tests total (**1226 green
+across 99 files as of 2026-11-01**). File-integrity resolution added
+`features/security/investigation.test.ts` (11 — chain damage, failed decryption, plaintext
+mismatch, ledger mismatch, ciphertext-only warning, consistent evidence, unrun checks, blob
+errors, backup verdict flags), expanded `features/security/types.test.ts` (12 — finding/backup
+rows plus quarantine/release/dismiss/restore/check payload validation), the scanner merge
+planner in `scripts/lib/integrity.test.mjs` (10 — open/increment/quarantine/auto-resolve/path
+matching), and a reworked `system/security/page.server.test.ts` (24 — load findings/flags/snapshots
+plus quarantine/release/dismiss/check/restore/run-scan actions, permission/503/401/400/404/409/
+500 paths, workflow dispatch + revert). The blocked-IP management page added
 `features/security/types.test.ts` (6), `server/queries/blocked-ips.test.ts` (3), and
 `system/security/page.server.test.ts` (15 — load permission/503/error states + `unblockIp`
 action status/cache/permission/transport mapping), and updated the navigation suite to 14
@@ -92,8 +100,10 @@ Representative early coverage (superseded by the fuller suites above):
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(landing)/login/verify-email/page.server.test.ts>) (5 tests): Tests the `sendCode`/`verifyCode` actions for the email alternative: code issuance + email payload + rate-limit, and verification success (step-up cookie + redirect) and failure paths.
 - [types.test.ts](file:///e:/DMVault/src/lib/features/auth/types.test.ts) (17 tests): `loginSchema` / `forgotPasswordSchema` / `setupAccountSchema` / `resetPasswordSchema` length caps (email 254, password 128, key material 256/512/128), `.strict()` mass-assignment guards, and markup rejection by format validation; plus `roleDisplayLabel` — the Root marker renders "Root Account" instead of the stored System Admin role, with stored-role and `User` fallbacks.
 - [page.server.test.ts](<file:///e:/DMVault/src/routes/(admin)/application/[id]/page.server.test.ts>) (4 tests): Tests the `saveApplication` action's input-injection guard — rejects + audits markup in free-text fields and passes clean input through to the team-role check.
-- [page.server.test.ts](<file:///e:/DMVault/src/routes/(admin)/system/security/page.server.test.ts>) (15 tests): `/system/security` load permission/503/error states and the `unblockIp` action — 403/401/400/500 mapping, RPC statuses (`unblocked`/`not_found`/`actor_ip_unavailable`), IPv4-mapped address normalization, and pre-auth cache invalidation on success.
-- [blocked-ips.test.ts](file:///e:/DMVault/src/lib/server/queries/blocked-ips.test.ts) (3 tests) + [types.test.ts](file:///e:/DMVault/src/lib/features/security/types.test.ts) (6 tests): `fetchBlockedIpEntries` RPC mapping/failure/empty handling and the `UnblockIpSchema` / `BlockedIpEntrySchema` contracts.
+- [page.server.test.ts](<file:///e:/DMVault/src/routes/(admin)/system/security/page.server.test.ts>) (24 tests): `/system/security` load permission/503/error states, blocked-IP rows, and integrity findings/flags/snapshots; the `unblockIp`, `quarantineFinding`, `releaseFinding`, `dismissFinding`, `checkBackup`, `restoreFinding`, and `runScanNow` actions — 403/401/400/404/409/429/500 mapping, RPC statuses, IPv4-mapped address normalization, backup-check gating, finding-derived workflow payloads, dispatch-failure revert, and pre-auth cache invalidation on unblock success.
+- [blocked-ips.test.ts](file:///e:/DMVault/src/lib/server/queries/blocked-ips.test.ts) (3 tests) + [types.test.ts](file:///e:/DMVault/src/lib/features/security/types.test.ts) (12 tests): `fetchBlockedIpEntries` RPC mapping/failure/empty handling and the `UnblockIpSchema` / `BlockedIpEntrySchema` contracts, plus file-integrity finding/backup-check rows and quarantine/release/dismiss/restore/check payload schemas.
+- [investigation.test.ts](file:///e:/DMVault/src/lib/features/security/investigation.test.ts) (11 tests): pure evidence-fusion verdicts — chain damage, failed authenticated decryption, plaintext/ledger mismatch, ciphertext-only changes, unrun checks, blob-hash errors, consistent evidence, and backup-restorable flags.
+- [integrity.test.mjs](file:///e:/DMVault/scripts/lib/integrity.test.mjs) (27 tests): status classification, counts, email builders linking to `/system/security`, and the findings merge planner (open/increment/quarantine/auto-resolve/path matching).
 
 
 ### 2. Client Browser Component Tests (Vitest - `client` project)

@@ -8,13 +8,71 @@ running: authentication (login + email/TOTP 2FA + password reset/recovery), dash
 `/client` + `/client/[id]` registry, `/forms` intake wizard, real-time notifications,
 `/users` (+ `/users/add` invite, `/users/[id]` 4-tab profile, `/users/[id]/permissions`),
 `/invoices` (+ `/invoices/new`, `/invoices/[id]`), `/settings` (Company Details + Backups),
-`/reports`, `/archive`, `/system/health`, `/system/security`, `/account/settings`,
-`/application/timeline`, and `/audit-logs`. Remaining work is non-feature: CI/CD, E2E coverage,
-WCAG, performance tuning, and production monitoring.
+`/reports`, `/archive`, `/system/health`, `/system/security` (blocked IPs + file-integrity
+findings), `/account/settings`, `/application/timeline`, and `/audit-logs`. Remaining work is
+non-feature: CI/CD, E2E coverage, WCAG, performance tuning, and production monitoring.
 
 Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
+
+### File integrity findings + investigation modal — 2026-11-01
+
+`/system/security` now resolves detected file tampering alongside blocked IPs. The daily
+scanner (`scripts/integrity-scan.mjs`) still writes immutable per-run results, and now also
+maintains a mutable queue in `private.file_integrity_findings`: one active finding per file
+(open/quarantined/restoring), with detection count, latest scan/hashes, first/last detection,
+resolution and quarantine actor/note fields. The migration backfilled the queue from the latest
+completed scan per file, so existing findings appeared immediately.
+
+**Investigation modal** — each finding opens a dialog that fuses four independent views:
+the recorded database baselines (`encrypted_hash` / `original_hash` and the scan result),
+a live ciphertext SHA-256 computed in the browser (no decryption), the decrypted plaintext
+hash + AES-GCM result from WASM, and the current `file_ledger` block hash plus full chain
+verification. `buildInvestigationVerdict` converts these facts into a conservative
+recommendation (chain damage and failed authenticated decryption outrank a matching ciphertext
+hash). A backup snapshot picker dispatches `restore-file.yml` in `check` mode: the workflow
+hashes the snapshot's ciphertext and records the result in
+`private.file_integrity_backup_checks`; the modal polls and enables Restore only when the
+snapshot matches the recorded baseline. All decryption stays client-side; the server sees
+ciphertext and SHA-256 digests only. An optional comparison against the backup **database** was
+deliberately left out of scope.
+
+**Resolution actions** — quarantine (`security.file_quarantine`) blocks storage reads,
+revisions, ledger appends and new blob uploads; security investigators holding
+`security.view` + `files.download` retain read access for evidence. Release returns the finding
+to open. Dismiss (`security.file_resolve`) requires a note and lifts quarantine; a later scan
+reopens the finding if the issue persists. Restore (`security.file_restore` + `system.backups`)
+requires a passing backup check, marks the finding `restoring`, and dispatches
+`restore-file.yml` in `restore` mode. That workflow derives the object path and expected hash
+server-side, re-checks `file_metadata` before and after upload, verifies the uploaded object's
+SHA-256, and only then resolves the finding with a `Restored File From Backup` audit. It never
+updates `file_ledger`, `original_hash`, `current_version`, or any historical version blob; a
+stale version/path or mid-flight revision aborts and returns the finding to quarantine.
+
+**Chain safety** — the ledger signs `{uploader_id, timestamp_ms, file_hash,
+previous_block}`, where `file_hash` is the plaintext hash at that revision. Changing
+`encrypted_hash`, quarantining, or restoring the same version's exact ciphertext bytes does not
+touch the chain. The system never offers a "change stored hash" action; editing `original_hash`
+or ledger rows would desynchronise metadata from history.
+
+**Permissions/data** — `security.file_quarantine`, `security.file_restore`, and
+`security.file_resolve` are seeded in the Security category with no role grants (System Admin
+bypass; grantable per user/role). Migrations `file_integrity_findings`
+(`20261101000001_file_integrity_findings.sql`) and `quarantine_investigator_read`
+(`20261101000002_quarantine_investigator_read.sql`) and `file_integrity_findings_indexes` (`20261101000003_file_integrity_findings_indexes.sql`) applied to `dmvault`. The vault rows show a
+"Quarantined" badge and suppress preview/download/revision/share; select-all skips quarantined
+files. Live rolled-back proof on the real project: list → quarantine → `is_file_quarantined`
+true → storage reads 0 for a normal vault user (1 for a security investigator) → release →
+quarantine cleared → dismiss → status `dismissed` and the active queue count drops to 0; the
+scanner write path through `api.file_integrity_findings` was also exercised. Advisors unchanged
+(only the deferred leaked-password warning). New suites: investigation verdict helpers (11),
+security type schemas (12), scanner merge planner (8), expanded security route actions (24); total
+suite **1226 green** (99 files); `svelte-check` 0/0; eslint/prettier clean on touched files.
+
+**Residual** — the daily scanner still checks only the current version (`storage_path`); older
+version blobs are not integrity-scanned. No backup-database hash comparison and no hash
+re-baseline/purge action.
 
 ### Security page + IP unblock — 2026-10-31
 
@@ -619,6 +677,9 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
   strictly inside WASM memory (`zeroize`), JS never handles raw keys.
 - **Database**: `private` + `api` two-schema design (tables in `private`, SECURITY INVOKER
   views/functions in `api`).
+- **File integrity remediation**: resolution never edits `file_ledger`, `original_hash`, or
+  `current_version`. Quarantine is a findings status enforced in storage/revision policies;
+  restore replaces only the current version's ciphertext after revalidating path/version/hash.
 - **UI**: shadcn-svelte + Tailwind CSS 4.
 - **Scope**: employee-only — no client-facing portal.
 - **Root account**: Designed (see `memory-bank/rootAccount.md`) — a singular, irremovable
@@ -659,3 +720,5 @@ execute), but the intake form now also **blocks** hostile HTML/script input outr
 - E2E (Playwright) coverage; WCAG 2.2 AA audit; performance tuning; production monitoring.
 - Extend the injection guard to staged `file.name` values (already-saved tainted rows in
   `client_profiles` / `ip_applications` were optionally scrubbed).
+- Extend the daily integrity scan to historical version blobs (`{file_id}/{n}`), not just the
+  current `storage_path`; optionally add backup-database hash comparison.

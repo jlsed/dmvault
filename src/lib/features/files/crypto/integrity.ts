@@ -87,3 +87,31 @@ export async function verifyFileLedger(
 		return hex;
 	});
 }
+
+/**
+ * Investigation variant: verifies the chain and returns the `file_hash` stored
+ * on the block matching the current version. `file_hash` is the plaintext hash
+ * committed at that revision, so it can be compared with a decrypted copy.
+ */
+export async function inspectFileLedger(
+	supabase: SupabaseClient,
+	fileId: string,
+	currentVersion: number
+): Promise<{ verification: LedgerVerification; currentBlockHash: string | null }> {
+	await initWasm();
+	const blocks = await fetchLedger(supabase, fileId);
+	const verification = verifyLedgerChain(
+		blocks,
+		(uploaderId, timestampMs, fileHash, previousBlock) => {
+			const sig = wasm.generate_block_signature(uploaderId, timestampMs, fileHash, previousBlock);
+			const hex = sig.success ? sig.signature_hex : '';
+			sig.free();
+			return hex;
+		}
+	);
+	const current =
+		blocks.find((block) => block.sequence === currentVersion) ??
+		[...blocks].sort((a, b) => b.sequence - a.sequence)[0] ??
+		null;
+	return { verification, currentBlockHash: current?.file_hash ?? null };
+}

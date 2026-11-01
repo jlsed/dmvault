@@ -14,7 +14,7 @@ import {
 	verifyPermission
 } from '$lib/server/services/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
-import { dispatchWorkflow } from '$lib/server/services/github-actions';
+import { triggerIntegrityScan } from '$lib/server/services/integrity-scan';
 import { formatName } from '$lib/utils/formatter';
 
 export const load = (async ({ url, depends, locals: { supabase } }) => {
@@ -133,42 +133,28 @@ export const actions = {
 			return fail(403, { scanError: 'You do not have permission to run integrity scans.' });
 		}
 
-		const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-		const { data: activeScans, error: activeCheckError } = await supabase
-			.schema('api')
-			.from('file_integrity_scans')
-			.select('scan_id')
-			.eq('status', 'running')
-			.gt('started_at', fifteenMinutesAgo);
+		let ipAddress = getClientAddress();
+		if (ipAddress === '::1') ipAddress = '127.0.0.1';
 
-		if (activeCheckError) {
-			console.error('Active scan check error:', activeCheckError);
-		}
-		if (activeScans && activeScans.length > 0) {
+		const result = await triggerIntegrityScan(supabase, {
+			actorId: session.user.id,
+			actorEmail: session.user.email,
+			ipAddress
+		});
+
+		if (result.status === 'already_running') {
 			return fail(429, {
 				scanError: 'An integrity scan is already in progress. Check Scan History shortly.'
 			});
 		}
-
-		try {
-			await dispatchWorkflow('integrity-scan.yml', {});
-		} catch (err) {
-			console.error('Failed to dispatch integrity scan workflow:', err);
+		if (result.status === 'dispatch_failed') {
 			return fail(500, {
-				scanError: err instanceof Error ? err.message : 'Failed to trigger the integrity scan.'
+				scanError:
+					result.error instanceof Error
+						? result.error.message
+						: 'Failed to trigger the integrity scan.'
 			});
 		}
-
-		let ipAddress = getClientAddress();
-		if (ipAddress === '::1') ipAddress = '127.0.0.1';
-
-		await insertAuditLog(supabase, {
-			actorId: session.user.id,
-			details: `${session.user.email ?? 'A user'} triggered a manual storage integrity scan`,
-			severityLevel: 'notice',
-			ipAddress,
-			eventType: 'Triggered Integrity Scan'
-		});
 
 		return { success: true, scanTriggered: true };
 	}

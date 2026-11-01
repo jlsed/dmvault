@@ -7,6 +7,8 @@ import {
 	sha256Hex,
 	shortHash,
 	escapeHtml,
+	planFindingMutations,
+	buildAutoResolutionDetails,
 	buildScanAlertSubject,
 	buildScanAlertEmailHtml,
 	buildScanAlertEmailText,
@@ -164,7 +166,7 @@ describe('alert email builders', () => {
 		expect(buildScanAlertSubject({ ...counts, mismatched: 0 })).toContain('1 file needs');
 	});
 
-	it('html escapes interpolated file names and links to /files', () => {
+	it('html escapes interpolated file names and links to the Security page', () => {
 		const html = buildScanAlertEmailHtml({
 			counts,
 			findings,
@@ -173,7 +175,8 @@ describe('alert email builders', () => {
 		});
 		expect(html).not.toContain('<script>alert(1)</script>');
 		expect(html).toContain('&lt;script&gt;');
-		expect(html).toContain('https://dmv.example.com/files');
+		expect(html).toContain('https://dmv.example.com/system/security');
+		expect(html).toContain('Investigate Findings');
 		expect(html).toContain('DMV IP CONSULTING');
 	});
 
@@ -204,6 +207,179 @@ describe('alert email builders', () => {
 		});
 		expect(text).toContain('2 of 10 file(s) failed verification');
 		expect(text).toContain('missing.docx (v1) — missing');
-		expect(text).toContain('https://dmv.example.com/files');
+		expect(text).toContain('https://dmv.example.com/system/security');
+	});
+});
+
+describe('planFindingMutations', () => {
+	const DETECTED_AT = '2026-11-01T12:00:00.000Z';
+	const SCAN_ID = '11111111-1111-4111-8111-111111111111';
+
+	function result(overrides = {}) {
+		return {
+			file_id: '22222222-2222-4222-8222-222222222222',
+			application_id: '33333333-3333-4333-8333-333333333333',
+			file_name: 'spec.pdf',
+			storage_path: '22222222-2222-4222-8222-222222222222/2',
+			version: 2,
+			status: 'mismatch',
+			expected_hash: 'a'.repeat(64),
+			actual_hash: 'b'.repeat(64),
+			...overrides
+		};
+	}
+
+	it('opens a new finding for an unmatched issue result', () => {
+		const plan = planFindingMutations({
+			existing: [],
+			results: [result()],
+			scanId: SCAN_ID,
+			detectedAt: DETECTED_AT
+		});
+
+		expect(plan.resolutions).toEqual([]);
+		expect(plan.updates).toEqual([]);
+		expect(plan.inserts).toHaveLength(1);
+		expect(plan.inserts[0]).toMatchObject({
+			status: 'open',
+			kind: 'mismatch',
+			detection_count: 1,
+			first_detected_at: DETECTED_AT,
+			last_detected_at: DETECTED_AT,
+			latest_scan_id: SCAN_ID
+		});
+	});
+
+	it('increments an existing open finding instead of duplicating it', () => {
+		const plan = planFindingMutations({
+			existing: [
+				{
+					finding_id: '44444444-4444-4444-8444-444444444444',
+					file_id: result().file_id,
+					storage_path: result().storage_path,
+					status: 'open',
+					detection_count: 3
+				}
+			],
+			results: [result()],
+			scanId: SCAN_ID,
+			detectedAt: DETECTED_AT
+		});
+
+		expect(plan.inserts).toEqual([]);
+		expect(plan.resolutions).toEqual([]);
+		expect(plan.updates).toHaveLength(1);
+		expect(plan.updates[0]).toMatchObject({
+			finding_id: '44444444-4444-4444-8444-444444444444',
+			detection_count: 4,
+			last_detected_at: DETECTED_AT
+		});
+	});
+
+	it('keeps a quarantined finding quarantined while updating detection data', () => {
+		const plan = planFindingMutations({
+			existing: [
+				{
+					finding_id: '55555555-5555-4555-8555-555555555555',
+					file_id: result().file_id,
+					storage_path: result().storage_path,
+					status: 'quarantined',
+					detection_count: 1
+				}
+			],
+			results: [result()],
+			scanId: SCAN_ID,
+			detectedAt: DETECTED_AT
+		});
+
+		expect(plan.updates[0].detection_count).toBe(2);
+		expect(plan.updates[0]).not.toHaveProperty('status');
+	});
+
+	it('auto-resolves open findings when a later scan verifies the file', () => {
+		const plan = planFindingMutations({
+			existing: [
+				{
+					finding_id: '66666666-6666-4666-8666-666666666666',
+					file_id: result().file_id,
+					storage_path: result().storage_path,
+					status: 'open',
+					detection_count: 1
+				}
+			],
+			results: [result({ status: 'verified', actual_hash: 'a'.repeat(64) })],
+			scanId: SCAN_ID,
+			detectedAt: DETECTED_AT
+		});
+
+		expect(plan.resolutions).toEqual([
+			{
+				finding_id: '66666666-6666-4666-8666-666666666666',
+				resolved_at: DETECTED_AT,
+				note: `Automatically resolved by integrity scan ${SCAN_ID}`
+			}
+		]);
+		expect(plan.inserts).toEqual([]);
+		expect(plan.updates).toEqual([]);
+	});
+
+	it('never auto-resolves a quarantined finding', () => {
+		const plan = planFindingMutations({
+			existing: [
+				{
+					finding_id: '77777777-7777-4777-8777-777777777777',
+					file_id: result().file_id,
+					storage_path: result().storage_path,
+					status: 'quarantined',
+					detection_count: 1
+				}
+			],
+			results: [result({ status: 'verified', actual_hash: 'a'.repeat(64) })],
+			scanId: SCAN_ID,
+			detectedAt: DETECTED_AT
+		});
+
+		expect(plan.resolutions).toEqual([]);
+	});
+
+	it('matches purged-file findings by storage path when file_id is null', () => {
+		const plan = planFindingMutations({
+			existing: [
+				{
+					finding_id: '88888888-8888-4888-8888-888888888888',
+					file_id: null,
+					storage_path: result().storage_path,
+					status: 'open',
+					detection_count: 1
+				}
+			],
+			results: [result({ file_id: null })],
+			scanId: SCAN_ID,
+			detectedAt: DETECTED_AT
+		});
+
+		expect(plan.updates).toHaveLength(1);
+		expect(plan.inserts).toEqual([]);
+	});
+
+	it('ignores verified and no_baseline results when no finding exists', () => {
+		const plan = planFindingMutations({
+			existing: [],
+			results: [
+				result({ status: 'verified' }),
+				result({ status: 'no_baseline', expected_hash: null, actual_hash: null })
+			],
+			scanId: SCAN_ID,
+			detectedAt: DETECTED_AT
+		});
+
+		expect(plan).toEqual({ inserts: [], updates: [], resolutions: [] });
+	});
+
+	it('builds a readable auto-resolution audit message', () => {
+		expect(buildAutoResolutionDetails(1)).toBe(
+			'Automatically resolved 1 file integrity finding after a verified scan.'
+		);
+		expect(buildAutoResolutionDetails(3)).toContain('3 file integrity findings');
 	});
 });

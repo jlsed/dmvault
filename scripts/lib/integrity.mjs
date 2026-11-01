@@ -72,6 +72,94 @@ export function findingsOf(results) {
 	);
 }
 
+/** Statuses that occupy the single active finding slot for a file. */
+export const ACTIVE_FINDING_STATUSES = ['open', 'quarantined', 'restoring'];
+
+/** Statuses an automatically verified scan may close. Quarantined findings
+ * stay put until an admin explicitly releases them. */
+const AUTO_RESOLVABLE_STATUSES = new Set(['open', 'restoring']);
+
+/**
+ * Pure planner for the findings queue written after a scan.
+ *
+ * @param {object} params
+ * @param {Array<object>} params.existing Active findings (open/quarantined/
+ *   restoring) fetched before the scan results are applied.
+ * @param {Array<object>} params.results Per-file scan results.
+ * @param {string|null} params.scanId Completed scan run id.
+ * @param {string} params.detectedAt ISO timestamp for last_detected_at.
+ * @returns {{inserts: Array<object>, updates: Array<object>, resolutions: Array<object>}}
+ */
+export function planFindingMutations({ existing, results, scanId, detectedAt }) {
+	const byFile = new Map();
+	const byPath = new Map();
+	for (const finding of existing) {
+		if (finding.file_id) byFile.set(finding.file_id, finding);
+		else byPath.set(finding.storage_path, finding);
+	}
+
+	const inserts = [];
+	const updates = [];
+	const resolutions = [];
+
+	for (const result of results) {
+		const active =
+			(result.file_id && byFile.get(result.file_id)) ||
+			(!result.file_id && byPath.get(result.storage_path)) ||
+			null;
+
+		if (result.status === 'verified') {
+			if (active && AUTO_RESOLVABLE_STATUSES.has(active.status)) {
+				resolutions.push({
+					finding_id: active.finding_id,
+					resolved_at: detectedAt,
+					note: scanId
+						? `Automatically resolved by integrity scan ${scanId}`
+						: 'Automatically resolved by integrity scan'
+				});
+			}
+			continue;
+		}
+
+		if (!['mismatch', 'missing', 'error'].includes(result.status)) continue;
+
+		const payload = {
+			file_id: result.file_id ?? null,
+			application_id: result.application_id ?? null,
+			file_name: result.file_name,
+			storage_path: result.storage_path,
+			version: result.version,
+			kind: result.status,
+			expected_hash: result.expected_hash ?? null,
+			actual_hash: result.actual_hash ?? null,
+			latest_scan_id: scanId,
+			last_detected_at: detectedAt
+		};
+
+		if (active) {
+			updates.push({
+				finding_id: active.finding_id,
+				detection_count: Math.max(1, Number(active.detection_count ?? 1)) + 1,
+				...payload
+			});
+		} else {
+			inserts.push({
+				...payload,
+				first_detected_at: detectedAt,
+				detection_count: 1,
+				status: 'open'
+			});
+		}
+	}
+
+	return { inserts, updates, resolutions };
+}
+
+/** Quote-free compact summary used in the auto-resolution audit entry. */
+export function buildAutoResolutionDetails(count) {
+	return `Automatically resolved ${count} file integrity finding${count === 1 ? '' : 's'} after a verified scan.`;
+}
+
 /** Truncated hash for logs and emails. */
 export function shortHash(hash) {
 	return hash ? `${hash.slice(0, 12)}…` : '—';
@@ -213,7 +301,7 @@ export function buildScanAlertEmailHtml({ counts, findings, origin, startedAt })
       </tbody>
     </table>${remainder}
     <div style="margin: 32px 0 0 0;">
-      ${buildEmailButton({ href: `${origin}/files`, label: 'Open Scan History' })}
+      ${buildEmailButton({ href: `${origin}/system/security`, label: 'Investigate Findings' })}
     </div>`,
 		footerNote:
 			'You are receiving this alert because you hold the System Admin role. This is an automated security notification — please do not reply.',
@@ -234,5 +322,5 @@ Scan started ${startedAt} (UTC): ${counts.mismatched} mismatched, ${counts.missi
 
 ${lines.join('\n\n')}
 
-Open scan history: ${origin}/files`;
+Investigate findings: ${origin}/system/security`;
 }

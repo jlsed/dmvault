@@ -4,6 +4,8 @@
 	import { Button } from '$lib/shadcn/components/ui/button';
 	import { IconRefresh, IconShieldLock } from '@tabler/icons-svelte';
 	import BlockedIpTable from '$lib/features/security/components/BlockedIpTable.svelte';
+	import FileIntegrityFindingsTable from '$lib/features/security/components/FileIntegrityFindingsTable.svelte';
+	import FileIntegrityInvestigationDialog from '$lib/features/security/components/FileIntegrityInvestigationDialog.svelte';
 	import UnblockIpDialog from '$lib/features/security/components/UnblockIpDialog.svelte';
 	import { SecurityPageState } from './page.svelte';
 
@@ -23,7 +25,7 @@
 	<title>Security | DMVault IP Consultancy</title>
 	<meta
 		name="description"
-		content="Review and manage IP addresses blocked from accessing DMVault."
+		content="Investigate file integrity findings and manage blocked IP addresses."
 	/>
 </svelte:head>
 
@@ -39,7 +41,7 @@
 				<IconShieldLock class="size-6 text-primary" />
 			</div>
 			<p class="text-xs text-muted-foreground sm:text-sm">
-				Review and manage IP addresses blocked from accessing DMVault.
+				Investigate file integrity findings and manage IP addresses blocked from DMVault.
 			</p>
 		</div>
 		<Button variant="outline" size="sm" onclick={refresh} disabled={refreshing}>
@@ -47,6 +49,14 @@
 			Refresh
 		</Button>
 	</div>
+
+	<FileIntegrityFindingsTable
+		findings={data.findings}
+		loadError={data.findingsError}
+		canRunScan={data.canRunScan}
+		onInvestigate={(finding) => pageState.requestInvestigation(finding)}
+		onRetry={refresh}
+	/>
 
 	<BlockedIpTable
 		entries={data.entries}
@@ -56,6 +66,16 @@
 		onRetry={refresh}
 	/>
 </div>
+
+<FileIntegrityInvestigationDialog
+	finding={pageState.investigationTarget}
+	canQuarantine={data.canQuarantine}
+	canRestore={data.canRestore}
+	canResolve={data.canResolve}
+	canLiveCheck={data.canLiveCheck}
+	backupSnapshots={data.backupSnapshots}
+	onClose={() => pageState.closeInvestigation()}
+/>
 
 <UnblockIpDialog
 	entry={pageState.unblockTarget}

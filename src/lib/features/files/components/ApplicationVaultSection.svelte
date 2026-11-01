@@ -92,8 +92,9 @@
 		onFilesDropped
 	}: Props = $props();
 
+	const selectableFiles = $derived(files.filter((file) => !file.is_quarantined));
 	const allSelected = $derived(
-		files.length > 0 && files.every((file) => selectedIds.has(file.file_id))
+		selectableFiles.length > 0 && selectableFiles.every((file) => selectedIds.has(file.file_id))
 	);
 	const selectedCount = $derived(files.filter((f) => selectedIds.has(f.file_id)).length);
 </script>
@@ -114,14 +115,14 @@
 				<IconChevronDown class="size-4 transition-transform {collapsed ? '-rotate-90' : ''}" />
 			</Collapsible.Trigger>
 
-			{#if files.length > 0}
+			{#if selectableFiles.length > 0}
 				<input
 					type="checkbox"
 					checked={allSelected}
 					onclick={(e) => e.stopPropagation()}
 					onchange={() =>
 						onSelectAll(
-							files.map((f) => f.file_id),
+							selectableFiles.map((f) => f.file_id),
 							!allSelected
 						)}
 					aria-label="Select all files in {app.title_of_invention}"

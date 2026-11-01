@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchQuarantinedFileIds } from './file-integrity';
 import { z } from 'zod';
 import {
 	ClientFolderStatsSchema,
@@ -107,6 +108,17 @@ async function enrichWithUploaderNames(
 	}));
 }
 
+/** Best-effort quarantine decoration for the vault rows. */
+async function enrichWithQuarantine(
+	supabase: SupabaseClient,
+	files: ApplicationFile[]
+): Promise<ApplicationFile[]> {
+	if (files.length === 0) return files;
+	const quarantined = await fetchQuarantinedFileIds(supabase);
+	if (quarantined.size === 0) return files.map((file) => ({ ...file, is_quarantined: false }));
+	return files.map((file) => ({ ...file, is_quarantined: quarantined.has(file.file_id) }));
+}
+
 /**
  * Fetches the (unarchived) files of one application with uploader display
  * names. RLS scopes rows to files the caller can access (uploader / team /
@@ -129,7 +141,10 @@ export async function fetchApplicationFiles(
 		return [];
 	}
 
-	return enrichWithUploaderNames(supabase, parseFileRows(data ?? []));
+	return enrichWithQuarantine(
+		supabase,
+		await enrichWithUploaderNames(supabase, parseFileRows(data ?? []))
+	);
 }
 
 /**
@@ -154,7 +169,10 @@ export async function fetchFilesForApplications(
 		return [];
 	}
 
-	return enrichWithUploaderNames(supabase, parseFileRows(data ?? []));
+	return enrichWithQuarantine(
+		supabase,
+		await enrichWithUploaderNames(supabase, parseFileRows(data ?? []))
+	);
 }
 
 /**

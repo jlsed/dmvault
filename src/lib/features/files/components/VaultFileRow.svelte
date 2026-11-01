@@ -81,6 +81,7 @@
 	let dragDepth = $state(0);
 
 	const FileIcon = $derived(iconForMime(file.mime_type));
+	const quarantined = $derived(file.is_quarantined === true);
 
 	function iconForMime(mime: string) {
 		if (mime === 'application/pdf') return IconFileTypePdf;
@@ -93,7 +94,8 @@
 	}
 
 	function handleDragEnter(event: DragEvent): void {
-		if (!canRevision || !hasDek || !event.dataTransfer?.types.includes('Files')) return;
+		if (quarantined || !canRevision || !hasDek || !event.dataTransfer?.types.includes('Files'))
+			return;
 		event.preventDefault();
 		event.stopPropagation();
 		dragDepth++;
@@ -101,7 +103,8 @@
 	}
 
 	function handleDragOver(event: DragEvent): void {
-		if (!canRevision || !hasDek || !event.dataTransfer?.types.includes('Files')) return;
+		if (quarantined || !canRevision || !hasDek || !event.dataTransfer?.types.includes('Files'))
+			return;
 		event.preventDefault();
 		event.stopPropagation();
 	}
@@ -114,7 +117,7 @@
 	}
 
 	function handleDrop(event: DragEvent): void {
-		if (!canRevision || !hasDek) return;
+		if (quarantined || !canRevision || !hasDek) return;
 		event.preventDefault();
 		event.stopPropagation();
 		revisionDragging = false;
@@ -127,9 +130,9 @@
 <div
 	role="button"
 	tabindex="0"
-	onclick={() => hasDek && onPreview()}
+	onclick={() => hasDek && !quarantined && onPreview()}
 	onkeydown={(e) => {
-		if (e.key === 'Enter' && hasDek) onPreview();
+		if (e.key === 'Enter' && hasDek && !quarantined) onPreview();
 	}}
 	ondragenter={handleDragEnter}
 	ondragover={handleDragOver}
@@ -139,7 +142,7 @@
 		? 'bg-primary/5 ring-2 ring-primary/30 ring-inset'
 		: selected
 			? 'bg-primary/5'
-			: hasDek
+			: hasDek && !quarantined
 				? 'cursor-pointer hover:bg-muted/50'
 				: 'opacity-80'}"
 >
@@ -157,10 +160,11 @@
 	<input
 		type="checkbox"
 		checked={selected}
+		disabled={quarantined}
 		onclick={(e) => e.stopPropagation()}
 		onchange={onToggleSelect}
 		aria-label="Select {file.file_name}"
-		class="size-4 shrink-0 cursor-pointer accent-primary"
+		class="size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-40"
 	/>
 
 	<FileIcon class="size-4.5 shrink-0 text-muted-foreground" />
@@ -172,6 +176,24 @@
 		<Badge variant="secondary" class="hidden shrink-0 text-[10px] sm:inline-flex">
 			{file.category}
 		</Badge>
+		{#if quarantined}
+			<Tooltip.Root>
+				<Tooltip.Trigger class="shrink-0">
+					<Badge
+						variant="outline"
+						class="border-destructive/40 bg-destructive/10 text-[10px] text-destructive"
+					>
+						Quarantined
+					</Badge>
+				</Tooltip.Trigger>
+				<Tooltip.Content side="top">
+					<p class="max-w-56 text-xs text-balance">
+						A security investigation blocked downloads and revisions for this file. Resolve it from
+						the Security page.
+					</p>
+				</Tooltip.Content>
+			</Tooltip.Root>
+		{/if}
 		{#if !hasDek}
 			<Tooltip.Root>
 				<Tooltip.Trigger class="shrink-0">
@@ -219,10 +241,10 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end" class="w-56">
 			<DropdownMenu.Group>
-				<DropdownMenu.Item disabled={!canDownload || !hasDek} onclick={onPreview}>
+				<DropdownMenu.Item disabled={quarantined || !canDownload || !hasDek} onclick={onPreview}>
 					<IconEye /> Preview
 				</DropdownMenu.Item>
-				<DropdownMenu.Item disabled={!canDownload || !hasDek} onclick={onDownload}>
+				<DropdownMenu.Item disabled={quarantined || !canDownload || !hasDek} onclick={onDownload}>
 					<IconDownload /> Download
 				</DropdownMenu.Item>
 			</DropdownMenu.Group>
@@ -231,10 +253,13 @@
 				<DropdownMenu.Item onclick={onViewLineage}>
 					<IconGitBranch /> Version History
 				</DropdownMenu.Item>
-				<DropdownMenu.Item disabled={!canRevision || !hasDek} onclick={() => onAddRevision(null)}>
+				<DropdownMenu.Item
+					disabled={quarantined || !canRevision || !hasDek}
+					onclick={() => onAddRevision(null)}
+				>
 					<IconHistory /> Add Revision
 				</DropdownMenu.Item>
-				<DropdownMenu.Item disabled={!canShare || !hasDek} onclick={onShare}>
+				<DropdownMenu.Item disabled={quarantined || !canShare || !hasDek} onclick={onShare}>
 					<IconShare /> Share
 				</DropdownMenu.Item>
 				<DropdownMenu.Item disabled={!canManageAccess} onclick={onViewAccess}>
@@ -243,7 +268,10 @@
 				<DropdownMenu.Item onclick={onVerify}>
 					<IconShieldCheck /> Verify Integrity
 				</DropdownMenu.Item>
-				<DropdownMenu.Item disabled={!canDownload || !hasDek} onclick={onIntegrityScan}>
+				<DropdownMenu.Item
+					disabled={quarantined || !canDownload || !hasDek}
+					onclick={onIntegrityScan}
+				>
 					<IconShieldSearch /> File Integrity Scan
 				</DropdownMenu.Item>
 			</DropdownMenu.Group>

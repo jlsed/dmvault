@@ -29,8 +29,10 @@ export async function decryptFile(params: {
 	supabase: SupabaseClient;
 	file: FileMetadata;
 	myDek: FileDek;
+	/** Set false when the caller writes its own investigation audit entry. */
+	audit?: boolean;
 }): Promise<CryptoResult<DecryptedPayload>> {
-	const { supabase, file, myDek } = params;
+	const { supabase, file, myDek, audit = true } = params;
 	try {
 		await initWasm();
 
@@ -69,10 +71,12 @@ export async function decryptFile(params: {
 		const blob = new Blob([decryptedData.buffer], { type: file.mime_type });
 		result.free();
 
-		await logAudit({
-			eventType: FILE_AUDIT_EVENTS.decrypt,
-			details: `decrypted file "${file.file_name}" (v${file.current_version})`
-		});
+		if (audit) {
+			await logAudit({
+				eventType: FILE_AUDIT_EVENTS.decrypt,
+				details: `decrypted file "${file.file_name}" (v${file.current_version})`
+			});
+		}
 		return { success: true, data: { blob, hashMatches, fileHashHex } };
 	} catch (e) {
 		return { success: false, error: e instanceof Error ? e.message : 'Decryption failed.' };

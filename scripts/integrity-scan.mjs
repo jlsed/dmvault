@@ -36,6 +36,8 @@ import {
 	summarizeResults,
 	findingsOf,
 	sha256Hex,
+	planFindingMutations,
+	buildAutoResolutionDetails,
 	buildScanAlertSubject,
 	buildScanAlertEmailHtml,
 	buildScanAlertEmailText
@@ -72,7 +74,9 @@ async function fetchAllFiles(supabase, { onlyMissingBaseline = false } = {}) {
 		let query = supabase
 			.schema('api')
 			.from('file_metadata')
-			.select('file_id, file_name, storage_path, current_version, size, encrypted_hash')
+			.select(
+				'file_id, application_id, file_name, storage_path, current_version, size, encrypted_hash'
+			)
 			.order('file_id', { ascending: true })
 			.range(from, from + SCAN_PAGE_SIZE - 1);
 		if (onlyMissingBaseline) query = query.is('encrypted_hash', null);
@@ -95,6 +99,84 @@ async function probeBlob(supabase, storagePath) {
 	}
 	const buffer = Buffer.from(await data.arrayBuffer());
 	return { actualHash: sha256Hex(buffer), sizeBytes: buffer.length, downloadError: null };
+}
+
+/** Pages every active finding from the API view (service role bypasses RLS). */
+async function fetchActiveFindings(supabase) {
+	const findings = [];
+	for (let from = 0; ; from += SCAN_PAGE_SIZE) {
+		const { data, error } = await supabase
+			.schema('api')
+			.from('file_integrity_findings')
+			.select('finding_id, file_id, storage_path, status, detection_count')
+			.in('status', ['open', 'quarantined', 'restoring'])
+			.order('finding_id', { ascending: true })
+			.range(from, from + SCAN_PAGE_SIZE - 1);
+		if (error) throw new Error(`Failed to list active findings (offset ${from}): ${error.message}`);
+		findings.push(...data);
+		if (data.length < SCAN_PAGE_SIZE) return findings;
+	}
+}
+
+/**
+ * Applies the scan's per-file results to the mutable findings queue:
+ * new detections open/increment findings, verified non-quarantined files
+ * auto-resolve, and quarantined findings stay put until an admin releases them.
+ */
+async function syncFindings(supabase, scanId, results) {
+	const existing = await fetchActiveFindings(supabase);
+	const detectedAt = new Date().toISOString();
+	const plan = planFindingMutations({ existing, results, scanId, detectedAt });
+
+	for (let i = 0; i < plan.inserts.length; i += RESULT_BATCH_SIZE) {
+		const batch = plan.inserts.slice(i, i + RESULT_BATCH_SIZE);
+		const { error } = await supabase.schema('api').from('file_integrity_findings').insert(batch);
+		if (error) throw new Error(`Failed to record findings: ${error.message}`);
+	}
+
+	for (const update of plan.updates) {
+		const { finding_id, ...fields } = update;
+		const { error } = await supabase
+			.schema('api')
+			.from('file_integrity_findings')
+			.update(fields)
+			.eq('finding_id', finding_id);
+		if (error) throw new Error(`Failed to update finding ${finding_id}: ${error.message}`);
+	}
+
+	for (const resolution of plan.resolutions) {
+		const { error } = await supabase
+			.schema('api')
+			.from('file_integrity_findings')
+			.update({
+				status: 'resolved',
+				resolution: 'verification_passed',
+				resolution_note: resolution.note,
+				resolved_at: resolution.resolved_at,
+				resolved_by: null
+			})
+			.eq('finding_id', resolution.finding_id);
+		if (error)
+			throw new Error(`Failed to resolve finding ${resolution.finding_id}: ${error.message}`);
+	}
+
+	if (plan.resolutions.length > 0) {
+		const { error } = await supabase
+			.schema('api')
+			.from('audit_logs')
+			.insert({
+				actor_id: null,
+				details: buildAutoResolutionDetails(plan.resolutions.length),
+				severity_level: 'notice',
+				event_type: 'File Integrity Findings Auto-Resolved'
+			});
+		if (error) console.error('Failed to write auto-resolution audit:', error.message);
+	}
+
+	console.log(
+		`Findings synced: ${plan.inserts.length} opened, ${plan.updates.length} updated, ` +
+			`${plan.resolutions.length} auto-resolved.`
+	);
 }
 
 /** Runs `worker` over items with at most `limit` in flight. */
@@ -144,6 +226,7 @@ async function runScan(supabase) {
 			}
 			return {
 				file_id: file.file_id,
+				application_id: file.application_id,
 				file_name: file.file_name,
 				storage_path: file.storage_path,
 				version: file.current_version,
@@ -168,6 +251,8 @@ async function runScan(supabase) {
 					.insert(batch);
 				if (error) throw new Error(`Failed to record results: ${error.message}`);
 			}
+
+			await syncFindings(supabase, scanId, results);
 
 			const completedAt = new Date();
 			const { error } = await supabase
@@ -301,7 +386,7 @@ async function notifyFindings(supabase, { counts, findings, startedAt }) {
 	const message =
 		`The daily storage scan of ${counts.total} file(s) found ${counts.mismatched} hash mismatch(es), ` +
 		`${counts.missing} missing blob(s) and ${counts.errored} unreadable file(s). ` +
-		'Open the files page and review Scan History before restoring from backup.';
+		'Open the Security page to investigate and resolve the findings.';
 
 	const { error: auditError } = await supabase
 		.schema('api')
@@ -324,7 +409,7 @@ async function notifyFindings(supabase, { counts, findings, startedAt }) {
 		actor_id: null,
 		title,
 		message,
-		link: '/files'
+		link: '/system/security'
 	}));
 	const { error: notifError } = await supabase.schema('api').from('notifications').insert(rows);
 	if (notifError) console.error('Failed to insert notifications:', notifError.message);

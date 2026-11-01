@@ -49,6 +49,8 @@ export type FileMetadata = z.infer<typeof FileMetadataSchema>;
 /** A file row enriched with the uploader's display name for the table. */
 export interface ApplicationFile extends FileMetadata {
 	uploader_name: string;
+	/** True while a security finding is quarantined or restoring. */
+	is_quarantined?: boolean;
 }
 
 /** Mirrors `private.file_dek` - a wrapped DEK grant (never the raw DEK). */

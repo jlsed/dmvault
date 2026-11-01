@@ -291,6 +291,26 @@ guard, login, Auth server, and RLS - not just the read view. A filtered view is 
 convenience; it is never an authorization boundary. `unavailable` (transport failure) is
 `unknown`, not `archived`; fail open and let the other layers decide.
 
+### 2026-11-01 - File-integrity remediation must never rewrite the chain
+
+The daily ciphertext scan detects a swapped/corrupt blob without decrypting it. The resolution
+surface (`/system/security`) is constrained so remediation cannot rewrite history:
+
+- Quarantine is a `private.file_integrity_findings.status`; storage SELECT/INSERT, the revision
+  RPC and ledger INSERT all consult `private.is_file_quarantined()`. A security reviewer with
+  `security.view` + `files.download` retains read access for evidence; revisions/uploads stay
+  blocked for everyone.
+- Restore replaces only the current version's ciphertext object, revalidates
+  version/path/`encrypted_hash` before and after upload, and verifies the uploaded SHA-256.
+- The ledger signs `{uploader_id, timestamp_ms, file_hash (plaintext), previous_block}`.
+  `encrypted_hash` is **not** an input to any block, so changing it or restoring matching bytes
+  cannot break previous revisions. Editing `original_hash` or ledger rows would desynchronise
+  metadata from the chain; no UI action offers it.
+- Historical version blobs (`{file_id}/{n-1}`) are not scanned today; a future scan extension
+  should treat them as separate findings, not rewrite the current version.
+- A backup **database** comparison (dump extraction) is intentionally out of scope; the shipped
+  comparison hashes the R2 snapshot's ciphertext only.
+
 ### 2026-10-31 - IP blocking is a soft gate (WARN, accepted)
 
 `private.blocked_ips` + the `hooks.server.ts` check block the SvelteKit app origin only. The

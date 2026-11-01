@@ -272,6 +272,36 @@ An app-layer **soft gate** for abusive or compromised IPs, driven from the audit
   are untouched because the audit trail is append-only (the filter therefore exposes both
   values).
 
+### File Integrity Findings (2026-11-01)
+
+Resolution surface for the daily ciphertext scan. The scan history remains immutable; the
+mutable queue is the new `private.file_integrity_findings` row per file.
+
+- **Queue** — scanner upserts active findings (`open`/`quarantined`/`restoring`) and
+  auto-resolves `open`/`restoring` findings when a later scan verifies; quarantined findings
+  stay until an admin releases them. Detection count increments every scan that still finds the
+  issue. The migration backfilled from the latest completed scan per file.
+- **Investigation** — modal fuses recorded `encrypted_hash`/`original_hash`, live ciphertext
+  SHA-256 (browser, no keys), decrypted plaintext hash + AES-GCM result (WASM, client-only),
+  and the current ledger block/chain. `features/security/investigation.ts` is pure and
+  conservative: broken chain > failed authenticated decryption > plaintext mismatch >
+  ciphertext-only changes. Backup comparison hashes the snapshot ciphertext in
+  `restore-file.yml` (`check` mode) and records `private.file_integrity_backup_checks`.
+- **Enforcement** — `private.is_file_quarantined(file_id)` (DEFINER) gates storage reads,
+  blob uploads, the revision RPC and ledger appends. Normal vault users are blocked; a reviewer
+  with `security.view` + `files.download` can still read the blob as evidence. Vault rows show a
+  Quarantined badge and suppress download/revision/share.
+- **Restore** — `restore-file.yml` (`restore` mode) derives path/hash server-side, re-validates
+  `file_metadata` (version/path/`encrypted_hash`) before and after upload, verifies the uploaded
+  object's SHA-256, then resolves the finding + writes `Restored File From Backup`. Never touches
+  `file_ledger`, `original_hash`, or `current_version`; a newer revision aborts.
+- **Permissions** — `security.file_quarantine`, `security.file_restore`,
+  `security.file_resolve` (Security category, no role grants; System Admin bypass).
+- **Chain safety** — ledger blocks sign `file_hash` (plaintext at that revision), not
+  `encrypted_hash`. Changing `encrypted_hash`, quarantining, or restoring the same version's
+  exact bytes leaves every block intact. Do not edit `original_hash` or ledger rows; an older
+  version can only become current through a new revision.
+
 ### Route Protection
 
 | Route Group | Auth Required | MFA Required | Notes                                          |
