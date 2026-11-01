@@ -5,15 +5,21 @@ import {
 	ClientReportSchema,
 	ClientStatsReportSchema,
 	FilingsReportSchema,
+	REPORT_CLIENT_PICKER_LIMIT,
+	REPORT_CLIENT_PICKER_MIN_TERM,
 	REPORT_TYPES,
+	ReportClientOptionSchema,
 	type AuditReport,
 	type ClientReport,
 	type ClientStatsReport,
 	type FilingsReport,
+	type ReportClientOption,
 	type ReportRange,
 	type ReportType
 } from '$lib/features/reports/types';
 import { getPresetRange, REPORT_PRESETS, type ReportPreset } from '$lib/features/reports/presets';
+import { getClientDisplayName } from '$lib/features/clients/types';
+import { sanitizeSearchTerm } from './clients';
 
 export interface ReportQuery {
 	report: ReportType;
@@ -108,4 +114,74 @@ export async function fetchClientReport(
 	});
 	if (error) throw new Error(error.message);
 	return ClientReportSchema.parse(data);
+}
+
+/**
+ * Resilient row-by-row parsing for the client picker - one malformed row never
+ * sinks the search results. Options are ordered by display name so the
+ * dropdown reads like the client registry.
+ */
+export function parseReportClientOptions(rows: unknown[]): ReportClientOption[] {
+	const options: ReportClientOption[] = [];
+	for (const row of rows) {
+		const parsed = ReportClientOptionSchema.safeParse(row);
+		if (parsed.success) {
+			options.push(parsed.data);
+		} else {
+			console.warn(
+				'Skipping malformed report client option:',
+				JSON.stringify(parsed.error.issues[0] ?? {})
+			);
+		}
+	}
+
+	return options
+		.map((option) => ({ option, name: getClientDisplayName(option) }))
+		.sort(
+			(a, b) =>
+				a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
+				a.option.client_id.localeCompare(b.option.client_id)
+		)
+		.map((entry) => entry.option);
+}
+
+export interface ReportClientSearchResult {
+	clients: ReportClientOption[];
+	error: string | null;
+}
+
+/**
+ * Debounced picker search over the active-client view (RLS: clients.view).
+ * Returns a display error instead of throwing so a picker failure never blanks
+ * the surrounding client report.
+ */
+export async function searchReportClients(
+	supabase: SupabaseClient,
+	term: string
+): Promise<ReportClientSearchResult> {
+	const sanitized = sanitizeSearchTerm(term);
+	if (sanitized.length < REPORT_CLIENT_PICKER_MIN_TERM) {
+		return { clients: [], error: null };
+	}
+
+	const pattern = `%${sanitized}%`;
+	const { data, error } = await supabase
+		.schema('api')
+		.from('client_profiles')
+		.select(
+			'client_id, is_individual, first_name, middle_name, last_name, company_name, tin, email'
+		)
+		.or(
+			`first_name.ilike.${pattern},last_name.ilike.${pattern},company_name.ilike.${pattern},email.ilike.${pattern},tin.ilike.${pattern}`
+		)
+		.order('company_name', { ascending: true, nullsFirst: false })
+		.order('last_name', { ascending: true })
+		.limit(REPORT_CLIENT_PICKER_LIMIT);
+
+	if (error) {
+		console.error('Failed to search report clients:', error);
+		return { clients: [], error: 'Could not load clients. Please try again.' };
+	}
+
+	return { clients: parseReportClientOptions(data ?? []), error: null };
 }

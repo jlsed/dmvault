@@ -16,6 +16,30 @@ Supabase project: `dmvault` (`fudnknuvhfdspnlyqlgs`, ap-northeast-2).
 
 ## Recently Completed
 
+### Client report picker on /reports — 2026-11-01
+
+The Client Report no longer requires opening a client profile first. Selecting the Client Report
+type now reveals a searchable picker in `/reports` (between the type cards and the period bar).
+Typing debounces 300 ms against the new `GET /api/reports/clients?q=…` endpoint, which is gated by
+`reports.view` + `clients.view`, sanitizes the term, and returns at most 20 slim active-client rows
+(name/TIN/email search). Stale responses are aborted, and failures surface inline with Retry
+without blanking a report that already loaded.
+
+`ReportClientPicker.svelte` keeps a local selected value so the chosen client stays visible during
+the same-route navigation; the page derives the authoritative selection from
+`data.clientReport.client`. Archived/deep-linked clients still render because the selected record
+comes from the report payload. A reports.view-only viewer now gets a `ReportLockedCard`
+(`clients.view` required) instead of a generic report failure.
+
+`ReportsPageState.selectClient()` writes `report=client&client=<uuid>` while preserving the period
+params; the client-detail `Generate Report` deep link keeps working and preselects the picker.
+
+Tests: `server/queries/reports.test.ts` (parser + sanitized search), new
+`api/reports/clients/server.test.ts` (401/503/403/sanitisation/short-term/no-store/500), new
+`reports/page-state.test.ts`, expanded `reports/page.server.test.ts` (client lock/missing/RPC
+orchestration), new `ReportClientPicker.svelte.test.ts` (browser search/select/clear/error+retry).
+Suite **1279 green** (105 files); `svelte-check` 0/0; eslint/prettier clean on touched files.
+
 ### Share dialogs: multi-recipient picker + Has Access — 2026-11-01
 
 Both sharing dialogs (`ShareFileDialog`, `ShareAllFilesDialog`) now use a single searchable

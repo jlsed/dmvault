@@ -1,16 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { actions, load } from './+page.server';
 
-const { fetchFilingsReportMock, insertAuditLogMock } = vi.hoisted(() => ({
+const { fetchFilingsReportMock, fetchClientReportMock, insertAuditLogMock } = vi.hoisted(() => ({
 	fetchFilingsReportMock: vi.fn(),
+	fetchClientReportMock: vi.fn(),
 	insertAuditLogMock: vi.fn()
 }));
 
 // Keep the pure `parseReportQuery` real; stub only the RPC-backed fetchers.
 vi.mock('$lib/server/queries/reports', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('$lib/server/queries/reports')>();
-	return { ...actual, fetchFilingsReport: fetchFilingsReportMock };
+	return {
+		...actual,
+		fetchFilingsReport: fetchFilingsReportMock,
+		fetchClientReport: fetchClientReportMock
+	};
 });
 vi.mock('$lib/server/services/audit', () => ({ insertAuditLog: insertAuditLogMock }));
 
@@ -97,6 +102,67 @@ describe('reports load — permission verification (503 ≠ 403)', () => {
 
 		expect(result.filings).toEqual({ total: 3 });
 		expect(result.auditLocked).toBe(false);
+		expect(result.clientLocked).toBe(false);
+	});
+});
+
+describe('reports load — client report picker', () => {
+	const CLIENT_ID = 'a0000000-0000-4000-8000-000000000003';
+
+	beforeEach(() => {
+		fetchClientReportMock.mockReset();
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('loads the client report when reports.view + clients.view are granted', async () => {
+		fetchClientReportMock.mockResolvedValue({ client: { client_id: CLIENT_ID } });
+
+		const result = await load(
+			makeLoadEvent(
+				makeSupabase(['reports.view', 'clients.view']),
+				`http://localhost/reports?report=client&client=${CLIENT_ID}`
+			) as never
+		);
+
+		expect(result.clientLocked).toBe(false);
+		expect(result.clientMissing).toBe(false);
+		expect(result.clientReport).toEqual({ client: { client_id: CLIENT_ID } });
+		expect(fetchClientReportMock).toHaveBeenCalledWith(
+			expect.anything(),
+			CLIENT_ID,
+			expect.any(Object)
+		);
+	});
+
+	it('locks the client report without clients.view and never calls the RPC', async () => {
+		const result = await load(
+			makeLoadEvent(
+				makeSupabase(['reports.view']),
+				`http://localhost/reports?report=client&client=${CLIENT_ID}`
+			) as never
+		);
+
+		expect(result.clientLocked).toBe(true);
+		expect(result.clientMissing).toBe(false);
+		expect(result.clientReport).toBeNull();
+		expect(fetchClientReportMock).not.toHaveBeenCalled();
+	});
+
+	it('flags a missing client selection and does not fetch a report', async () => {
+		const result = await load(
+			makeLoadEvent(
+				makeSupabase(['reports.view', 'clients.view']),
+				'http://localhost/reports?report=client'
+			) as never
+		);
+
+		expect(result.clientLocked).toBe(false);
+		expect(result.clientMissing).toBe(true);
+		expect(result.clientReport).toBeNull();
+		expect(fetchClientReportMock).not.toHaveBeenCalled();
 	});
 });
 

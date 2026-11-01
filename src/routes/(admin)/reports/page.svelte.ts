@@ -42,6 +42,11 @@ export class ReportsPageState {
 		}
 	}
 
+	/** Applies a client to the Client Report; null clears the selection. */
+	selectClient(clientId: string | null): void {
+		this.updateParams({ report: 'client', client: clientId });
+	}
+
 	selectMonth(monthKey: string): void {
 		this.updateParams({ preset: 'specific-month', month: monthKey, from: null, to: null });
 	}

@@ -49,6 +49,8 @@ interface ReportsPageData {
 	generatedAt: string;
 	/** True when the integrity report is selected but the viewer lacks audit_logs.view. */
 	auditLocked: boolean;
+	/** True when the client report is selected but the viewer lacks clients.view. */
+	clientLocked: boolean;
 	canGenerate: boolean;
 	filings: FilingsReport | null;
 	clientStats: ClientStatsReport | null;
@@ -76,6 +78,7 @@ export const load = (async ({ url, depends, locals: { supabase, safeGetSession }
 	const today = new Date();
 	const query = parseReportQuery(url.searchParams, today);
 	const auditLocked = query.report === 'integrity' && !hasPermission(perms, 'audit_logs.view');
+	const clientLocked = query.report === 'client' && !hasPermission(perms, 'clients.view');
 
 	const base: ReportsPageData = {
 		filters: {
@@ -96,12 +99,13 @@ export const load = (async ({ url, depends, locals: { supabase, safeGetSession }
 			year: 'numeric'
 		}),
 		auditLocked,
+		clientLocked,
 		canGenerate: hasPermission(perms, 'reports.generate'),
 		filings: null,
 		clientStats: null,
 		audit: null,
 		clientReport: null,
-		clientMissing: false,
+		clientMissing: query.report === 'client' && !query.client,
 		error: null
 	};
 
@@ -111,9 +115,7 @@ export const load = (async ({ url, depends, locals: { supabase, safeGetSession }
 		} else if (query.report === 'clients') {
 			base.clientStats = await fetchClientStatsReport(supabase);
 		} else if (query.report === 'client') {
-			if (!query.client) {
-				base.clientMissing = true;
-			} else {
+			if (!clientLocked && query.client) {
 				base.clientReport = await fetchClientReport(supabase, query.client, query.range);
 			}
 		} else if (!auditLocked) {

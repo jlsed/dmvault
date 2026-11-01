@@ -19,8 +19,12 @@ DMVault is configured to support two levels of testing:
 ## Existing Test Coverage
 
 Test coverage has grown well past the Foundation Phase — every feature module now has a
-colocated Vitest suite (server + browser environments), with 1000+ tests total (**1226 green
-across 99 files as of 2026-11-01**). File-integrity resolution added
+colocated Vitest suite (server + browser environments), with 1000+ tests total (**1279 green
+across 105 files as of 2026-11-01**). The /reports client picker expanded `server/queries/reports.test.ts`
+(parser + sanitized search) and added `api/reports/clients/server.test.ts` (401/503/403/sanitisation/
+short-term/no-store/500), `reports/page-state.test.ts` (`selectClient` URL contract), expanded
+`reports/page.server.test.ts` (client lock/missing/RPC orchestration), and the browser
+`ReportClientPicker.svelte.test.ts` (search/select/clear/error+retry). File-integrity resolution added
 `features/security/investigation.test.ts` (11 — chain damage, failed decryption, plaintext
 mismatch, ledger mismatch, ciphertext-only warning, consistent evidence, unrun checks, blob
 errors, backup verdict flags), expanded `features/security/types.test.ts` (12 — finding/backup

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { parseReportQuery } from './reports';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { parseReportClientOptions, parseReportQuery, searchReportClients } from './reports';
 
 // Fixed reference: 2026-08-14 UTC
 const TODAY = new Date(Date.UTC(2026, 7, 14, 12, 0, 0));
@@ -76,5 +77,95 @@ describe('parseReportQuery', () => {
 	it('defaults client to null when absent', () => {
 		const q = parseReportQuery(params({ report: 'client' }), TODAY);
 		expect(q.client).toBeNull();
+	});
+});
+
+const ACME = {
+	client_id: 'a0000000-0000-4000-8000-000000000003',
+	is_individual: false,
+	first_name: 'Ricardo',
+	middle_name: 'Tan',
+	last_name: 'Lim',
+	company_name: 'Acme Ventures Corp.',
+	tin: '123-456-789',
+	email: 'rlim@acmeventures.ph'
+};
+
+const JUAN = {
+	client_id: 'a0000000-0000-4000-8000-000000000001',
+	is_individual: true,
+	first_name: 'Juan',
+	middle_name: 'Mercado',
+	last_name: 'Dela Cruz',
+	company_name: null,
+	tin: null,
+	email: 'juan.delacruz@example.com'
+};
+
+function createMockSupabase(response: { data: unknown[] | null; error: unknown }) {
+	const chain: Record<string, ReturnType<typeof vi.fn>> = {};
+	for (const method of ['select', 'or', 'order', 'limit']) {
+		chain[method] = vi.fn().mockImplementation(() => chain);
+	}
+	chain.then = vi
+		.fn()
+		.mockImplementation((resolve) =>
+			Promise.resolve(resolve({ data: response.data, error: response.error }))
+		);
+
+	const from = vi.fn().mockReturnValue(chain);
+	const client = { schema: vi.fn().mockReturnValue({ from }) };
+	return { client: client as unknown as SupabaseClient, chain, from };
+}
+
+describe('parseReportClientOptions', () => {
+	it('sorts by display name and skips malformed rows', () => {
+		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		const options = parseReportClientOptions([JUAN, { client_id: 'not-a-uuid' }, ACME]);
+
+		expect(options.map((option) => option.client_id)).toEqual([ACME.client_id, JUAN.client_id]);
+		expect(warnSpy).toHaveBeenCalledOnce();
+	});
+
+	it('returns an empty list for empty input', () => {
+		expect(parseReportClientOptions([])).toEqual([]);
+	});
+});
+
+describe('searchReportClients', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('sanitizes the term and returns sorted options', async () => {
+		const { client, chain } = createMockSupabase({ data: [JUAN, ACME], error: null });
+
+		const result = await searchReportClients(client, 'acme,corp');
+
+		expect(result).toEqual({ clients: [ACME, JUAN], error: null });
+		expect(chain.or).toHaveBeenCalledWith(expect.stringContaining('%acme corp%'));
+		expect(chain.limit).toHaveBeenCalledWith(20);
+	});
+
+	it('short-circuits terms below the minimum length', async () => {
+		const { client, from } = createMockSupabase({ data: [ACME], error: null });
+
+		await expect(searchReportClients(client, 'a')).resolves.toEqual({
+			clients: [],
+			error: null
+		});
+		expect(from).not.toHaveBeenCalled();
+	});
+
+	it('returns a display error when the query fails', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { client } = createMockSupabase({ data: null, error: { message: 'boom' } });
+
+		await expect(searchReportClients(client, 'acme')).resolves.toEqual({
+			clients: [],
+			error: 'Could not load clients. Please try again.'
+		});
+		expect(errorSpy).toHaveBeenCalled();
 	});
 });

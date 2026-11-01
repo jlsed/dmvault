@@ -12,6 +12,7 @@
 	import ClientStatsReportView from '$lib/features/reports/components/ClientStatsReportView.svelte';
 	import ExportReportButton from '$lib/features/reports/components/ExportReportButton.svelte';
 	import FilingsReportView from '$lib/features/reports/components/FilingsReportView.svelte';
+	import ReportClientPicker from '$lib/features/reports/components/ReportClientPicker.svelte';
 	import ReportLockedCard from '$lib/features/reports/components/ReportLockedCard.svelte';
 	import ReportPeriodBar from '$lib/features/reports/components/ReportPeriodBar.svelte';
 	import ReportTypeSelector from '$lib/features/reports/components/ReportTypeSelector.svelte';
@@ -25,6 +26,7 @@
 	import { buildIntegrityCsv } from '$lib/features/reports/csv/integrity';
 	import {
 		REPORT_TYPE_META,
+		type ReportClientOption,
 		type ReportExportFormat,
 		type ReportType
 	} from '$lib/features/reports/types';
@@ -49,6 +51,8 @@
 	const baseFilename = $derived(
 		`${REPORT_TYPE_META[data.filters.report].pdfBaseName}_${data.periodLabel.replace(/[\s,–]/g, '_')}`
 	);
+
+	const selectedClient: ReportClientOption | null = $derived(data.clientReport?.client ?? null);
 
 	let exportForm = $state<HTMLFormElement | null>(null);
 	let exportFormat = $state<ReportExportFormat>('pdf');
@@ -107,6 +111,27 @@
 		onselect={(type: ReportType) => pageState.selectReport(type)}
 	/>
 
+	<!-- Client Report subject picker -->
+	{#if data.filters.report === 'client' && !data.clientLocked}
+		<div class="rounded-lg border border-border/80 bg-card">
+			<div class="flex flex-wrap items-center gap-2 p-3">
+				<span
+					class="inline-flex items-center gap-1.5 pr-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+				>
+					<IconUser class="size-4" />
+					Client
+				</span>
+				<div class="w-full sm:w-96">
+					<ReportClientPicker
+						selected={selectedClient}
+						selectedId={data.filters.client}
+						onSelect={(client) => pageState.selectClient(client?.client_id ?? null)}
+					/>
+				</div>
+			</div>
+		</div>
+	{/if}
+
 	<!-- Period presets + pickers -->
 	<ReportPeriodBar
 		preset={data.filters.preset}
@@ -140,6 +165,11 @@
 				</Empty.Content>
 			</Empty.Root>
 		</div>
+	{:else if data.filters.report === 'client' && data.clientLocked}
+		<ReportLockedCard
+			title="Restricted report"
+			description="The Client Report contains a specific client's application and billing data and requires the clients.view permission. Contact a System Administrator to request access."
+		/>
 	{:else if data.filters.report === 'integrity' && data.auditLocked}
 		<ReportLockedCard
 			title="Restricted report"
@@ -180,14 +210,12 @@
 					<Empty.Root class="py-16">
 						<Empty.Header>
 							<Empty.Media variant="icon"><IconUser /></Empty.Media>
-							<Empty.Title>Client report needs a client</Empty.Title>
+							<Empty.Title>Choose a client</Empty.Title>
 							<Empty.Description>
-								Open a client profile and click "Generate Report" to build that client's report.
+								Select a client from the picker above to generate their portfolio, billing, and
+								deadline report.
 							</Empty.Description>
 						</Empty.Header>
-						<Empty.Content>
-							<Button variant="outline" size="sm" href="/client">Back to Clients</Button>
-						</Empty.Content>
 					</Empty.Root>
 				</div>
 			{:else}

@@ -623,6 +623,23 @@ Other rune rules (from svelte-core-bestpractices):
 - Update URL with `replaceState`/`pushState` from `$app/navigation`
 - Do NOT parse `searchParams` in `+page.server.ts` load functions
 
+### Server-Search Pickers
+
+When the option set can outgrow the in-memory `EntityCombobox`, back the picker with a debounced
+endpoint instead of loading every row into the page:
+
+- `GET /api/reports/clients?q=` (`src/routes/api/reports/clients/+server.ts`) is the reference
+  implementation: session check, `verifyPermissions` (`503 ≠ 403`), both `reports.view` and
+  `clients.view`, `sanitizeSearchTerm` before the PostgREST `.or()` filter, and a hard result cap.
+- Responses are `cache-control: no-store`; the RLS-gated `api.client_profiles` view still scopes
+  the rows, so the permission check decides the error and RLS decides the data.
+- The client component (`ReportClientPicker.svelte`) debounces 300 ms, aborts stale requests with
+  an `AbortController`, renders loading/empty/error + Retry in the dropdown, and keeps a local
+  selected value so the choice survives the same-route navigation gap.
+- Keep the authoritative selection in the URL (`report=client&client=<uuid>`) and derive the
+  displayed client from the loaded report payload; that preserves archived/deep-linked clients the
+  active-client search cannot return.
+
 ## Root Account (Governance Authority)
 
 Designed 2026-09-17 — full spec in `memory-bank/rootAccount.md` (RC-1…RC-7

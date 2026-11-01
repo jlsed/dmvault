@@ -6,6 +6,11 @@ import { formatCurrency } from '$lib/utils/formatter';
 export const REPORT_TYPES = ['filings', 'clients', 'integrity', 'client'] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
+/** Minimum term length the client picker searches for. */
+export const REPORT_CLIENT_PICKER_MIN_TERM = 2;
+/** Maximum client rows returned by the picker search endpoint. */
+export const REPORT_CLIENT_PICKER_LIMIT = 20;
+
 export type ReportExportFormat = 'pdf' | 'csv';
 
 export const REPORT_TYPE_META: Record<
@@ -33,6 +38,23 @@ export const REPORT_TYPE_META: Record<
 		pdfBaseName: 'client_report'
 	}
 };
+
+/** Slim client row used by the /reports client picker (server search). */
+export const ReportClientOptionSchema = z.object({
+	client_id: z.uuid(),
+	is_individual: z.boolean(),
+	first_name: z.string(),
+	middle_name: z.string().nullable(),
+	last_name: z.string(),
+	company_name: z.string().nullable(),
+	tin: z.string().nullable(),
+	email: z.string().nullable()
+});
+export type ReportClientOption = z.infer<typeof ReportClientOptionSchema>;
+
+export const ReportClientSearchResponseSchema = z.object({
+	clients: z.array(ReportClientOptionSchema)
+});
 
 /** Shared categorical palette (matches the dashboard invention-type hues). */
 export const REPORT_CHART_COLORS = [
