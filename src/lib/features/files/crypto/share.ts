@@ -18,7 +18,7 @@ import {
 import { hexToBytes, initWasm } from './vault';
 import { logAudit } from '$lib/services/audit-client';
 import { notifyUser } from '$lib/services/notification-client';
-import { formatFullName, formatName } from '$lib/utils/formatter';
+import { formatDate, formatFullName, formatName } from '$lib/utils/formatter';
 
 /** Insert conflict returned when the target already holds a DEK grant. */
 export const SHARE_ALREADY_ACCESS_ERROR = 'This user already has access.';
@@ -289,11 +289,23 @@ export interface AccessEntry {
 	created_at: string;
 }
 
-/** Fetches the access list for a file (RLS: uploader / System Admin only). */
-export async function fetchAccessList(
+/** Resolved row rendered by the View Access dialog. */
+export interface AccessRow {
+	userId: string;
+	name: string;
+	role: string;
+	grantedAt: string;
+}
+
+/**
+ * Fetches the access list for a file with an explicit failure result (RLS:
+ * uploader / System Admin only). Prefer this over {@link fetchAccessList} when
+ * the UI needs to distinguish a failed query from an empty access list.
+ */
+export async function fetchAccessListResult(
 	supabase: SupabaseClient,
 	fileId: string
-): Promise<AccessEntry[]> {
+): Promise<CryptoResult<AccessEntry[]>> {
 	const { data, error } = await supabase
 		.schema('api')
 		.from('file_dek')
@@ -302,7 +314,41 @@ export async function fetchAccessList(
 		.order('created_at', { ascending: true });
 	if (error) {
 		console.error('Failed to fetch access list:', error);
-		return [];
+		return { success: false, error: 'Could not load access list. Try again.' };
 	}
-	return data ?? [];
+	return { success: true, data: data ?? [] };
+}
+
+/** Fetches the access list for a file (RLS: uploader / System Admin only). */
+export async function fetchAccessList(
+	supabase: SupabaseClient,
+	fileId: string
+): Promise<AccessEntry[]> {
+	const result = await fetchAccessListResult(supabase, fileId);
+	return result.success ? result.data : [];
+}
+
+/**
+ * Joins raw `file_dek` grants with the active key directory. Grants belonging
+ * to archived accounts (absent from `list_key_directory` and blocked by
+ * `has_file_dek` RLS) are omitted so only active key holders who can decrypt
+ * the file are listed.
+ */
+export function buildAccessRows(
+	access: readonly AccessEntry[],
+	directory: readonly KeyDirectoryEntry[]
+): AccessRow[] {
+	const byId = new Map<string, KeyDirectoryEntry>(directory.map((d) => [d.user_id, d]));
+	const rows: AccessRow[] = [];
+	for (const entry of access) {
+		const user = byId.get(entry.user_id);
+		if (!user) continue;
+		rows.push({
+			userId: entry.user_id,
+			name: formatFullName(user.first_name, user.middle_name, user.last_name) || 'Unknown user',
+			role: user.role,
+			grantedAt: formatDate(entry.created_at)
+		});
+	}
+	return rows;
 }

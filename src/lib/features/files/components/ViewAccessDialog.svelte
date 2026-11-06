@@ -1,12 +1,17 @@
 <script lang="ts">
 	import * as Dialog from '$lib/shadcn/components/ui/dialog';
 	import { Badge } from '$lib/shadcn/components/ui/badge';
+	import { Button } from '$lib/shadcn/components/ui/button';
 	import { Spinner } from '$lib/shadcn/components/ui/spinner';
 	import { IconUsers } from '@tabler/icons-svelte';
 	import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
-	import { formatDate, formatName } from '$lib/utils/formatter';
-	import type { ApplicationFile, KeyDirectoryEntry } from '../types';
-	import { fetchAccessList, fetchKeyDirectory, type AccessEntry } from '../crypto/share';
+	import type { ApplicationFile } from '../types';
+	import {
+		buildAccessRows,
+		fetchAccessListResult,
+		fetchKeyDirectoryResult,
+		type AccessRow
+	} from '../crypto/share';
 
 	interface Props {
 		open: boolean;
@@ -14,48 +19,61 @@
 		onClose: () => void;
 	}
 
-	interface AccessRow {
-		name: string;
-		role: string;
-		grantedAt: string;
-	}
-
 	let { open = $bindable(false), file, onClose }: Props = $props();
 
 	let loading = $state(false);
+	let errorMessage = $state<string | null>(null);
 	let rows = $state<AccessRow[] | null>(null);
+	let currentRequest = 0;
 
 	$effect(() => {
-		if (open && file && rows === null && !loading) {
-			loading = true;
-			void load(file.file_id).then((r) => {
-				rows = r;
-				loading = false;
-			});
-		}
-		if (!open) {
-			rows = null;
-			loading = false;
+		const fileId = open ? file?.file_id : undefined;
+		if (fileId) {
+			void load(fileId);
+		} else {
+			reset();
 		}
 	});
 
-	async function load(fileId: string): Promise<AccessRow[]> {
-		const supabase = createBrowserSupabaseClient();
-		const [access, directory] = await Promise.all([
-			fetchAccessList(supabase, fileId),
-			fetchKeyDirectory(supabase)
-		]);
-		const byId = new Map<string, KeyDirectoryEntry>(directory.map((d) => [d.user_id, d]));
-		return access.map((entry: AccessEntry) => {
-			const user = byId.get(entry.user_id);
-			return {
-				name: user
-					? formatName(user.first_name ?? '', user.middle_name, user.last_name ?? '')
-					: 'Unknown user',
-				role: user?.role ?? 'N/A',
-				grantedAt: formatDate(entry.created_at)
-			};
-		});
+	function reset(): void {
+		currentRequest++;
+		rows = null;
+		errorMessage = null;
+		loading = false;
+	}
+
+	async function load(fileId: string): Promise<void> {
+		const request = ++currentRequest;
+		loading = true;
+		errorMessage = null;
+		rows = null;
+
+		try {
+			const supabase = createBrowserSupabaseClient();
+			const [access, directory] = await Promise.all([
+				fetchAccessListResult(supabase, fileId),
+				fetchKeyDirectoryResult(supabase)
+			]);
+			if (request !== currentRequest) return;
+
+			if (!access.success) {
+				errorMessage = access.error;
+				loading = false;
+				return;
+			}
+			if (!directory.success) {
+				errorMessage = directory.error;
+				loading = false;
+				return;
+			}
+
+			rows = buildAccessRows(access.data, directory.data);
+			loading = false;
+		} catch {
+			if (request !== currentRequest) return;
+			errorMessage = 'Could not load access list. Try again.';
+			loading = false;
+		}
 	}
 
 	function handleOpenChange(isOpen: boolean): void {
@@ -78,7 +96,27 @@
 		</Dialog.Header>
 
 		<div class="mt-2">
-			{#if loading || rows === null}
+			{#if loading}
+				<div class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+					<Spinner class="size-4" /> Loading access list…
+				</div>
+			{:else if errorMessage}
+				<div
+					class="flex items-center justify-between gap-2 rounded-2xl bg-destructive/10 px-3 py-2 text-xs text-destructive"
+				>
+					<span>{errorMessage}</span>
+					{#if file}
+						<Button
+							type="button"
+							variant="outline"
+							size="xs"
+							onclick={() => file && void load(file.file_id)}
+						>
+							Retry
+						</Button>
+					{/if}
+				</div>
+			{:else if rows === null}
 				<div class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
 					<Spinner class="size-4" /> Loading access list…
 				</div>
@@ -86,7 +124,7 @@
 				<p class="py-4 text-sm text-muted-foreground">No one has access to this file.</p>
 			{:else}
 				<ul class="max-h-64 space-y-1 overflow-y-auto rounded-md border p-2">
-					{#each rows as row (row.name + row.grantedAt)}
+					{#each rows as row (row.userId)}
 						<li class="flex items-center gap-2 px-1 py-1 text-sm">
 							<span class="truncate">{row.name}</span>
 							<Badge variant="secondary" class="ml-auto shrink-0 text-xs">{row.role}</Badge>

@@ -23,6 +23,9 @@ vi.mock('$lib/services/audit-client', () => ({ logAudit }));
 vi.mock('$lib/services/notification-client', () => ({ notifyUser }));
 
 import {
+	buildAccessRows,
+	fetchAccessList,
+	fetchAccessListResult,
 	fetchFileShareAccess,
 	fetchKeyDirectory,
 	fetchKeyDirectoryResult,
@@ -370,6 +373,17 @@ describe('directory + access lookups', () => {
 		return { client, rpc };
 	}
 
+	function makeAccessListSupabase(result: { data?: unknown; error?: { message: string } | null }) {
+		const order = vi
+			.fn()
+			.mockResolvedValue({ data: result.data ?? null, error: result.error ?? null });
+		const eq = vi.fn().mockReturnValue({ order });
+		const select = vi.fn().mockReturnValue({ eq });
+		const from = vi.fn().mockReturnValue({ select });
+		const client = { schema: vi.fn().mockReturnValue({ from }) } as unknown as SupabaseClient;
+		return { client, from, select, eq, order };
+	}
+
 	it('distinguishes a failed key directory RPC from an empty directory', async () => {
 		const { client } = makeLookupSupabase({ error: { message: 'boom' } });
 
@@ -378,6 +392,59 @@ describe('directory + access lookups', () => {
 			error: 'Could not load recipients. Try again.'
 		});
 		await expect(fetchKeyDirectory(client)).resolves.toEqual([]);
+	});
+
+	it('distinguishes a failed access-list query from an empty access list', async () => {
+		const { client } = makeAccessListSupabase({ error: { message: 'rls' } });
+
+		await expect(fetchAccessListResult(client, FILE_ID)).resolves.toEqual({
+			success: false,
+			error: 'Could not load access list. Try again.'
+		});
+		await expect(fetchAccessList(client, FILE_ID)).resolves.toEqual([]);
+	});
+
+	it('builds access rows with full names and unique user ids while omitting archived users', () => {
+		const jaycee: KeyDirectoryEntry = {
+			user_id: ACTOR_ID,
+			public_key: 'pk-jaycee',
+			first_name: 'Jaycee Mark',
+			middle_name: null,
+			last_name: 'Ong',
+			role: 'System Admin'
+		};
+		const john: KeyDirectoryEntry = {
+			user_id: TARGET_ID,
+			public_key: 'pk-john',
+			first_name: 'John Mark',
+			middle_name: null,
+			last_name: 'Ong',
+			role: 'Copyright Team'
+		};
+
+		const rows = buildAccessRows(
+			[
+				{ user_id: ACTOR_ID, created_at: '2026-11-06T10:39:21Z' },
+				{ user_id: TARGET_ID, created_at: '2026-11-06T10:39:21Z' },
+				{ user_id: '99999999-9999-4999-8999-999999999999', created_at: '2026-11-06T10:39:21Z' }
+			],
+			[jaycee, john]
+		);
+
+		expect(rows).toEqual([
+			{
+				userId: ACTOR_ID,
+				name: 'Jaycee Mark Ong',
+				role: 'System Admin',
+				grantedAt: 'Nov 6, 2026'
+			},
+			{
+				userId: TARGET_ID,
+				name: 'John Mark Ong',
+				role: 'Copyright Team',
+				grantedAt: 'Nov 6, 2026'
+			}
+		]);
 	});
 
 	it('groups existing grants by file id', async () => {
