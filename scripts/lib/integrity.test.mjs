@@ -12,7 +12,9 @@ import {
 	buildScanAlertSubject,
 	buildScanAlertEmailHtml,
 	buildScanAlertEmailText,
-	emptyScanCounts
+	emptyScanCounts,
+	SCAN_RESULT_COLUMNS,
+	toScanResultRow
 } from './integrity.mjs';
 
 describe('sha256Hex', () => {
@@ -381,5 +383,42 @@ describe('planFindingMutations', () => {
 			'Automatically resolved 1 file integrity finding after a verified scan.'
 		);
 		expect(buildAutoResolutionDetails(3)).toContain('3 file integrity findings');
+	});
+});
+
+describe('toScanResultRow', () => {
+	const result = {
+		file_id: '11111111-1111-4111-8111-111111111111',
+		application_id: '33333333-3333-4333-8333-333333333333',
+		file_name: 'deed.pdf',
+		storage_path: 'app/deed.pdf.enc',
+		version: 2,
+		expected_hash: 'aa',
+		actual_hash: 'bb',
+		status: 'mismatch',
+		size_bytes: 1024,
+		error_message: null
+	};
+
+	it('drops fields that are not scan-result columns (e.g. application_id)', () => {
+		const row = toScanResultRow(result, 'scan-1');
+		expect(row).not.toHaveProperty('application_id');
+		expect(Object.keys(row).sort()).toEqual([...SCAN_RESULT_COLUMNS].sort());
+	});
+
+	it('stamps the scan id and keeps result values', () => {
+		expect(toScanResultRow(result, 'scan-1')).toMatchObject({
+			scan_id: 'scan-1',
+			file_id: result.file_id,
+			version: 2,
+			status: 'mismatch',
+			size_bytes: 1024
+		});
+	});
+
+	it('nulls missing optional fields', () => {
+		const row = toScanResultRow({ file_name: 'x', storage_path: 'p', status: 'missing' }, 's');
+		expect(row.actual_hash).toBeNull();
+		expect(row.file_id).toBeNull();
 	});
 });

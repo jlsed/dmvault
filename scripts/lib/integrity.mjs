@@ -65,6 +65,34 @@ export function summarizeResults(results) {
 	return counts;
 }
 
+/** Writable columns of api.file_integrity_scan_results (result_id/created_at are defaulted). */
+export const SCAN_RESULT_COLUMNS = [
+	'scan_id',
+	'file_id',
+	'file_name',
+	'storage_path',
+	'version',
+	'expected_hash',
+	'actual_hash',
+	'status',
+	'size_bytes',
+	'error_message'
+];
+
+/**
+ * Projects a per-file scan result onto the scan-results table columns.
+ * Results carry extra fields (e.g. application_id for the findings queue)
+ * that PostgREST would reject as unknown columns.
+ */
+export function toScanResultRow(result, scanId) {
+	const row = {};
+	for (const column of SCAN_RESULT_COLUMNS) {
+		if (column === 'scan_id') row.scan_id = scanId;
+		else row[column] = result[column] ?? null;
+	}
+	return row;
+}
+
 /** Results that represent real trouble (baseline-less files are NOT findings). */
 export function findingsOf(results) {
 	return results.filter(

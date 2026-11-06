@@ -34,6 +34,7 @@ import {
 	SCAN_CONCURRENCY,
 	classifyFileStatus,
 	summarizeResults,
+	toScanResultRow,
 	findingsOf,
 	sha256Hex,
 	planFindingMutations,
@@ -244,7 +245,7 @@ async function runScan(supabase) {
 			for (let i = 0; i < results.length; i += RESULT_BATCH_SIZE) {
 				const batch = results
 					.slice(i, i + RESULT_BATCH_SIZE)
-					.map((r) => ({ ...r, scan_id: scanId }));
+					.map((r) => toScanResultRow(r, scanId));
 				const { error } = await supabase
 					.schema('api')
 					.from('file_integrity_scan_results')
