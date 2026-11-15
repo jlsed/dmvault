@@ -22,7 +22,12 @@ import {
 	type FileMetadata,
 	type KeyDirectoryEntry
 } from '../types';
-import { fileSizeLimitError } from '../vault';
+import {
+	fileNotAllowedError,
+	fileSizeLimitError,
+	isAllowedFileMetadata,
+	validateVaultFileBytes
+} from '../vault';
 import { hexToBytes, initWasm } from './vault';
 import { toBinaryCiphertext } from './ciphertext';
 import { logAudit } from '$lib/services/audit-client';
@@ -66,7 +71,11 @@ export async function uploadEncryptedFile(params: {
 	category?: FileCategory;
 }): Promise<CryptoResult<string>> {
 	const { supabase, applicationId, file, recipients, uploaderId, category } = params;
-	// Size gate first: reject before the file bytes are buffered into WASM.
+	// Type & size gates first: reject disallowed extensions/MIMEs and oversize
+	// files before any bytes are buffered into WASM memory.
+	if (!isAllowedFileMetadata(file)) {
+		return { success: false, error: fileNotAllowedError(file.name) };
+	}
 	if (file.size > MAX_FILE_SIZE_BYTES) {
 		return { success: false, error: fileSizeLimitError() };
 	}
@@ -74,6 +83,10 @@ export async function uploadEncryptedFile(params: {
 		await initWasm();
 		const fileId = crypto.randomUUID();
 		const data = new Uint8Array(await file.arrayBuffer());
+		const contentError = validateVaultFileBytes(data, file.name, file.type);
+		if (contentError) {
+			return { success: false, error: contentError };
+		}
 
 		const enc = wasm.encrypt_file_multi(
 			data,
@@ -156,13 +169,21 @@ export async function uploadRevision(params: {
 	uploaderId: string;
 }): Promise<CryptoResult<number>> {
 	const { supabase, file, newFile, myDek, uploaderId } = params;
-	// Size gate first: reject before the file bytes are buffered into WASM.
+	// Type & size gates first: reject disallowed extensions/MIMEs and oversize
+	// files before any bytes are buffered into WASM memory.
+	if (!isAllowedFileMetadata(newFile)) {
+		return { success: false, error: fileNotAllowedError(newFile.name) };
+	}
 	if (newFile.size > MAX_FILE_SIZE_BYTES) {
 		return { success: false, error: fileSizeLimitError() };
 	}
 	try {
 		await initWasm();
 		const data = new Uint8Array(await newFile.arrayBuffer());
+		const contentError = validateVaultFileBytes(data, newFile.name, newFile.type);
+		if (contentError) {
+			return { success: false, error: contentError };
+		}
 
 		const enc = wasm.encrypt_file_in_vault({
 			file_data: data,

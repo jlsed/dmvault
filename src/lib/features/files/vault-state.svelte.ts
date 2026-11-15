@@ -17,7 +17,9 @@ import { DEFAULT_VAULT_SORT, FILE_CATEGORIES, MAX_FILE_SIZE_BYTES } from './type
 import { filesRealtimeTopic, VaultFileEventBroadcastSchema } from './types';
 import {
 	buildUploadNotificationMessage,
+	fileNotAllowedError,
 	fileSizeLimitError,
+	isAllowedFileMetadata,
 	resolveTeamNotificationRecipients,
 	resolveTeamRecipients
 } from './vault';
@@ -233,14 +235,26 @@ export class VaultWorkspaceState {
 		const files = [...fileList];
 		if (files.length === 0) return;
 
-		// Size gate first: oversize files surface as immediate error tasks and
-		// never enter the encryption queue (their bytes are buffered whole in
-		// WASM memory, so the rejection must precede any read).
+		// Type & size gates first: disallowed or oversize files surface as
+		// immediate error tasks and never enter the encryption queue (their
+		// bytes are buffered whole in WASM memory, so the rejection must
+		// precede any read).
 		const accepted: File[] = [];
-		const rejectedTasks: VaultUploadTask[] = [];
+		const disallowedTasks: VaultUploadTask[] = [];
+		const oversizeTasks: VaultUploadTask[] = [];
 		for (const file of files) {
-			if (file.size > MAX_FILE_SIZE_BYTES) {
-				rejectedTasks.push({
+			if (!isAllowedFileMetadata(file)) {
+				disallowedTasks.push({
+					id: crypto.randomUUID(),
+					applicationId: app.application_id,
+					applicationTitle: app.title_of_invention,
+					fileName: file.name,
+					size: file.size,
+					status: 'error',
+					error: fileNotAllowedError(file.name)
+				});
+			} else if (file.size > MAX_FILE_SIZE_BYTES) {
+				oversizeTasks.push({
 					id: crypto.randomUUID(),
 					applicationId: app.application_id,
 					applicationTitle: app.title_of_invention,
@@ -262,14 +276,21 @@ export class VaultWorkspaceState {
 			size: file.size,
 			status: 'encrypting'
 		}));
-		this.uploads = [...this.uploads, ...rejectedTasks, ...tasks];
+		this.uploads = [...this.uploads, ...disallowedTasks, ...oversizeTasks, ...tasks];
 
-		if (rejectedTasks.length > 0) {
+		if (disallowedTasks.length > 0) {
+			toast.error(
+				disallowedTasks.length === 1
+					? fileNotAllowedError(disallowedTasks[0].fileName)
+					: `${disallowedTasks.length} files are not allowed to be uploaded.`
+			);
+		}
+		if (oversizeTasks.length > 0) {
 			const limit = formatBytes(MAX_FILE_SIZE_BYTES);
 			toast.error(
-				rejectedTasks.length === 1
-					? `"${rejectedTasks[0].fileName}" exceeds the ${limit} size limit.`
-					: `${rejectedTasks.length} files exceed the ${limit} size limit.`
+				oversizeTasks.length === 1
+					? `"${oversizeTasks[0].fileName}" exceeds the ${limit} size limit.`
+					: `${oversizeTasks.length} files exceed the ${limit} size limit.`
 			);
 		}
 		if (accepted.length === 0) return;
@@ -435,6 +456,10 @@ export class VaultWorkspaceState {
 
 	/** `droppedFile` pre-fills the dialog when a revision was drag-dropped on a row. */
 	openRevision(file: ApplicationFile, droppedFile: File | null = null): void {
+		if (droppedFile && !isAllowedFileMetadata(droppedFile)) {
+			toast.error(fileNotAllowedError(droppedFile.name));
+			return;
+		}
 		this.revisionFile = file;
 		this.revisionDroppedFile = droppedFile;
 		this.revisionOpen = true;

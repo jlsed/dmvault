@@ -5,7 +5,12 @@
  * Svelte, Supabase, or WASM.
  */
 import { formatBytes } from '$lib/utils/formatter';
-import { MAX_FILE_SIZE_BYTES } from './types';
+import { containsMarkup } from '$lib/utils/input-injection';
+import {
+	ALLOWED_FILE_EXTENSIONS,
+	ALLOWED_FILE_MIME_TYPES,
+	MAX_FILE_SIZE_BYTES
+} from './types';
 import type {
 	ApplicationFile,
 	ClientVaultApplication,
@@ -209,6 +214,149 @@ export function buildUploadNotificationMessage(
 /** Standard rejection message for oversize uploads (checked pre-encryption). */
 export function fileSizeLimitError(): string {
 	return `File exceeds the ${formatBytes(MAX_FILE_SIZE_BYTES)} size limit.`;
+}
+
+/** Standard rejection message for disallowed or XSS-bearing file uploads. */
+export function fileNotAllowedError(fileName?: string): string {
+	return fileName
+		? `"${fileName}" is not allowed to be uploaded.`
+		: 'This file type is not allowed to be uploaded.';
+}
+
+const ALLOWED_EXTENSION_SET: ReadonlySet<string> = new Set(ALLOWED_FILE_EXTENSIONS);
+const ALLOWED_MIME_SET: ReadonlySet<string> = new Set(ALLOWED_FILE_MIME_TYPES);
+
+/** Extracts the lowercase file extension (without the dot), or empty string if none. */
+export function extractFileExtension(fileName: string): string {
+	const trimmed = fileName.trim();
+	const dot = trimmed.lastIndexOf('.');
+	if (dot <= 0 || dot === trimmed.length - 1) return '';
+	return trimmed.slice(dot + 1).toLowerCase();
+}
+
+/**
+ * Synchronous metadata gate for vault uploads: rejects markup in filenames,
+ * unapproved extensions (.svg, .html, .js, .xml, etc.), and disallowed MIME types.
+ */
+export function isAllowedFileMetadata(file: { name: string; type?: string }): boolean {
+	if (!file.name || containsMarkup(file.name)) return false;
+	const ext = extractFileExtension(file.name);
+	if (!ext || !ALLOWED_EXTENSION_SET.has(ext)) return false;
+
+	const rawMime = (file.type ?? '').split(';')[0].trim().toLowerCase();
+	if (rawMime && !ALLOWED_MIME_SET.has(rawMime)) return false;
+
+	return true;
+}
+
+const ACTIVE_CONTENT_PATTERNS: ReadonlyArray<RegExp> = [
+	/<(?:!doctype\s+html|html|head|body|script|svg|iframe|frame|frameset|object|embed|applet|meta|link|style|base|form)\b/i,
+	/<\?xml\b/i,
+	/javascript\s*:/i,
+	/vbscript\s*:/i,
+	/data\s*:\s*(?:text\/html|image\/svg\+xml)/i,
+	/\bon[a-z]{2,}\s*=/i
+];
+
+function startsWithBytes(bytes: Uint8Array, prefix: readonly number[], offset = 0): boolean {
+	if (bytes.length < offset + prefix.length) return false;
+	for (let i = 0; i < prefix.length; i++) {
+		if (bytes[offset + i] !== prefix[i]) return false;
+	}
+	return true;
+}
+
+/**
+ * Inspects the leading 8 KiB of a file for HTML, SVG, XML, `<script>`, or
+ * inline event-handler payloads (catches polyglots and renamed `.svg`/`.html`).
+ */
+export function hasActiveContentSignature(bytes: Uint8Array): boolean {
+	if (bytes.length === 0) return false;
+	const sample = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, 8192));
+	return ACTIVE_CONTENT_PATTERNS.some((pattern) => pattern.test(sample));
+}
+
+/**
+ * Verifies that binary document/image formats start with their expected magic
+ * bytes so an attacker cannot rename an HTML/SVG/script file to `.pdf` or `.png`.
+ */
+export function matchesFileMagicBytes(bytes: Uint8Array, extension: string): boolean {
+	const ext = extension.toLowerCase();
+	switch (ext) {
+		case 'pdf':
+			return startsWithBytes(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d]); // %PDF-
+		case 'png':
+			return startsWithBytes(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+		case 'jpg':
+		case 'jpeg':
+			return startsWithBytes(bytes, [0xff, 0xd8, 0xff]);
+		case 'gif':
+			return (
+				startsWithBytes(bytes, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || // GIF87a
+				startsWithBytes(bytes, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]) // GIF89a
+			);
+		case 'webp':
+			return (
+				startsWithBytes(bytes, [0x52, 0x49, 0x46, 0x46], 0) && // RIFF
+				startsWithBytes(bytes, [0x57, 0x45, 0x42, 0x50], 8) // WEBP
+			);
+		case 'bmp':
+			return startsWithBytes(bytes, [0x42, 0x4d]); // BM
+		case 'tif':
+		case 'tiff':
+			return (
+				startsWithBytes(bytes, [0x49, 0x49, 0x2a, 0x00]) ||
+				startsWithBytes(bytes, [0x4d, 0x4d, 0x00, 0x2a])
+			);
+		case 'zip':
+		case 'docx':
+		case 'xlsx':
+		case 'pptx':
+		case 'odt':
+		case 'ods':
+			return (
+				startsWithBytes(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
+				startsWithBytes(bytes, [0x50, 0x4b, 0x05, 0x06]) ||
+				startsWithBytes(bytes, [0x50, 0x4b, 0x07, 0x08])
+			);
+		case 'doc':
+		case 'xls':
+		case 'ppt':
+			return startsWithBytes(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+		case 'rtf':
+			return startsWithBytes(bytes, [0x7b, 0x5c, 0x72, 0x74, 0x66]); // {\rtf
+		case 'txt':
+		case 'csv': {
+			const limit = Math.min(bytes.length, 8192);
+			for (let i = 0; i < limit; i++) {
+				if (bytes[i] === 0x00) return false;
+			}
+			return true;
+		}
+		default:
+			return false;
+	}
+}
+
+/**
+ * Full pre-encryption validation for vault files: checks filename/extension/MIME
+ * allowlists, rejects active XSS/HTML/SVG content signatures, and verifies
+ * magic bytes for binary formats. Returns an error message when rejected, or
+ * `null` when the file is safe to encrypt and upload.
+ */
+export function validateVaultFileBytes(
+	bytes: Uint8Array,
+	fileName: string,
+	mimeType?: string
+): string | null {
+	if (!isAllowedFileMetadata({ name: fileName, type: mimeType })) {
+		return fileNotAllowedError(fileName);
+	}
+	const ext = extractFileExtension(fileName);
+	if (hasActiveContentSignature(bytes) || !matchesFileMagicBytes(bytes, ext)) {
+		return fileNotAllowedError(fileName);
+	}
+	return null;
 }
 
 /** One row of the side-by-side version metadata diff. */

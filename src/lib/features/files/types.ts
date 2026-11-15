@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { APPLICATION_STATUS } from '$lib/features/applications/types';
+import { containsMarkup } from '$lib/utils/input-injection';
 
 /** Mirrors `private.file_category` (document classification per file). */
 export const FILE_CATEGORIES = [
@@ -197,6 +198,75 @@ export interface DekEntryInput {
 	ephemeral_public_key: string;
 }
 
+/**
+ * Strict allowlist of file extensions accepted by the application vault.
+ * Excludes active/scriptable formats (.svg, .html, .htm, .xhtml, .xml, .js,
+ * .mjs, .swf, .mht, executables) to prevent XSS via uploaded documents.
+ */
+export const ALLOWED_FILE_EXTENSIONS = [
+	'pdf',
+	'doc',
+	'docx',
+	'xls',
+	'xlsx',
+	'ppt',
+	'pptx',
+	'txt',
+	'rtf',
+	'csv',
+	'odt',
+	'ods',
+	'png',
+	'jpg',
+	'jpeg',
+	'gif',
+	'tif',
+	'tiff',
+	'bmp',
+	'webp',
+	'zip'
+] as const;
+
+export type AllowedFileExtension = (typeof ALLOWED_FILE_EXTENSIONS)[number];
+
+/** HTML `<input type="file" accept="...">` attribute derived from the allowlist. */
+export const FILE_ACCEPT_ATTR = ALLOWED_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(',');
+
+/**
+ * Allowed MIME types for vault uploads. Browsers may report an empty string or
+ * `application/octet-stream` for some office/archive extensions, which is
+ * accepted only when the file extension and magic bytes also pass validation.
+ */
+export const ALLOWED_FILE_MIME_TYPES = [
+	'application/pdf',
+	'application/msword',
+	'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	'application/vnd.ms-excel',
+	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	'application/vnd.ms-powerpoint',
+	'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+	'text/plain',
+	'application/rtf',
+	'text/rtf',
+	'text/csv',
+	'application/csv',
+	'application/vnd.oasis.opendocument.text',
+	'application/vnd.oasis.opendocument.spreadsheet',
+	'image/png',
+	'image/jpeg',
+	'image/jpg',
+	'image/gif',
+	'image/tiff',
+	'image/bmp',
+	'image/x-ms-bmp',
+	'image/webp',
+	'application/zip',
+	'application/x-zip-compressed',
+	'application/octet-stream'
+] as const;
+
+const ALLOWED_EXTENSION_SET: ReadonlySet<string> = new Set(ALLOWED_FILE_EXTENSIONS);
+
 /** Strict whitelist for the rename/metadata-update action. */
 export const UpdateFileMetadataSchema = z.object({
 	file_name: z
@@ -204,6 +274,17 @@ export const UpdateFileMetadataSchema = z.object({
 		.trim()
 		.min(1, 'File name is required.')
 		.max(255, 'File name must be 255 characters or fewer.')
+		.refine((name) => !containsMarkup(name), {
+			message: 'File name cannot contain HTML or script tags.'
+		})
+		.refine(
+			(name) => {
+				const dot = name.lastIndexOf('.');
+				if (dot <= 0 || dot === name.length - 1) return false;
+				return ALLOWED_EXTENSION_SET.has(name.slice(dot + 1).toLowerCase());
+			},
+			{ message: 'This file type is not allowed.' }
+		)
 });
 
 export type UpdateFileMetadataPayload = z.infer<typeof UpdateFileMetadataSchema>;

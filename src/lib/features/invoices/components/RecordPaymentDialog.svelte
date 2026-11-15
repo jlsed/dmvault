@@ -5,8 +5,17 @@
 	import { Input } from '$lib/shadcn/components/ui/input';
 	import { Label } from '$lib/shadcn/components/ui/label';
 	import { Textarea } from '$lib/shadcn/components/ui/textarea';
+	import { toast } from 'svelte-sonner';
 	import { formatCurrency, formatDate } from '$lib/utils/formatter';
-	import { EWT_RATES, PAYMENT_METHODS, computeEwtAmount, type PaymentMethod } from '../payments';
+	import { fileNotAllowedError } from '$lib/features/files/vault';
+	import {
+		EWT_RATES,
+		PAYMENT_METHODS,
+		PROOF_FILE_ACCEPT,
+		computeEwtAmount,
+		isAllowedProofFileMetadata,
+		type PaymentMethod
+	} from '../payments';
 
 	/** Everything the parent needs to persist a payment (proof file included). */
 	export interface PaymentFormValues {
@@ -70,6 +79,17 @@
 			if (fileInputEl) fileInputEl.value = '';
 		}
 	});
+
+	function handleProofChange(e: Event & { currentTarget: HTMLInputElement }) {
+		const selected = e.currentTarget.files?.[0] ?? null;
+		if (selected && !isAllowedProofFileMetadata(selected)) {
+			e.currentTarget.value = '';
+			proofFile = null;
+			toast.error(fileNotAllowedError(selected.name));
+			return;
+		}
+		proofFile = selected;
+	}
 
 	function handleSubmit() {
 		onSubmit({
@@ -163,11 +183,9 @@
 				<Input
 					id="payment-proof"
 					type="file"
-					accept="image/*"
+					accept={PROOF_FILE_ACCEPT}
 					bind:ref={fileInputEl}
-					onchange={(e) => {
-						proofFile = e.currentTarget.files?.[0] ?? null;
-					}}
+					onchange={handleProofChange}
 				/>
 			</div>
 		</div>

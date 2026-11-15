@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UserSecretSchema } from './types';
+import { UpdateFileMetadataSchema, UserSecretSchema } from './types';
 
 const completeUserSecret = {
 	user_id: 'd8b5980f-4ac4-4ad8-8bf5-5a92e50b5381',
@@ -31,5 +31,23 @@ describe('UserSecretSchema', () => {
 				recovery_salt: null
 			}).success
 		).toBe(false);
+	});
+});
+
+describe('UpdateFileMetadataSchema', () => {
+	it('accepts safe filenames with allowlisted extensions', () => {
+		expect(UpdateFileMetadataSchema.safeParse({ file_name: 'Specification_v2.pdf' }).success).toBe(
+			true
+		);
+		expect(UpdateFileMetadataSchema.safeParse({ file_name: 'Drawing 1.png' }).success).toBe(true);
+	});
+
+	it('rejects HTML/script markup or disallowed extensions on rename', () => {
+		expect(
+			UpdateFileMetadataSchema.safeParse({ file_name: '<script>alert(1)</script>.pdf' }).success
+		).toBe(false);
+		expect(UpdateFileMetadataSchema.safeParse({ file_name: 'payload.svg' }).success).toBe(false);
+		expect(UpdateFileMetadataSchema.safeParse({ file_name: 'payload.html' }).success).toBe(false);
+		expect(UpdateFileMetadataSchema.safeParse({ file_name: 'no-extension' }).success).toBe(false);
 	});
 });

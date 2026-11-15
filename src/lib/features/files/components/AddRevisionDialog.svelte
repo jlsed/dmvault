@@ -10,7 +10,8 @@
 	import { IconHistory } from '@tabler/icons-svelte';
 	import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
 	import { formatBytes } from '$lib/utils/formatter';
-	import type { ApplicationFile, FileDek } from '../types';
+	import { FILE_ACCEPT_ATTR, type ApplicationFile, type FileDek } from '../types';
+	import { fileNotAllowedError, isAllowedFileMetadata } from '../vault';
 	import { uploadRevision } from '../crypto/upload';
 
 	interface Props {
@@ -53,7 +54,17 @@
 
 	function handleFileChange(event: Event): void {
 		const input = event.currentTarget as HTMLInputElement;
-		newFile = input.files?.[0] ?? null;
+		const selected = input.files?.[0] ?? null;
+		errorMessage = null;
+		if (selected && !isAllowedFileMetadata(selected)) {
+			input.value = '';
+			newFile = null;
+			const msg = fileNotAllowedError(selected.name);
+			errorMessage = msg;
+			toast.error(msg);
+			return;
+		}
+		newFile = selected;
 	}
 
 	async function submit(): Promise<void> {
@@ -76,6 +87,7 @@
 			handleOpenChange(false);
 		} else {
 			errorMessage = result.error;
+			toast.error(result.error);
 		}
 	}
 </script>
@@ -97,7 +109,13 @@
 		<div class="mt-2 space-y-4">
 			<div class="space-y-2">
 				<Label for="revision-file">New version</Label>
-				<Input id="revision-file" type="file" disabled={uploading} onchange={handleFileChange} />
+				<Input
+					id="revision-file"
+					type="file"
+					accept={FILE_ACCEPT_ATTR}
+					disabled={uploading}
+					onchange={handleFileChange}
+				/>
 				{#if newFile}
 					<p class="text-xs text-muted-foreground">
 						{newFile.name} · {formatBytes(newFile.size)} → v{(file?.current_version ?? 1) + 1}

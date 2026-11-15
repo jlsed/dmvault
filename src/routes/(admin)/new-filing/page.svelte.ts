@@ -30,6 +30,7 @@ import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
 import { fetchKeyDirectory } from '$lib/features/files/crypto/share';
 import { uploadEncryptedFile } from '$lib/features/files/crypto/upload';
 import { MAX_FILES_PER_INTAKE, MAX_FILE_SIZE_BYTES } from '$lib/features/files/types';
+import { fileNotAllowedError, isAllowedFileMetadata } from '$lib/features/files/vault';
 import { formatBytes } from '$lib/utils/formatter';
 
 const SAVE_DEBOUNCE_MS = 800;
@@ -111,8 +112,10 @@ export class FormsPageState {
 
 	addFiles(fileList: Iterable<File>): void {
 		const incoming = Array.from(fileList);
-		const oversize = incoming.filter((file) => file.size > MAX_FILE_SIZE_BYTES);
-		const accepted = incoming.filter((file) => file.size <= MAX_FILE_SIZE_BYTES);
+		const disallowed = incoming.filter((file) => !isAllowedFileMetadata(file));
+		const allowed = incoming.filter((file) => isAllowedFileMetadata(file));
+		const oversize = allowed.filter((file) => file.size > MAX_FILE_SIZE_BYTES);
+		const accepted = allowed.filter((file) => file.size <= MAX_FILE_SIZE_BYTES);
 
 		// Only stage up to the per-intake cap; the rest are dropped with a warning.
 		const room = MAX_FILES_PER_INTAKE - this.files.length;
@@ -128,6 +131,13 @@ export class FormsPageState {
 		];
 		if (this.files.length > 0) this.skipFiles = false;
 
+		if (disallowed.length > 0) {
+			toast.error(
+				disallowed.length === 1
+					? fileNotAllowedError(disallowed[0].name)
+					: `${disallowed.length} file(s) are not allowed to be uploaded.`
+			);
+		}
 		if (oversize.length > 0) {
 			toast.error(
 				oversize.length === 1

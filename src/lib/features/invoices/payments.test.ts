@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeEwtAmount, isProofPathForInvoice, RecordPaymentSchema } from './payments';
+import {
+	computeEwtAmount,
+	isAllowedProofFileMetadata,
+	isProofPathForInvoice,
+	RecordPaymentSchema,
+	validateProofFileBytes
+} from './payments';
 import {
 	getAgingAlertDays,
 	getInvoiceDisplayNumber,
@@ -148,9 +154,35 @@ describe('isProofPathForInvoice', () => {
 		).toBe(false);
 	});
 
-	it('rejects malformed paths', () => {
+	it('rejects malformed paths and non-raster extensions like .svg or .html', () => {
 		expect(isProofPathForInvoice('receipts/x.png', INVOICE_ID)).toBe(false);
 		expect(isProofPathForInvoice(`${INVOICE_ID}/../etc/passwd`, INVOICE_ID)).toBe(false);
+		expect(
+			isProofPathForInvoice(`${INVOICE_ID}/33333333-3333-4333-8333-333333333333.svg`, INVOICE_ID)
+		).toBe(false);
+		expect(
+			isProofPathForInvoice(`${INVOICE_ID}/33333333-3333-4333-8333-333333333333.html`, INVOICE_ID)
+		).toBe(false);
+	});
+});
+
+describe('isAllowedProofFileMetadata & validateProofFileBytes', () => {
+	it('accepts valid PNG/JPEG/WebP proofs and rejects SVG or renamed active content', () => {
+		expect(isAllowedProofFileMetadata({ name: 'receipt.png', type: 'image/png' })).toBe(true);
+		expect(isAllowedProofFileMetadata({ name: 'receipt.jpg', type: 'image/jpeg' })).toBe(true);
+		expect(isAllowedProofFileMetadata({ name: 'receipt.webp', type: 'image/webp' })).toBe(true);
+		expect(isAllowedProofFileMetadata({ name: 'xss.svg', type: 'image/svg+xml' })).toBe(false);
+		expect(isAllowedProofFileMetadata({ name: 'xss.svg', type: 'image/png' })).toBe(false);
+		expect(isAllowedProofFileMetadata({ name: 'receipt.pdf', type: 'application/pdf' })).toBe(
+			false
+		);
+
+		const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+		const svgBytes = new TextEncoder().encode('<svg onload=alert(1)></svg>');
+		expect(validateProofFileBytes(pngBytes, 'receipt.png', 'image/png')).toBeNull();
+		expect(validateProofFileBytes(svgBytes, 'receipt.png', 'image/png')).toBe(
+			'"receipt.png" is not allowed to be uploaded.'
+		);
 	});
 });
 

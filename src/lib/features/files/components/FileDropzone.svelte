@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { IconCloudUpload, IconLock } from '@tabler/icons-svelte';
+	import { FILE_ACCEPT_ATTR } from '../types';
 
 	interface Props {
 		/** Files dropped or picked here; the parent runs the encrypted upload. */
@@ -86,6 +87,7 @@
 		bind:this={fileInput}
 		type="file"
 		multiple
+		accept={FILE_ACCEPT_ATTR}
 		class="hidden"
 		{disabled}
 		onchange={handleInputChange}

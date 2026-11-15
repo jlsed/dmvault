@@ -11,14 +11,20 @@ import {
 	buildUploadNotificationMessage,
 	buildVersionDiffRows,
 	countFilesByCategory,
+	extractFileExtension,
+	fileNotAllowedError,
 	filePassesVaultFilters,
 	fileSizeLimitError,
 	filterAndSortVaultFiles,
 	formatVersionGap,
+	hasActiveContentSignature,
+	isAllowedFileMetadata,
+	matchesFileMagicBytes,
 	resolveTeamNotificationRecipients,
 	resolveTeamRecipients,
 	sortVaultFiles,
-	truncateHash
+	truncateHash,
+	validateVaultFileBytes
 } from './vault';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -294,5 +300,98 @@ describe('buildUploadNotificationMessage', () => {
 describe('fileSizeLimitError', () => {
 	it('mentions the human-readable limit', () => {
 		expect(fileSizeLimitError()).toBe('File exceeds the 50.0 MB size limit.');
+	});
+});
+
+// --- File upload XSS / type validation ---------------------------------------
+
+describe('extractFileExtension & isAllowedFileMetadata', () => {
+	it('extracts lowercase extensions and rejects missing or leading-dot names', () => {
+		expect(extractFileExtension('Spec.PDF')).toBe('pdf');
+		expect(extractFileExtension('archive.tar.zip')).toBe('zip');
+		expect(extractFileExtension('noext')).toBe('');
+		expect(extractFileExtension('.gitignore')).toBe('');
+		expect(extractFileExtension('trailing.')).toBe('');
+	});
+
+	it('accepts allowlisted document and raster image formats', () => {
+		expect(isAllowedFileMetadata({ name: 'specification.pdf', type: 'application/pdf' })).toBe(
+			true
+		);
+		expect(
+			isAllowedFileMetadata({
+				name: 'claims.docx',
+				type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+			})
+		).toBe(true);
+		expect(isAllowedFileMetadata({ name: 'drawing.png', type: 'image/png' })).toBe(true);
+		expect(isAllowedFileMetadata({ name: 'notes.txt', type: 'text/plain; charset=utf-8' })).toBe(
+			true
+		);
+		expect(isAllowedFileMetadata({ name: 'bundle.zip', type: '' })).toBe(true);
+	});
+
+	it('rejects SVG, HTML, XML, JS, executables, and markup-tainted filenames', () => {
+		expect(isAllowedFileMetadata({ name: 'xss.svg', type: 'image/svg+xml' })).toBe(false);
+		expect(isAllowedFileMetadata({ name: 'xss.svg', type: 'image/png' })).toBe(false);
+		expect(isAllowedFileMetadata({ name: 'payload.html', type: 'text/html' })).toBe(false);
+		expect(isAllowedFileMetadata({ name: 'payload.htm', type: 'text/plain' })).toBe(false);
+		expect(isAllowedFileMetadata({ name: 'payload.xhtml', type: 'application/xhtml+xml' })).toBe(
+			false
+		);
+		expect(isAllowedFileMetadata({ name: 'payload.xml', type: 'application/xml' })).toBe(false);
+		expect(isAllowedFileMetadata({ name: 'script.js', type: 'text/javascript' })).toBe(false);
+		expect(isAllowedFileMetadata({ name: 'disguised.pdf', type: 'text/html' })).toBe(false);
+		expect(isAllowedFileMetadata({ name: 'disguised.png', type: 'image/svg+xml' })).toBe(false);
+		expect(
+			isAllowedFileMetadata({ name: '<img src=x onerror=alert(1)>.pdf', type: 'application/pdf' })
+		).toBe(false);
+	});
+});
+
+describe('hasActiveContentSignature & validateVaultFileBytes', () => {
+	const enc = new TextEncoder();
+
+	it('detects HTML, SVG, XML, script tags, and inline event handlers in leading bytes', () => {
+		expect(hasActiveContentSignature(enc.encode('<svg onload="alert(1)"></svg>'))).toBe(true);
+		expect(hasActiveContentSignature(enc.encode('<!DOCTYPE html><html></html>'))).toBe(true);
+		expect(hasActiveContentSignature(enc.encode('hello <script>alert(1)</script>'))).toBe(true);
+		expect(hasActiveContentSignature(enc.encode('<?xml version="1.0"?><svg/>'))).toBe(true);
+		expect(hasActiveContentSignature(enc.encode('click javascript:alert(1)'))).toBe(true);
+		expect(hasActiveContentSignature(enc.encode('plain text patent abstract'))).toBe(false);
+	});
+
+	it('validates magic bytes for binary formats and rejects renamed XSS payloads', () => {
+		const validPdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+		const validPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+		const validJpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+		const validZip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+		const svgBytes = enc.encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+		expect(validateVaultFileBytes(validPdf, 'spec.pdf', 'application/pdf')).toBeNull();
+		expect(validateVaultFileBytes(validPng, 'drawing.png', 'image/png')).toBeNull();
+		expect(validateVaultFileBytes(validJpg, 'photo.jpg', 'image/jpeg')).toBeNull();
+		expect(
+			validateVaultFileBytes(
+				validZip,
+				'claims.docx',
+				'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+			)
+		).toBeNull();
+		expect(
+			validateVaultFileBytes(enc.encode('Clean plain text notes'), 'notes.txt', 'text/plain')
+		).toBeNull();
+
+		// SVG or HTML renamed to .png, .pdf, or .txt is rejected
+		expect(validateVaultFileBytes(svgBytes, 'drawing.png', 'image/png')).toBe(
+			fileNotAllowedError('drawing.png')
+		);
+		expect(validateVaultFileBytes(svgBytes, 'spec.pdf', 'application/pdf')).toBe(
+			fileNotAllowedError('spec.pdf')
+		);
+		expect(validateVaultFileBytes(svgBytes, 'notes.txt', 'text/plain')).toBe(
+			fileNotAllowedError('notes.txt')
+		);
+		expect(matchesFileMagicBytes(enc.encode('not a pdf'), 'pdf')).toBe(false);
 	});
 });

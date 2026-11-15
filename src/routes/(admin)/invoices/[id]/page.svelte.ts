@@ -2,7 +2,13 @@ import { invalidate } from '$app/navigation';
 import { deserialize } from '$app/forms';
 import { toast } from 'svelte-sonner';
 import { createBrowserSupabaseClient } from '$lib/services/supabase/client';
-import { buildProofPath } from '$lib/features/invoices/payments';
+import {
+	buildProofPath,
+	isAllowedProofFileMetadata,
+	proofMimeTypeForFile,
+	validateProofFileBytes
+} from '$lib/features/invoices/payments';
+import { fileNotAllowedError } from '$lib/features/files/vault';
 import {
 	getReceiptDisplayNumber,
 	type Invoice,
@@ -58,11 +64,28 @@ export class InvoiceDetailPageState {
 			// path after the blob actually landed in the bucket.
 			let proofPath: string | null = null;
 			if (values.proofFile) {
+				if (!isAllowedProofFileMetadata(values.proofFile)) {
+					toast.error(fileNotAllowedError(values.proofFile.name));
+					return;
+				}
+				const bytes = new Uint8Array(await values.proofFile.arrayBuffer());
+				const contentError = validateProofFileBytes(
+					bytes,
+					values.proofFile.name,
+					values.proofFile.type
+				);
+				if (contentError) {
+					toast.error(contentError);
+					return;
+				}
+
 				const supabase = createBrowserSupabaseClient();
 				proofPath = buildProofPath(this.invoice.invoice_id, values.proofFile.name);
 				const { error: uploadError } = await supabase.storage
 					.from('payment-proofs')
-					.upload(proofPath, values.proofFile);
+					.upload(proofPath, values.proofFile, {
+						contentType: proofMimeTypeForFile(values.proofFile.name)
+					});
 
 				if (uploadError) {
 					toast.error('Failed to upload the proof image: ' + uploadError.message);

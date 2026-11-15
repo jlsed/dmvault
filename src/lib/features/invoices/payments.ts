@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+	extractFileExtension,
+	fileNotAllowedError,
+	hasActiveContentSignature,
+	matchesFileMagicBytes
+} from '$lib/features/files/vault';
+import { containsMarkup } from '$lib/utils/input-injection';
 
 /**
  * Everything the Record Payment workflow needs: legacy payment-method/EWT
@@ -21,8 +28,26 @@ export const EWT_RATES = [
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** `payment-proofs` object path: "{invoice_id}/{file_uuid}.{ext}". */
-export const PROOF_PATH_RE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.[A-Za-z0-9]+$/;
+/**
+ * Raster image extensions allowed for payment proofs. Excludes `svg` and all
+ * active/document formats so plaintext proof blobs in Supabase Storage can
+ * never execute script if opened directly.
+ */
+export const ALLOWED_PROOF_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'] as const;
+export const ALLOWED_PROOF_MIME_TYPES = [
+	'image/png',
+	'image/jpeg',
+	'image/jpg',
+	'image/webp'
+] as const;
+
+export const PROOF_FILE_ACCEPT = ALLOWED_PROOF_EXTENSIONS.map((ext) => `.${ext}`).join(',');
+
+const ALLOWED_PROOF_EXT_SET: ReadonlySet<string> = new Set(ALLOWED_PROOF_EXTENSIONS);
+const ALLOWED_PROOF_MIME_SET: ReadonlySet<string> = new Set(ALLOWED_PROOF_MIME_TYPES);
+
+/** `payment-proofs` object path: "{invoice_id}/{file_uuid}.{png|jpg|jpeg|webp}". */
+export const PROOF_PATH_RE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpe?g|webp)$/i;
 
 export const RecordPaymentSchema = z.object({
 	invoice_id: z.uuid(),
@@ -65,6 +90,46 @@ export function isProofPathForInvoice(path: string, invoiceId: string): boolean 
 
 /** Builds the storage path for a new proof upload (client-side helper). */
 export function buildProofPath(invoiceId: string, fileName: string): string {
-	const ext = fileName.split('.').pop()?.toLowerCase() ?? 'png';
+	const rawExt = extractFileExtension(fileName);
+	const ext = ALLOWED_PROOF_EXT_SET.has(rawExt) ? rawExt : 'png';
 	return `${invoiceId}/${crypto.randomUUID()}.${ext}`;
+}
+
+/** Canonical MIME type for a validated proof image extension. */
+export function proofMimeTypeForFile(fileName: string): 'image/png' | 'image/jpeg' | 'image/webp' {
+	const ext = extractFileExtension(fileName);
+	if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+	if (ext === 'webp') return 'image/webp';
+	return 'image/png';
+}
+
+/** Synchronous metadata check for payment proof files (rejects SVG/HTML/etc.). */
+export function isAllowedProofFileMetadata(file: { name: string; type?: string }): boolean {
+	if (!file.name || containsMarkup(file.name)) return false;
+	const ext = extractFileExtension(file.name);
+	if (!ext || !ALLOWED_PROOF_EXT_SET.has(ext)) return false;
+
+	const rawMime = (file.type ?? '').split(';')[0].trim().toLowerCase();
+	if (rawMime && !ALLOWED_PROOF_MIME_SET.has(rawMime)) return false;
+
+	return true;
+}
+
+/**
+ * Full content + magic-byte validation for payment proof images. Rejects
+ * renamed SVGs/HTML files and verifies PNG/JPEG/WebP file signatures.
+ */
+export function validateProofFileBytes(
+	bytes: Uint8Array,
+	fileName: string,
+	mimeType?: string
+): string | null {
+	if (!isAllowedProofFileMetadata({ name: fileName, type: mimeType })) {
+		return fileNotAllowedError(fileName);
+	}
+	const ext = extractFileExtension(fileName);
+	if (hasActiveContentSignature(bytes) || !matchesFileMagicBytes(bytes, ext)) {
+		return fileNotAllowedError(fileName);
+	}
+	return null;
 }

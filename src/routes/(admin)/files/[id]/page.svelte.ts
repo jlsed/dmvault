@@ -12,7 +12,11 @@ import type {
 	VaultUploadTask
 } from '$lib/features/files/types';
 import { DEFAULT_VAULT_SORT, FILE_CATEGORIES } from '$lib/features/files/types';
-import { resolveTeamRecipients } from '$lib/features/files/vault';
+import {
+	fileNotAllowedError,
+	isAllowedFileMetadata,
+	resolveTeamRecipients
+} from '$lib/features/files/vault';
 import { fetchKeyDirectory } from '$lib/features/files/crypto/share';
 import { uploadEncryptedFile } from '$lib/features/files/crypto/upload';
 import { decryptFile, saveBlob } from '$lib/features/files/crypto/decrypt';
@@ -189,7 +193,25 @@ export class ClientVaultState {
 		const files = [...fileList];
 		if (files.length === 0) return;
 
-		const tasks: VaultUploadTask[] = files.map((file) => ({
+		const accepted: File[] = [];
+		const disallowedTasks: VaultUploadTask[] = [];
+		for (const file of files) {
+			if (!isAllowedFileMetadata(file)) {
+				disallowedTasks.push({
+					id: crypto.randomUUID(),
+					applicationId: app.application_id,
+					applicationTitle: app.title_of_invention,
+					fileName: file.name,
+					size: file.size,
+					status: 'error',
+					error: fileNotAllowedError(file.name)
+				});
+			} else {
+				accepted.push(file);
+			}
+		}
+
+		const tasks: VaultUploadTask[] = accepted.map((file) => ({
 			id: crypto.randomUUID(),
 			applicationId: app.application_id,
 			applicationTitle: app.title_of_invention,
@@ -197,9 +219,18 @@ export class ClientVaultState {
 			size: file.size,
 			status: 'encrypting'
 		}));
-		this.uploads = [...this.uploads, ...tasks];
+		this.uploads = [...this.uploads, ...disallowedTasks, ...tasks];
 
-		this.uploadQueue = this.uploadQueue.then(() => this.runUploads(app, files, tasks));
+		if (disallowedTasks.length > 0) {
+			toast.error(
+				disallowedTasks.length === 1
+					? fileNotAllowedError(disallowedTasks[0].fileName)
+					: `${disallowedTasks.length} files are not allowed to be uploaded.`
+			);
+		}
+		if (accepted.length === 0) return;
+
+		this.uploadQueue = this.uploadQueue.then(() => this.runUploads(app, accepted, tasks));
 	}
 
 	private async runUploads(
@@ -324,6 +355,10 @@ export class ClientVaultState {
 
 	/** `droppedFile` pre-fills the dialog when a revision was drag-dropped on a row. */
 	openRevision(file: ApplicationFile, droppedFile: File | null = null): void {
+		if (droppedFile && !isAllowedFileMetadata(droppedFile)) {
+			toast.error(fileNotAllowedError(droppedFile.name));
+			return;
+		}
 		this.revisionFile = file;
 		this.revisionDroppedFile = droppedFile;
 		this.revisionOpen = true;

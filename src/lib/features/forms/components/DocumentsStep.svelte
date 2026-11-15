@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { FormsPageState } from '../../../../routes/(admin)/new-filing/page.svelte';
-	import { FILE_CATEGORIES } from '$lib/features/files/types';
+	import { FILE_ACCEPT_ATTR, FILE_CATEGORIES } from '$lib/features/files/types';
 	import { formatBytes } from '$lib/utils/formatter';
 	import * as Select from '$lib/shadcn/components/ui/select';
 	import { Button } from '$lib/shadcn/components/ui/button';
@@ -134,7 +134,7 @@
 		bind:this={fileInput}
 		type="file"
 		multiple
-		accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.rtf,.csv,.odt,.ods,.png,.jpg,.jpeg,.gif,.tif,.tiff,.bmp,.webp,.zip"
+		accept={FILE_ACCEPT_ATTR}
 		class="hidden"
 		onchange={handleFileInput}
 	/>
