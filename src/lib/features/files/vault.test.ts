@@ -293,6 +293,6 @@ describe('buildUploadNotificationMessage', () => {
 
 describe('fileSizeLimitError', () => {
 	it('mentions the human-readable limit', () => {
-		expect(fileSizeLimitError()).toBe('File exceeds the 20.0 MB size limit.');
+		expect(fileSizeLimitError()).toBe('File exceeds the 50.0 MB size limit.');
 	});
 });

@@ -15,7 +15,7 @@ export const SCAN_PAGE_SIZE = 1000;
 export const RESULT_BATCH_SIZE = 100;
 /** Scan history older than this is pruned at the end of each run. */
 export const HISTORY_RETENTION_DAYS = 90;
-/** Parallel blob downloads (each blob is ≤ 20 MiB by upload policy). */
+/** Parallel blob downloads (each blob is ≤ 50 MiB by upload policy). */
 export const SCAN_CONCURRENCY = 4;
 /** Supabase Storage bucket holding encrypted application file blobs. */
 export const FILE_BUCKET = 'application-files';

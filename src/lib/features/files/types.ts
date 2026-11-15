@@ -225,11 +225,11 @@ export type CryptoResult<T = undefined> =
 export const FILE_BUCKET = 'application-files';
 
 /**
- * Maximum plaintext file size accepted for upload (20 MiB). Enforced BEFORE
+ * Maximum plaintext file size accepted for upload (50 MiB). Enforced BEFORE
  * encryption: the whole file is buffered into WASM memory, so oversize files
  * must be rejected before their bytes are ever read.
  */
-export const MAX_FILE_SIZE_BYTES = 20 * 1024 ** 2;
+export const MAX_FILE_SIZE_BYTES = 50 * 1024 ** 2;
 
 /**
  * Hard cap on the number of files that can be staged for a single intake.
