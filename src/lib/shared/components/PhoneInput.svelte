@@ -108,6 +108,7 @@
 				width="20"
 				height="15"
 				alt={activeCountry.code}
+				crossorigin="anonymous"
 				class="rounded-[2px] object-cover"
 				onerror={() => (flagFailed = true)}
 			/>
@@ -173,6 +174,7 @@
 									width="20"
 									height="15"
 									alt={country.code}
+									crossorigin="anonymous"
 									class="rounded-[2px] object-cover"
 									onerror={() => (flagFailed = true)}
 								/>

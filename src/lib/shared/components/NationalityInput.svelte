@@ -85,6 +85,7 @@
 						width="20"
 						height="15"
 						alt={activeNationality.alpha2}
+						crossorigin="anonymous"
 						class="rounded-[2px] object-cover"
 						onerror={() => (flagFailed = true)}
 					/>
@@ -141,6 +142,7 @@
 									width="20"
 									height="15"
 									alt={n.alpha2}
+									crossorigin="anonymous"
 									class="rounded-[2px] object-cover"
 									onerror={() => (flagFailed = true)}
 								/>

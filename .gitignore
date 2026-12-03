@@ -26,6 +26,7 @@ test-results
 
 #Wasm
 rust/target/
+static/wasm/libreoffice/
 
 #Trash
 *.Identifier

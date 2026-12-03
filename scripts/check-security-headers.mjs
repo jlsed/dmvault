@@ -16,7 +16,8 @@ const REQUIRED_HEADERS = {
 	'x-content-type-options': 'nosniff',
 	'referrer-policy': 'strict-origin-when-cross-origin',
 	'x-frame-options': 'DENY',
-	'cross-origin-opener-policy': 'same-origin-allow-popups'
+	'cross-origin-opener-policy': 'same-origin',
+	'cross-origin-embedder-policy': 'require-corp'
 };
 
 function directive(csp, name) {

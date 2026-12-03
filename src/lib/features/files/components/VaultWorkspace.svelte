@@ -310,6 +310,7 @@
 	bind:open={vault.viewerOpen}
 	file={vault.viewerFile}
 	dek={vault.viewerFile ? vault.dekFor(vault.viewerFile.file_id) : undefined}
+	{canDownload}
 	onClose={() => (vault.viewerOpen = false)}
 />
 <AddRevisionDialog

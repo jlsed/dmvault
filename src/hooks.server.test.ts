@@ -372,4 +372,12 @@ describe('handle - archived accounts', () => {
 		expect(sessionResult).toEqual({ session: null });
 		expect(fake.signOut).toHaveBeenCalledTimes(1);
 	});
+
+	it('attaches COOP and COEP isolation headers to resolved responses', async () => {
+		const { result } = await run('/dashboard', SESSION);
+		const response = await result;
+
+		expect(response.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
+		expect(response.headers.get('Cross-Origin-Embedder-Policy')).toBe('require-corp');
+	});
 });

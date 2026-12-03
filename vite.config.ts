@@ -1,12 +1,54 @@
 import devtoolsJson from 'vite-plugin-devtools-json';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type Plugin } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import { sveltekit } from '@sveltejs/kit/vite';
 import wasm from 'vite-plugin-wasm';
 
+const isolationHeaders = {
+	'Cross-Origin-Opener-Policy': 'same-origin',
+	'Cross-Origin-Embedder-Policy': 'require-corp',
+	'Cross-Origin-Resource-Policy': 'same-origin'
+};
+
+/** Ensures Vite-served static assets and worker scripts carry COOP/COEP/CORP before SvelteKit middleware runs. */
+function crossOriginIsolationPlugin(): Plugin {
+	const applyHeaders = (middlewares: {
+		use: (
+			fn: (
+				req: unknown,
+				res: { setHeader: (k: string, v: string) => void },
+				next: () => void
+			) => void
+		) => void;
+	}) => {
+		middlewares.use((_req, res, next) => {
+			for (const [key, value] of Object.entries(isolationHeaders)) {
+				res.setHeader(key, value);
+			}
+			next();
+		});
+	};
+
+	return {
+		name: 'cross-origin-isolation',
+		configureServer(server) {
+			applyHeaders(server.middlewares);
+		},
+		configurePreviewServer(server) {
+			applyHeaders(server.middlewares);
+		}
+	};
+}
+
 export default defineConfig({
-	plugins: [tailwindcss(), sveltekit(), devtoolsJson(), wasm()],
+	plugins: [crossOriginIsolationPlugin(), tailwindcss(), sveltekit(), devtoolsJson(), wasm()],
+	server: {
+		headers: isolationHeaders
+	},
+	preview: {
+		headers: isolationHeaders
+	},
 	test: {
 		expect: { requireAssertions: true },
 		projects: [

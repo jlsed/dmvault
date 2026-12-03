@@ -284,9 +284,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// ── 9. Resolve the request ──
 	// safeGetSession() is intentionally NOT called here; loaders/actions
 	// invoke it explicitly to avoid auth server round-trips on preloads.
-	return resolve(event, {
+	const response = await resolve(event, {
 		filterSerializedResponseHeaders(name) {
 			return name === 'content-range' || name === 'x-supabase-api-version';
 		}
 	});
+	// Ensure SvelteKit SSR responses carry COOP/COEP in local dev/preview as well as Vercel.
+	response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+	response.headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+	return response;
 };

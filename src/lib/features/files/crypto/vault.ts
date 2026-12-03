@@ -67,6 +67,11 @@ export function lockVault(): void {
 			// WASM module not instantiated or disposed
 		}
 	}
+	if (browser) {
+		void import('../viewers/libreoffice-wasm')
+			.then(({ disposeLibreOfficeConverter }) => disposeLibreOfficeConverter())
+			.catch(() => {});
+	}
 	vaultSession.unlocked = false;
 }
 

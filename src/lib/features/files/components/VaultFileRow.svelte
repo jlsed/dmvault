@@ -6,14 +6,19 @@
 	import * as DropdownMenu from '$lib/shadcn/components/ui/dropdown-menu';
 	import * as Tooltip from '$lib/shadcn/components/ui/tooltip';
 	import { formatBytes, formatDate } from '$lib/utils/formatter';
+	import { extractFileExtension } from '../vault';
 	import {
 		IconArchive,
 		IconDotsVertical,
 		IconDownload,
 		IconEye,
 		IconFile,
+		IconFileTypeCsv,
+		IconFileTypeDoc,
 		IconFileTypeDocx,
 		IconFileTypePdf,
+		IconFileTypePpt,
+		IconFileTypeTxt,
 		IconFileTypeXls,
 		IconFileZip,
 		IconGitBranch,
@@ -80,16 +85,51 @@
 	let revisionDragging = $state(false);
 	let dragDepth = $state(0);
 
-	const FileIcon = $derived(iconForMime(file.mime_type));
+	const FileIcon = $derived(iconForFile(file.file_name, file.mime_type));
 	const quarantined = $derived(file.is_quarantined === true);
 
-	function iconForMime(mime: string) {
+	function iconForFile(fileName: string, mime: string) {
+		const ext = extractFileExtension(fileName);
+		switch (ext) {
+			case 'pdf':
+				return IconFileTypePdf;
+			case 'png':
+			case 'jpg':
+			case 'jpeg':
+			case 'gif':
+			case 'bmp':
+			case 'webp':
+			case 'tif':
+			case 'tiff':
+				return IconPhoto;
+			case 'docx':
+			case 'odt':
+				return IconFileTypeDocx;
+			case 'doc':
+			case 'rtf':
+				return IconFileTypeDoc;
+			case 'xlsx':
+			case 'xls':
+			case 'ods':
+				return IconFileTypeXls;
+			case 'csv':
+				return IconFileTypeCsv;
+			case 'ppt':
+			case 'pptx':
+				return IconFileTypePpt;
+			case 'txt':
+				return IconFileTypeTxt;
+			case 'zip':
+				return IconFileZip;
+		}
 		if (mime === 'application/pdf') return IconFileTypePdf;
 		if (mime.startsWith('image/')) return IconPhoto;
 		if (mime.includes('word') || mime.includes('officedocument.word')) return IconFileTypeDocx;
+		if (mime.includes('presentation') || mime.includes('powerpoint')) return IconFileTypePpt;
 		if (mime.includes('sheet') || mime.includes('excel') || mime.includes('csv'))
 			return IconFileTypeXls;
 		if (mime.includes('zip') || mime.includes('compressed')) return IconFileZip;
+		if (mime.startsWith('text/')) return IconFileTypeTxt;
 		return IconFile;
 	}
 

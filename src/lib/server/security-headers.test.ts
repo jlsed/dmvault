@@ -15,21 +15,29 @@ const vercelConfig = JSON.parse(
 	readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8')
 ) as VercelConfig;
 
+const rootRule = (vercelConfig.headers ?? []).find((rule) => rule.source === '/(.*)');
+const wasmRule = (vercelConfig.headers ?? []).find((rule) => rule.source === '/wasm/(.*)');
+
 const vercelHeaders = new Map(
-	(vercelConfig.headers ?? []).flatMap((rule) =>
-		rule.headers.map((header) => [header.key, header.value])
-	)
+	(rootRule?.headers ?? []).map((header) => [header.key, header.value])
 );
+const wasmHeaders = new Map((wasmRule?.headers ?? []).map((header) => [header.key, header.value]));
 
 describe('vercel security headers', () => {
 	it('sets baseline security headers on every route', () => {
 		expect(vercelHeaders.get('X-Content-Type-Options')).toBe('nosniff');
 		expect(vercelHeaders.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
 		expect(vercelHeaders.get('X-Frame-Options')).toBe('DENY');
-		expect(vercelHeaders.get('Cross-Origin-Opener-Policy')).toBe('same-origin-allow-popups');
+		expect(vercelHeaders.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
+		expect(vercelHeaders.get('Cross-Origin-Embedder-Policy')).toBe('require-corp');
 		expect(vercelHeaders.get('Permissions-Policy')).toContain('camera=()');
 		expect(vercelHeaders.get('Permissions-Policy')).toContain('geolocation=()');
 		expect(vercelHeaders.get('Permissions-Policy')).toContain('microphone=()');
+	});
+
+	it('serves LibreOffice WASM assets with same-origin CORP and immutable caching', () => {
+		expect(wasmHeaders.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+		expect(wasmHeaders.get('Cache-Control')).toContain('immutable');
 	});
 
 	it('leaves CSP to SvelteKit and HSTS to Vercel', () => {
@@ -53,11 +61,14 @@ describe('csp directives', () => {
 		expect(cspDirectives['style-src']).toContain('unsafe-inline');
 	});
 
-	it('allows external flag images, QR data URLs, and decrypted blobs', () => {
+	it('allows external flag images, QR data URLs, workers, and decrypted blobs', () => {
 		expect(cspDirectives['img-src']).toContain('https://flagcdn.com');
 		expect(cspDirectives['img-src']).toContain('data:');
 		expect(cspDirectives['img-src']).toContain('blob:');
 		expect(cspDirectives['frame-src']).toContain('blob:');
+		expect(cspDirectives['worker-src']).toContain('self');
+		expect(cspDirectives['worker-src']).toContain('blob:');
+		expect(cspDirectives['connect-src']).toContain('blob:');
 	});
 
 	it('allows Supabase over HTTPS and WebSocket', () => {

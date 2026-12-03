@@ -32,8 +32,10 @@ export const cspDirectives = {
 	'style-src': ['self', 'unsafe-inline'],
 	'img-src': ['self', 'data:', 'blob:', 'https://flagcdn.com'],
 	'font-src': ['self', 'data:'],
+	'worker-src': ['self', 'blob:'],
 	'connect-src': [
 		'self',
+		'blob:',
 		...supabaseConnectSources(),
 		...(isDev ? ['https://va.vercel-scripts.com', 'https://vitals.vercel-insights.com'] : [])
 	],
