@@ -1,21 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { buildProsecutionMilestones, getUpcomingTasks } from './prosecution';
-import type { ApplicationStatus } from './types';
+import {
+	buildProsecutionMilestones,
+	buildProsecutionTrack,
+	getUpcomingTasks,
+	type ProsecutionApplicationInput
+} from './prosecution';
 import type { ApplicationTask } from '$lib/features/timeline/types';
 
 const TODAY = '2026-08-08';
 
-interface AppFixture {
-	created_at: string;
-	filling_date: string | null;
-	mailing_date: string | null;
-	publication_date: string | null;
-	deadline: string | null;
-	status: ApplicationStatus;
-	type_of_office_action: { id: number; name: string } | null;
-}
-
-function makeApp(overrides: Partial<AppFixture> = {}): AppFixture {
+function makeApp(
+	overrides: Partial<ProsecutionApplicationInput> = {}
+): ProsecutionApplicationInput {
 	return {
 		created_at: '2026-01-05T08:00:00Z',
 		filling_date: null,
@@ -24,6 +20,8 @@ function makeApp(overrides: Partial<AppFixture> = {}): AppFixture {
 		deadline: null,
 		status: 'Drafting',
 		type_of_office_action: null,
+		type_of_invention: { id: 1, name: 'Patent' },
+		pre_protection_status: null,
 		...overrides
 	};
 }
@@ -45,55 +43,272 @@ function makeTask(overrides: Partial<ApplicationTask> = {}): ApplicationTask {
 	};
 }
 
-describe('buildProsecutionMilestones', () => {
-	it('always marks Recorded done and orders the lifecycle', () => {
-		const milestones = buildProsecutionMilestones(makeApp(), TODAY);
-		expect(milestones.map((m) => m.id)).toEqual([
+describe('buildProsecutionTrack', () => {
+	it('produces distinct milestone IDs, labels, and subtitles for all 5 invention types', () => {
+		const patent = buildProsecutionTrack(
+			makeApp({ type_of_invention: { id: 1, name: 'Patent' } }),
+			TODAY
+		);
+		expect(patent.inventionType).toBe('Patent');
+		expect(patent.subtitle).toContain('20-year term');
+		expect(patent.milestones.map((m) => m.id)).toEqual([
 			'recorded',
 			'filed',
-			'office-action',
+			'formality-exam',
+			'substantive-exam',
 			'published',
 			'deadline',
 			'grant'
 		]);
-		expect(milestones[0].state).toBe('done');
-	});
+		expect(patent.milestones.map((m) => m.label)).toEqual([
+			'Intake & Drafting',
+			'Filing & Accordance',
+			'Formality Exam',
+			'Substantive Exam',
+			'e-Gazette Publication',
+			'Statutory Deadline',
+			'Letters Patent'
+		]);
 
-	it('marks date-recorded stages done', () => {
-		const milestones = buildProsecutionMilestones(
-			makeApp({ filling_date: '2026-02-01', mailing_date: '2026-05-01' }),
+		const um = buildProsecutionTrack(
+			makeApp({ type_of_invention: { id: 2, name: 'Utility Model' } }),
 			TODAY
 		);
-		expect(milestones.find((m) => m.id === 'filed')?.state).toBe('done');
-		expect(milestones.find((m) => m.id === 'office-action')?.state).toBe('done');
-		expect(milestones.find((m) => m.id === 'published')?.state).toBe('upcoming');
-	});
+		expect(um.inventionType).toBe('Utility Model');
+		expect(um.subtitle).toContain('7-year term');
+		expect(um.milestones.map((m) => m.id)).toEqual([
+			'recorded',
+			'filed',
+			'formality-exam',
+			'published',
+			'deadline',
+			'grant'
+		]);
+		expect(um.milestones.map((m) => m.label)).toEqual([
+			'Intake & Drafting',
+			'UM Filing',
+			'Formality & Registrability',
+			'Adverse Info Publication',
+			'Statutory Deadline',
+			'UM Registration'
+		]);
 
-	it('back-fills Filed/Published from the pipeline status when dates are missing', () => {
-		const milestones = buildProsecutionMilestones(makeApp({ status: 'Grant' }), TODAY);
-		expect(milestones.find((m) => m.id === 'filed')?.state).toBe('done');
-		expect(milestones.find((m) => m.id === 'published')?.state).toBe('done');
-		expect(milestones.find((m) => m.id === 'grant')?.state).toBe('done');
-	});
-
-	it('keeps Office Action date-driven (Examination alone does not complete it)', () => {
-		const milestones = buildProsecutionMilestones(makeApp({ status: 'Examination' }), TODAY);
-		expect(milestones.find((m) => m.id === 'filed')?.state).toBe('done');
-		expect(milestones.find((m) => m.id === 'office-action')?.state).toBe('upcoming');
-		expect(milestones.find((m) => m.id === 'published')?.state).toBe('upcoming');
-	});
-
-	it('carries the office action type as the milestone detail', () => {
-		const milestones = buildProsecutionMilestones(
-			makeApp({ type_of_office_action: { id: 1, name: 'Substantive Examination' } }),
+		const id = buildProsecutionTrack(
+			makeApp({ type_of_invention: { id: 3, name: 'Industrial Design' } }),
 			TODAY
 		);
-		expect(milestones.find((m) => m.id === 'office-action')?.detail).toBe(
-			'Substantive Examination'
+		expect(id.inventionType).toBe('Industrial Design');
+		expect(id.subtitle).toContain('5-year renewable');
+		expect(id.milestones.map((m) => m.id)).toEqual([
+			'recorded',
+			'filed',
+			'formality-exam',
+			'published',
+			'deadline',
+			'grant'
+		]);
+		expect(id.milestones.map((m) => m.label)).toEqual([
+			'Design Intake',
+			'Design Filing',
+			'Drawing Formality Review',
+			'Design Publication',
+			'Statutory Deadline',
+			'Design Registration'
+		]);
+
+		const tm = buildProsecutionTrack(
+			makeApp({ type_of_invention: { id: 4, name: 'Trademark' } }),
+			TODAY
 		);
+		expect(tm.inventionType).toBe('Trademark');
+		expect(tm.subtitle).toContain('Opposition & DAU');
+		expect(tm.milestones.map((m) => m.id)).toEqual([
+			'recorded',
+			'filed',
+			'examination',
+			'published',
+			'deadline',
+			'grant',
+			'dau-maintenance'
+		]);
+		expect(tm.milestones.map((m) => m.label)).toEqual([
+			'Clearance & Intake',
+			'Mark Filing',
+			'Substantive Exam',
+			'30-Day Opposition',
+			'Statutory Deadline',
+			'TM Registration',
+			'DAU Maintenance'
+		]);
+
+		const cr = buildProsecutionTrack(
+			makeApp({ type_of_invention: { id: 5, name: 'Copyright' } }),
+			TODAY
+		);
+		expect(cr.inventionType).toBe('Copyright');
+		expect(cr.subtitle).toContain('CORDS');
+		expect(cr.milestones.map((m) => m.id)).toEqual([
+			'recorded',
+			'filed',
+			'assessment',
+			'deadline',
+			'grant'
+		]);
+		expect(cr.milestones.map((m) => m.label)).toEqual([
+			'Work Preparation',
+			'CORDS Filing',
+			'Formal Assessment & SOA',
+			'Statutory Deadline',
+			'eCertificate Issued'
+		]);
 	});
 
-	it('flags the statutory deadline current/overdue/done by urgency', () => {
+	it('falls back to Patent when type_of_invention is null or unrecognized', () => {
+		const missing = buildProsecutionTrack(makeApp({ type_of_invention: null }), TODAY);
+		const unknown = buildProsecutionTrack(
+			makeApp({ type_of_invention: { id: 99, name: 'Trade Secret' } }),
+			TODAY
+		);
+		expect(missing.inventionType).toBe('Patent');
+		expect(unknown.inventionType).toBe('Patent');
+		expect(missing.milestones.map((m) => m.id)).toHaveLength(7);
+		expect(unknown.milestones.map((m) => m.id)).toHaveLength(7);
+	});
+
+	it('progresses Patent Formality vs. Substantive Exam based on office actions and mailing_date', () => {
+		const examStart = buildProsecutionMilestones(makeApp({ status: 'Examination' }), TODAY);
+		expect(examStart.find((m) => m.id === 'filed')?.state).toBe('done');
+		expect(examStart.find((m) => m.id === 'formality-exam')?.state).toBe('current');
+		expect(examStart.find((m) => m.id === 'substantive-exam')?.state).toBe('upcoming');
+
+		const formalityDone = buildProsecutionMilestones(
+			makeApp({
+				status: 'Examination',
+				mailing_date: '2026-04-10',
+				type_of_office_action: { id: 3, name: 'Formality Examination Report' }
+			}),
+			TODAY
+		);
+		const formalityNode = formalityDone.find((m) => m.id === 'formality-exam');
+		expect(formalityNode?.state).toBe('done');
+		expect(formalityNode?.detail).toBe('Formality Examination Report');
+		expect(formalityNode?.date).toBe('2026-04-10');
+		expect(formalityDone.find((m) => m.id === 'substantive-exam')?.state).toBe('current');
+
+		const substantiveCurrent = buildProsecutionMilestones(
+			makeApp({
+				status: 'Examination',
+				type_of_office_action: { id: 6, name: 'Substantive Examination Report' }
+			}),
+			TODAY
+		);
+		expect(substantiveCurrent.find((m) => m.id === 'formality-exam')?.state).toBe('done');
+		expect(substantiveCurrent.find((m) => m.id === 'substantive-exam')?.state).toBe('current');
+		expect(substantiveCurrent.find((m) => m.id === 'substantive-exam')?.detail).toBe(
+			'Substantive Examination Report'
+		);
+
+		const substantiveDone = buildProsecutionMilestones(
+			makeApp({
+				status: 'Examination',
+				mailing_date: '2026-05-01',
+				type_of_office_action: { id: 6, name: 'Substantive Examination Report' }
+			}),
+			TODAY
+		);
+		expect(substantiveDone.find((m) => m.id === 'substantive-exam')?.state).toBe('done');
+		expect(substantiveDone.find((m) => m.id === 'substantive-exam')?.date).toBe('2026-05-01');
+	});
+
+	it('transitions Trademark DAU Maintenance from upcoming to current at Grant and done at Completed', () => {
+		const beforeGrant = buildProsecutionMilestones(
+			makeApp({ type_of_invention: { id: 4, name: 'Trademark' }, status: 'Publication' }),
+			TODAY
+		);
+		expect(beforeGrant.find((m) => m.id === 'dau-maintenance')?.state).toBe('upcoming');
+		expect(beforeGrant.find((m) => m.id === 'dau-maintenance')?.label).toBe('DAU Maintenance');
+
+		const atGrant = buildProsecutionMilestones(
+			makeApp({ type_of_invention: { id: 4, name: 'Trademark' }, status: 'Grant' }),
+			TODAY
+		);
+		expect(atGrant.find((m) => m.id === 'grant')?.state).toBe('done');
+		expect(atGrant.find((m) => m.id === 'dau-maintenance')?.state).toBe('current');
+
+		const atCompleted = buildProsecutionMilestones(
+			makeApp({ type_of_invention: { id: 4, name: 'Trademark' }, status: 'Completed' }),
+			TODAY
+		);
+		expect(atCompleted.find((m) => m.id === 'dau-maintenance')?.state).toBe('done');
+		expect(atCompleted.find((m) => m.id === 'dau-maintenance')?.label).toBe('Completed');
+	});
+
+	it('handles legacy Copyright rows in Publication status without a Publication node', () => {
+		const crPub = buildProsecutionMilestones(
+			makeApp({ type_of_invention: { id: 5, name: 'Copyright' }, status: 'Publication' }),
+			TODAY
+		);
+		expect(crPub.find((m) => m.id === 'published')).toBeUndefined();
+		expect(crPub.find((m) => m.id === 'recorded')?.state).toBe('done');
+		expect(crPub.find((m) => m.id === 'filed')?.state).toBe('done');
+		expect(crPub.find((m) => m.id === 'assessment')?.state).toBe('done');
+		expect(crPub.find((m) => m.id === 'grant')?.state).toBe('upcoming');
+	});
+
+	it('surfaces examination office actions on Utility Model Formality & Registrability', () => {
+		const um = buildProsecutionMilestones(
+			makeApp({
+				type_of_invention: { id: 2, name: 'Utility Model' },
+				status: 'Examination',
+				mailing_date: '2026-05-12',
+				type_of_office_action: { id: 7, name: 'Subsequent Substantive Examination Report' }
+			}),
+			TODAY
+		);
+		const node = um.find((m) => m.id === 'formality-exam');
+		expect(node?.detail).toBe('Subsequent Substantive Examination Report');
+		expect(node?.state).toBe('done');
+	});
+
+	it('attaches pre_protection_status to recorded and maps all 18 office actions to a milestone', () => {
+		const withPreProtection = buildProsecutionMilestones(
+			makeApp({ pre_protection_status: { id: 3, name: 'For drafting' } }),
+			TODAY
+		);
+		expect(withPreProtection.find((m) => m.id === 'recorded')?.detail).toBe('For drafting');
+
+		const ALL_OFFICE_ACTIONS = [
+			'Acknowledgement and Accordance of Filing Date',
+			'Registrability Report',
+			'Formality Examination Report',
+			'Subsequent Formality Examination Report',
+			'Notice of Publication',
+			'Substantive Examination Report',
+			'Subsequent Substantive Examination Report',
+			'Notice of Withdrawal',
+			'Notice of Revival',
+			'Notice of Allowance',
+			'Issuance of Registration Certificate',
+			'Issuance of LP Certificate',
+			'Supplementary Office Action',
+			'Notice of UM Conversion',
+			'Notice to Pay Annual Fee',
+			'Notice of Incomplete Application',
+			'Notice of Denial Request',
+			'Completion of Final Requirements'
+		];
+
+		for (const [index, name] of ALL_OFFICE_ACTIONS.entries()) {
+			const milestones = buildProsecutionMilestones(
+				makeApp({ type_of_office_action: { id: index + 1, name } }),
+				TODAY
+			);
+			const attached = milestones.filter((m) => m.detail === name);
+			expect(attached).toHaveLength(1);
+		}
+	});
+
+	it('flags the statutory deadline current/overdue/done/upcoming by urgency', () => {
 		const future = buildProsecutionMilestones(makeApp({ deadline: '2026-08-20' }), TODAY);
 		expect(future.find((m) => m.id === 'deadline')?.state).toBe('current');
 
@@ -110,12 +325,12 @@ describe('buildProsecutionMilestones', () => {
 		expect(unset.find((m) => m.id === 'deadline')?.state).toBe('upcoming');
 	});
 
-	it('labels the final node Completed only for completed cases', () => {
+	it('labels the Patent final node Completed only for completed cases', () => {
 		const completed = buildProsecutionMilestones(makeApp({ status: 'Completed' }), TODAY);
 		expect(completed.find((m) => m.id === 'grant')?.label).toBe('Completed');
 
 		const granted = buildProsecutionMilestones(makeApp({ status: 'Grant' }), TODAY);
-		expect(granted.find((m) => m.id === 'grant')?.label).toBe('Grant');
+		expect(granted.find((m) => m.id === 'grant')?.label).toBe('Letters Patent');
 	});
 });
 
