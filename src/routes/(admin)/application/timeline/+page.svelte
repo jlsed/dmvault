@@ -37,6 +37,7 @@
 
 	const permissions = $derived(data.permissions ?? []);
 	const canEdit = $derived(hasPermission(permissions, 'applications.edit'));
+	const canUploadFiles = $derived(hasPermission(permissions, 'files.upload'));
 	const isAdmin = $derived(data.profile?.role === 'System Admin');
 
 	const isBusy = $derived(navigating.to !== null || state.refreshing);
@@ -59,6 +60,16 @@
 			const existing = map.get(task.application_id) ?? [];
 			existing.push(task);
 			map.set(task.application_id, existing);
+		}
+		return map;
+	});
+
+	const filesByApp = $derived.by(() => {
+		const map = new SvelteMap<string, typeof data.fileSummaries>();
+		for (const file of data.fileSummaries) {
+			const existing = map.get(file.application_id) ?? [];
+			existing.push(file);
+			map.set(file.application_id, existing);
 		}
 		return map;
 	});
@@ -239,9 +250,11 @@
 						<TimelineCard
 							{application}
 							tasks={tasksByApp.get(application.application_id) ?? []}
+							files={filesByApp.get(application.application_id) ?? []}
 							users={data.users}
 							assignees={data.assignees}
 							{canEdit}
+							{canUploadFiles}
 							{today}
 						/>
 					{/each}

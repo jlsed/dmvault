@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchQuarantinedFileIds } from './file-integrity';
 import { z } from 'zod';
 import {
+	FILE_CATEGORIES,
 	ClientFolderStatsSchema,
 	ClientProfileWithAppsSchema,
 	ClientVaultApplicationSchema,
@@ -23,6 +24,7 @@ import {
 	type FileMetadata,
 	type StorageMetrics
 } from '$lib/features/files/types';
+import type { ExistingApplicationFile } from '$lib/features/applications/status-requirements';
 import { formatName } from '$lib/utils/formatter';
 
 export const PAGE_SIZE = 10;
@@ -173,6 +175,40 @@ export async function fetchFilesForApplications(
 		supabase,
 		await enrichWithUploaderNames(supabase, parseFileRows(data ?? []))
 	);
+}
+
+const ApplicationFileSummarySchema = z.object({
+	file_id: z.uuid(),
+	application_id: z.uuid(),
+	file_name: z.string(),
+	category: z.enum(FILE_CATEGORIES).default('Other')
+});
+
+/**
+ * Lightweight unarchived file summary lookup (id, app, name, category) for
+ * status-transition document requirement checks on timeline cards and server
+ * actions without paying for key-directory or quarantine enrichment.
+ */
+export async function fetchApplicationFileSummaries(
+	supabase: SupabaseClient,
+	applicationIds: string[]
+): Promise<ExistingApplicationFile[]> {
+	if (applicationIds.length === 0) return [];
+	const { data, error } = await supabase
+		.schema('api')
+		.from('file_metadata')
+		.select('file_id, application_id, file_name, category')
+		.in('application_id', applicationIds);
+
+	if (error) {
+		console.error('Failed to fetch application file summaries:', error);
+		return [];
+	}
+
+	return (data ?? []).flatMap((row) => {
+		const parsed = ApplicationFileSummarySchema.safeParse(row);
+		return parsed.success ? [parsed.data] : [];
+	});
 }
 
 /**

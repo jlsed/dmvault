@@ -10,11 +10,12 @@ import {
 	TIMELINE_PAGE_SIZE
 } from '$lib/server/queries/timeline';
 import { fetchTeamRoles } from '$lib/server/queries/applications';
+import { fetchApplicationFileSummaries } from '$lib/server/queries/files';
+import { handleUpdateApplicationStatus } from '$lib/server/services/application-status';
 import {
 	AddTaskSchema,
 	SaveTimelineRemarksSchema,
-	TaskIdSchema,
-	UpdateTimelineStatusSchema
+	TaskIdSchema
 } from '$lib/features/timeline/types';
 import {
 	buildCalendarGrid,
@@ -60,6 +61,7 @@ export const load = (async ({ url, depends, locals: { supabase }, parent }) => {
 				monthRef,
 				applications: [],
 				tasks: [],
+				fileSummaries: [],
 				pagination: { page: 1, pageCount: 1, totalCount: 0, pageSize: TIMELINE_PAGE_SIZE },
 				overdueCount: 0,
 				calendar,
@@ -71,16 +73,18 @@ export const load = (async ({ url, depends, locals: { supabase }, parent }) => {
 		}
 
 		const page = await fetchTimelinePage(supabase, params);
-		const tasks = await fetchTimelineTasks(
-			supabase,
-			page.applications.map((a) => a.application_id)
-		);
+		const applicationIds = page.applications.map((a) => a.application_id);
+		const [tasks, fileSummaries] = await Promise.all([
+			fetchTimelineTasks(supabase, applicationIds),
+			fetchApplicationFileSummaries(supabase, applicationIds)
+		]);
 
 		return {
 			filters: params,
 			monthRef: null,
 			applications: page.applications,
 			tasks,
+			fileSummaries,
 			pagination: {
 				page: params.page,
 				pageCount: page.pageCount,
@@ -100,6 +104,7 @@ export const load = (async ({ url, depends, locals: { supabase }, parent }) => {
 			monthRef: null,
 			applications: [],
 			tasks: [],
+			fileSummaries: [],
 			pagination: { page: 1, pageCount: 1, totalCount: 0, pageSize: TIMELINE_PAGE_SIZE },
 			overdueCount: 0,
 			calendar: { applications: [], tasks: [] },
@@ -201,45 +206,8 @@ async function fetchActionTask(supabase: SupabaseClient, taskId: string) {
 }
 
 export const actions = {
-	/** Status pipeline advance from a card (old page did this as a raw browser write). */
-	updateStatus: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
-		const gate = await requireTimelineEditor(supabase, safeGetSession);
-		if ('failure' in gate) return gate.failure;
-		const { session } = gate;
-
-		const parsed = UpdateTimelineStatusSchema.safeParse(
-			Object.fromEntries(await request.formData())
-		);
-		if (!parsed.success) return fail(400, { formError: 'Invalid status update payload.' });
-
-		const target = await fetchActionTarget(supabase, parsed.data.application_id);
-		if (!target) return fail(404, { formError: 'Application not found or not accessible.' });
-		if (target.status === parsed.data.status) {
-			return { success: true, message: `Status is already "${parsed.data.status}".` };
-		}
-
-		const { error } = await supabase
-			.schema('api')
-			.from('ip_applications')
-			.update({ status: parsed.data.status })
-			.eq('application_id', parsed.data.application_id);
-		if (error) {
-			console.error('Timeline status update failed:', error);
-			return fail(500, { formError: 'Failed to update the status.' });
-		}
-
-		const actorName = await resolveActorName(supabase, session.user.email ?? 'Unknown');
-		await insertAuditLog(supabase, {
-			actorId: session.user.id,
-			details: `${actorName} updated status of "${target.title_of_invention}" from ${target.status} to ${parsed.data.status}`,
-			severityLevel: 'notice',
-			ipAddress: resolveIp(getClientAddress),
-			eventType: 'Updated Status',
-			changes: { status: { old: target.status, new: parsed.data.status } }
-		});
-
-		return { success: true, message: `Status updated to "${parsed.data.status}".` };
-	},
+	/** Status pipeline advance from a card (enforces IPOPHL required documents on forward moves). */
+	updateStatus: (event) => handleUpdateApplicationStatus(event),
 
 	/** Inline remarks edit (old page trusted the client-side audit diff). */
 	saveRemarks: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {

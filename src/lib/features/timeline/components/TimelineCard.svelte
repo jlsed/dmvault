@@ -12,6 +12,7 @@
 	import { formatDate } from '$lib/utils/formatter';
 	import { getDeadlineLabel, getDeadlineUrgency } from '../helpers';
 	import type { IpApplication } from '$lib/features/applications/types';
+	import type { ExistingApplicationFile } from '$lib/features/applications/status-requirements';
 	import type { ApplicationTask, TimelineUserMap, UserNameRecord } from '../types';
 	import {
 		IconCalendarPlus,
@@ -24,14 +25,17 @@
 	interface Props {
 		application: IpApplication;
 		tasks: ApplicationTask[];
+		files: ExistingApplicationFile[];
 		users: TimelineUserMap;
 		assignees: UserNameRecord[];
 		canEdit: boolean;
+		canUploadFiles: boolean;
 		/** Client-local YYYY-MM-DD (urgency math). */
 		today: string;
 	}
 
-	let { application, tasks, users, assignees, canEdit, today }: Props = $props();
+	let { application, tasks, files, users, assignees, canEdit, canUploadFiles, today }: Props =
+		$props();
 
 	let sheetOpen = $state(false);
 	let addTaskOpen = $state(false);
@@ -145,7 +149,12 @@
 			>
 				<IconCalendarPlus class="size-3.5" /> Add Task
 			</Button>
-			<UpdateStatusMenu applicationId={application.application_id} status={application.status} />
+			<UpdateStatusMenu
+				{application}
+				existingFiles={files}
+				{canUploadFiles}
+				invalidateKey="db:timeline"
+			/>
 		{/if}
 	</div>
 

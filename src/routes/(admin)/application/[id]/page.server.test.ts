@@ -164,3 +164,109 @@ describe('saveApplication action — input-injection guard', () => {
 		);
 	});
 });
+
+function makeDetailStatusSupabase(opts: {
+	target?: Record<string, unknown> | null;
+	fileRows?: Array<{
+		file_id: string;
+		application_id: string;
+		file_name: string;
+		category: string;
+	}>;
+}) {
+	const updateEq = vi.fn().mockResolvedValue({ data: null, error: null });
+	const updateFn = vi.fn(() => ({ eq: updateEq }));
+
+	const rpc = vi.fn((fn: string) => {
+		if (fn === 'get_my_permissions') return Promise.resolve({ data: ['applications.edit'] });
+		if (fn === 'get_my_profile') {
+			return Promise.resolve({
+				data: { first_name: 'Grace', middle_name: null, last_name: 'Hopper' }
+			});
+		}
+		return Promise.resolve({ data: null });
+	});
+
+	const from = vi.fn((table: string) => {
+		if (table === 'file_metadata') {
+			return {
+				select: vi.fn(() => ({
+					in: vi.fn().mockResolvedValue({ data: opts.fileRows ?? [], error: null })
+				}))
+			};
+		}
+		return {
+			select: vi.fn(() => ({
+				eq: vi.fn(() => ({
+					maybeSingle: vi.fn().mockResolvedValue({ data: opts.target ?? null, error: null })
+				}))
+			})),
+			update: updateFn
+		};
+	});
+
+	return { supabase: { schema: vi.fn(() => ({ rpc, from })) }, updateFn };
+}
+
+describe('updateStatus action on application detail page', () => {
+	it('returns 422 when required documents are missing on forward move', async () => {
+		const { supabase, updateFn } = makeDetailStatusSupabase({
+			target: {
+				application_id: APP_ID,
+				title_of_invention: 'Brand Logo',
+				status: 'Drafting',
+				type_of_invention: { id: 4, name: 'Trademark' }
+			},
+			fileRows: []
+		});
+
+		const fd = new FormData();
+		fd.set('application_id', APP_ID);
+		fd.set('status', 'Filing');
+
+		const result = (await actions.updateStatus(makeContext(supabase, fd) as never)) as unknown as {
+			status: number;
+			data: { missingDocuments: string[] };
+		};
+
+		expect(result.status).toBe(422);
+		expect(result.data.missingDocuments).toHaveLength(2);
+		expect(updateFn).not.toHaveBeenCalled();
+	});
+
+	it('updates status when required Trademark Filing documents exist in vault', async () => {
+		const { supabase, updateFn } = makeDetailStatusSupabase({
+			target: {
+				application_id: APP_ID,
+				title_of_invention: 'Brand Logo',
+				status: 'Drafting',
+				type_of_invention: { id: 4, name: 'Trademark' }
+			},
+			fileRows: [
+				{
+					file_id: '11111111-1111-4111-8111-111111111111',
+					application_id: APP_ID,
+					file_name: 'logo.png',
+					category: 'Drawings'
+				},
+				{
+					file_id: '22222222-2222-4222-8222-222222222222',
+					application_id: APP_ID,
+					file_name: 'tm-receipt.pdf',
+					category: 'Formality'
+				}
+			]
+		});
+
+		const fd = new FormData();
+		fd.set('application_id', APP_ID);
+		fd.set('status', 'Filing');
+
+		const result = (await actions.updateStatus(makeContext(supabase, fd) as never)) as {
+			success: boolean;
+		};
+
+		expect(result.success).toBe(true);
+		expect(updateFn).toHaveBeenCalledWith({ status: 'Filing' });
+	});
+});

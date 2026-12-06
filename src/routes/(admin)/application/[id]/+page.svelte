@@ -23,6 +23,7 @@
 
 	const app = $derived(data.application);
 	const canEdit = $derived(hasPermission(page.data.permissions ?? [], 'applications.edit'));
+	const canUploadFiles = $derived(hasPermission(page.data.permissions ?? [], 'files.upload'));
 	const canReassignTeam = $derived(page.data.profile?.role === 'System Admin');
 
 	const state = new ApplicationDetailState(
@@ -136,8 +137,11 @@
 
 		<!-- Actions bar -->
 		<ApplicationActionsToolbar
+			application={app}
+			existingFiles={data.files}
 			isEditing={state.isEditing}
 			{canEdit}
+			{canUploadFiles}
 			onToggleEdit={() => (state.isEditing ? state.cancelEditing() : state.startEditing(app))}
 		/>
 

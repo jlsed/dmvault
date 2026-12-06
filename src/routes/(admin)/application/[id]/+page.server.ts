@@ -26,6 +26,7 @@ import {
 	verifyPermissions
 } from '$lib/server/services/permissions';
 import { insertAuditLog } from '$lib/server/services/audit';
+import { handleUpdateApplicationStatus } from '$lib/server/services/application-status';
 import { fetchUserIdsByRoles, insertNotificationBatch } from '$lib/server/services/notifications';
 import { formatName } from '$lib/utils/formatter';
 import { firstMarkupField } from '$lib/utils/input-injection';
@@ -264,6 +265,8 @@ export const actions = {
 
 		return { success: true, changed: true };
 	},
+
+	updateStatus: (event) => handleUpdateApplicationStatus(event),
 
 	archiveFile: async ({ request, locals: { supabase, safeGetSession }, getClientAddress }) => {
 		const { session } = await safeGetSession();
